@@ -1,0 +1,879 @@
+# ---------------------------------------------------------------
+# Eqiva Smart Lock – Kernpaket (ESP32-C3 + Eqiva Key-BLE)
+# Version 3.7.0 (2026-12-03) – alle Dateien mit gleicher Version gehören zusammen (inkl. Komponente)
+# Zuletzt im Betrieb mit ESPHome 2026.10.2 (Verlauf: CHANGELOG.md). Läuft eine neuere ESPHome-Version
+# nicht, mit dieser Version kompilieren. Die laufende Version steht in der Web-App unter Diagnose.
+#
+# Wird von deiner Gerätedatei eingebunden (siehe examples/eqiva-smart-lock-1.yaml) – hier nichts ändern.
+# Die Gerätedatei liefert: name, friendly_name, api (Schlüssel), ota, web_server auth, wifi (Zugangsdaten).
+# Alle Werte unter substitutions sind Standardwerte und lassen sich in der Gerätedatei überschreiben.
+# Schloss-spezifisches (MAC, Keys) wird nur in der Web-App eingetragen.
+# ---------------------------------------------------------------
+substitutions:
+  config_version: "3.7.0"   # Version dieses Pakets – nicht ändern (Prüfung gegen die Komponente)
+  # TESTMODUS: in der Gerätedatei auf "true" setzen und zusätzlich das Paket
+  # eqiva-smart-lock-simulation.yaml einbinden. Für den Betrieb am Schloss "false"!
+  use_simulation: "false"
+  # Versionsprüfung: Kompilieren bricht ab, wenn Pakete/Komponente eine andere Version haben.
+  version_check: "true"
+  # Wie lange ein Verbindungsversuch zum Schloss dauern darf (ESPHome-Standard 20s, min. 10s).
+  ble_connect_timeout: "12s"
+  # Pins der Zusatzpakete (Standard steht im jeweiligen Paket, abweichende Pins in der Gerätedatei):
+  #   Fingerprint: fp_tx_pin GPIO20, fp_rx_pin GPIO21, fp_sensing_pin GPIO7, fp_power_pin GPIO6
+  #   Status-LED:  status_led_pin GPIO8, status_led_count 1
+  # Strapping-Pins 2, 8, 9 möglichst meiden (8 = eingebaute LED, 9 = BOOT-Taste).
+  # Reserviert für spätere Pakete: GPIO4 Reedkontakt, GPIO3 Taster, GPIO0/GPIO1 Wiegand-Keypad.
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  # Erscheint im Start-Log und in den Geräteinformationen in Home Assistant
+  project:
+    name: "eqiva.smart-lock"
+    version: ${config_version}
+  on_boot:
+    # Energiemodus und zugehörige Werte aus den (gespeicherten) Einstellungen übernehmen
+    - priority: -50
+      then:
+        - component.update: cfg_version_txt   # Version für die Anleitung (Versionsvergleich im Browser)
+        - lambda: |-
+            auto opt = id(power_mode).current_option();
+            id(key_ble)->set_power_mode(opt == "Sparsam" ? 2 : (opt == "Ausgewogen" ? 1 : 0));
+            id(key_ble)->set_balanced_interval_ms((uint32_t) id(balanced_interval).state);
+            id(key_ble)->set_idle_timeout((uint32_t) id(eco_idle_timeout).state * 1000UL);
+            id(key_ble)->set_eco_poll_interval((uint32_t) id(eco_poll_interval).state * 60000UL);
+    # Fallback: Kommt nach 60 s kein WLAN, BLE trotzdem starten,
+    # damit das Schloss (und der Fingerprint) auch ohne WLAN/HA funktioniert.
+    - priority: -100
+      then:
+        - delay: 60s
+        - if:
+            condition:
+              not:
+                wifi.connected:
+            then:
+              - logger.log:
+                  level: WARN
+                  format: "Kein WLAN - starte BLE im Offline-Modus"
+              - script.execute: ble_start
+
+esp32:
+  board: esp32-c3-devkitm-1
+  variant: esp32c3
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+    version: recommended
+    sdkconfig_options:
+      # vom Repo-Beispiel empfohlen, verhindert Watchdog-Reboots beim Verschlüsseln
+      CONFIG_BOOTLOADER_WDT_TIME_MS: "60000"
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG   # Log über USB, UART bleibt frei für den R503
+  level: DEBUG          # eingebaute Stufe: DEBUG ist in der Firmware verfügbar ...
+  initial_level: INFO   # ... aktiv ist nach dem Start aber nur INFO.
+                        # Umschalten im Betrieb: Web-GUI/HA -> "Log-Stufe" (Diagnose)
+
+# Schlüssel (encryption) kommt aus der Gerätedatei
+api:
+  reboot_timeout: 0s               # kein Neustart, wenn HA weg ist
+
+# ota: steht in der Gerätedatei (Passwort)
+
+safe_mode:
+
+# Änderungen gebündelt alle 5 min in den Flash schreiben (schont den Flash).
+# Wichtige Daten (User Key/ID nach dem Pairing, Pairing-Info) werden zusätzlich
+# sofort gespeichert (global_preferences->sync()), bei Neustart/OTA ohnehin.
+preferences:
+  flash_write_interval: 5min
+
+web_server:
+  version: 3
+  port: 80
+  local: false
+  # Web-App (Schloss, Fingerprint, Zeitplan, Einstellungen; hell/dunkel) statt der ESPHome-Tabelle.
+  # Datei liegt neben diesem Paket (relativer Pfad, klappt lokal und von GitHub) und wird
+  # gzip-komprimiert in die Firmware eingebettet.
+  # Läuft auch ohne Internet. Die ESPHome-Tabelle bleibt als "Expertenansicht" erreichbar.
+  # Anleitung: https://github.com/2nice4u/esphome-components-eqiva/blob/main/docs/ANLEITUNG.md
+  js_include: eqiva-smart-lock-app.js
+  # auth: (Benutzer/Passwort) steht in der Gerätedatei
+  sorting_groups:
+    - id: sg_lock
+      name: "Schloss"
+      sorting_weight: -30
+    - id: sg_guide
+      name: "Einrichtung"
+      sorting_weight: -6
+    - id: sg_power
+      name: "Energiemodus"
+      sorting_weight: -3
+    - id: sg_ble
+      name: "Eqiva Verbindung / Pairing"
+      sorting_weight: -5
+    - id: sg_lock_cfg
+      name: "Schloss Einstellungen"
+      sorting_weight: -4
+    - id: sg_diag
+      name: "Diagnose"
+      sorting_weight: 0
+
+# Zugangsdaten (ssid, password, ap) kommen aus der Gerätedatei
+wifi:
+  reboot_timeout: 0s               # ohne WLAN nicht alle 15 min neu starten -> Fingerprint läuft weiter
+  # BLE erst nach WLAN starten (esphome/issues#2941), danach dauerhaft laufen lassen.
+  # Kein stop_scan bei WLAN-Verlust mehr: sonst wäre das Schloss offline nicht erreichbar.
+  on_connect:
+    - script.execute: ble_start
+
+# captive_portal:   # weggelassen, spart Flash (Fallback-WLAN + Web-GUI gehen trotzdem)
+
+# Komponente aus demselben Stand wie dieses Paket: Der Pfad gilt relativ zu dieser Datei, also aus dem
+# von GitHub geholten Stand (ref: main, Release oder Pre-Release) bzw. lokal aus dem Ordner components/
+# neben dem Ordner packages/. Pakete und Komponente passen dadurch immer zusammen.
+# Optionale Funktionen (Fingerprint, Status-LED, Zeitplan, Testmodus) sind eigene Pakete:
+# in der Gerätedatei unter files: auflisten oder weglassen.
+external_components:
+  - source:
+      type: local
+      path: ../components
+
+# ---------------------------------------------------------------
+# Eqiva BLE
+# ---------------------------------------------------------------
+esp32_ble:
+  connection_timeout: ${ble_connect_timeout}
+
+esp32_ble_tracker:
+  scan_parameters:
+    window: 300ms
+    continuous: false
+    # Passiv scannen: der ESP hört nur zu und fragt beim Schloss nicht nach (keine Scan-Anfragen).
+    # Das Schloss muss dann keine Zusatzantworten senden – schont seine Batterie. Verbinden geht unverändert.
+    active: false
+
+# Nur zur Diagnose: meldet jedes gefundene Eqiva-Schloss im Log ("Found Eqiva device ...").
+# Für den Betrieb nicht nötig (MAC kommt aus dem QR-Code). Bei Bedarf wieder einkommentieren.
+# eqiva_ble:
+
+eqiva_key_ble:
+  id: key_ble
+  simulate: ${use_simulation}   # Testmodus (use_simulation in der Gerätedatei)
+  command_timeout: 30s   # Befehl verfällt, wenn das Schloss so lange nicht erreichbar ist (Sparmodus braucht Puffer)
+  # Pairing-Info dauerhaft merken, sobald das Schloss ein Pairing bestätigt hat
+  on_paired:
+    - globals.set:
+        id: paired_uid
+        value: !lambda 'return user_id;'
+    # MAC erst jetzt dauerhaft übernehmen (Pairing bestätigt)
+    - text.set:
+        id: mac_address
+        value: !lambda |-
+          const std::string &q = id(card_key_mem);
+          if (q.size() < 46 || (q[0] != 'M' && q[0] != 'm') || (q[13] != 'K' && q[13] != 'k'))
+            return id(mac_address).state;
+          std::string m;
+          for (int i = 1; i <= 12; i++) {
+            m += (char) toupper((unsigned char) q[i]);
+            if (i % 2 == 0 && i < 12) m += ':';
+          }
+          return m;
+    - text.set:
+        id: pairing_info_store
+        value: !lambda |-
+          // Seriennummer steht am Ende des QR-Texts (M<MAC>K<Key><Seriennr.>)
+          const std::string &q = id(card_key_mem);
+          std::string sn = q.size() >= 56 ? q.substr(46) : std::string("?");
+          char date[24] = "";
+          auto now = id(ha_time).now();
+          if (now.is_valid())
+            snprintf(date, sizeof(date), " am %02d.%02d.%04d", now.day_of_month, now.month, now.year);
+          char buf[100];
+          snprintf(buf, sizeof(buf), "User %d · %s · SN %s%s", user_id, id(mac_address).state.c_str(), sn.c_str(), date);
+          return std::string(buf);
+    # Card Key wird nach dem Pairing nicht mehr gebraucht: aus dem Speicher löschen
+    - globals.set:
+        id: card_key_mem
+        value: '""'
+    - lambda: 'global_preferences->sync();'   # sofort sichern
+
+script:
+  # startet Scan + Verbindung genau einmal pro Boot
+  - id: ble_start
+    mode: single
+    then:
+      - if:
+          condition:
+            lambda: 'return !id(ble_started);'
+          then:
+            - lambda: 'id(ble_started) = true;'
+            - esp32_ble_tracker.start_scan:
+                continuous: true
+            - eqiva_key_ble.connect:
+                mac_address: !lambda 'return id(mac_address).state;'
+                user_id: !lambda 'return id(user_id).state;'
+                user_key: !lambda 'return id(user_key).state;'
+
+globals:
+  - id: ble_started
+    type: bool
+    initial_value: 'false'
+  # Card Key (QR-Text der Keycard) nur im Arbeitsspeicher, bis das Pairing bestätigt ist.
+  # Er steht in keiner Entität: nicht in Home Assistant, nicht in der Web-API, nicht im Flash.
+  - id: card_key_mem
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  # User-ID, mit der dieses Schloss gekoppelt wurde (-1 = unbekannt)
+  - id: paired_uid
+    type: int
+    restore_value: true
+    initial_value: '-1'
+
+# Datum für die Pairing-Info (von Home Assistant)
+time:
+  - platform: homeassistant
+    id: ha_time
+
+# Keepalive bzw. periodische Status-Abfrage übernimmt jetzt die Komponente selbst,
+# abhängig vom Energiemodus (Schnell/Ausgewogen: alle 4 min, Sparsam: einstellbar).
+
+# ---------------------------------------------------------------
+# Buttons
+# ---------------------------------------------------------------
+button:
+  # Zustand jetzt beim Schloss abfragen (im Sparmodus baut das kurz eine Verbindung auf)
+  - platform: template
+    name: "Status abfragen"
+    id: status_btn
+    icon: "mdi:refresh"
+    web_server:
+      sorting_group_id: sg_lock
+    on_press:
+      - eqiva_key_ble.status:
+  - platform: restart
+    name: "ESP Restart"
+    icon: "mdi:restart"
+    web_server:
+      sorting_group_id: sg_diag
+
+  # --- Eqiva ---
+  - platform: template
+    id: ble_settings
+    name: BLE Settings _Save_
+    icon: "mdi:content-save"
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_ble
+    on_press:
+      - eqiva_key_ble.connect:
+          mac_address: !lambda 'return id(mac_address).state;'
+          user_id: !lambda 'return id(user_id).state;'
+          user_key: !lambda 'return id(user_key).state;'
+
+  - platform: template
+    id: ble_disconnect
+    name: BLE Settings _Disconnect_
+    icon: "mdi:close"
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_ble
+    on_press:
+      - eqiva_key_ble.disconnect:
+
+  # Batterien gewechselt: Zähler (Motorläufe, Verbindungsaufbauten) auf 0, bisheriger Satz in den Verlauf (letzte 3)
+  - platform: template
+    id: battery_changed_btn
+    name: "Batterien gewechselt"
+    icon: "mdi:battery-sync"
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_lock
+    on_press:
+      - lambda: 'id(key_ble)->battery_changed();'
+
+  # Kopplung vergessen, z. B. wenn das Schloss getauscht wird. Danach neu pairen.
+  # Der Benutzer bleibt im (alten) Schloss angelernt: austragen per Eqiva-App oder Werksreset.
+  - platform: template
+    id: ble_unpair
+    name: "Kopplung entfernen"
+    icon: "mdi:link-variant-off"
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_ble
+    on_press:
+      - lambda: 'id(key_ble)->forget_pairing();'
+      - text.set:
+          id: user_key
+          value: ""
+      - text.set:
+          id: mac_address
+          value: ""
+      - text.set:
+          id: pairing_info_store
+          value: ""
+      - globals.set:
+          id: paired_uid
+          value: '-1'
+      - globals.set:
+          id: card_key_mem
+          value: '""'
+      - lambda: 'global_preferences->sync();'   # sofort sichern
+
+  # Laufendes Pairing abbrechen (bisherige Kopplung bleibt)
+  - platform: template
+    id: ble_pair_cancel
+    name: "Pairing abbrechen"
+    icon: "mdi:close-circle-outline"
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_ble
+    on_press:
+      - lambda: 'id(key_ble)->cancel_pair();'
+
+  - platform: template
+    id: ble_pair
+    name: BLE Pair _Start_
+    icon: "mdi:check-underline"
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_ble
+    on_press:
+      # MAC aus dem QR-Text (Format: M<12 Hex-MAC>K<Card Key><Seriennr.>) nur an das Pairing übergeben.
+      # Gespeichert wird sie erst, wenn das Schloss das Pairing bestätigt (on_paired). Scheitert es,
+      # bleibt die bisherige Kopplung auch nach einem Neustart erhalten.
+      - eqiva_key_ble.pair:
+          card_key: !lambda 'return id(card_key_mem);'
+          mac_address: !lambda |-
+            const std::string &q = id(card_key_mem);
+            if (q.size() < 46 || (q[0] != 'M' && q[0] != 'm') || (q[13] != 'K' && q[13] != 'k'))
+              return id(mac_address).state;
+            std::string m;
+            for (int i = 1; i <= 12; i++) {
+              m += (char) toupper((unsigned char) q[i]);
+              if (i % 2 == 0 && i < 12) m += ':';
+            }
+            return m;
+
+  - platform: template
+    id: lock_settings
+    name: Lock Settings _Apply_
+    icon: "mdi:check-underline"
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_lock_cfg
+    on_press:
+      - eqiva_key_ble.settings:
+          turn_left: !lambda 'return id(direction).current_option() == "Left";'
+          key_horizontal: !lambda 'return id(position).current_option() == "Horizontal";'
+          lock_turns: !lambda 'return atoi(id(turns).current_option().str().c_str());'
+
+# ---------------------------------------------------------------
+# Einstellungen (alle in der Web-GUI, im Flash gespeichert)
+# ---------------------------------------------------------------
+number:
+  # --- Energiemodus ---
+  - platform: template
+    name: "Ausgewogen: Verbindungsabstand"
+    id: balanced_interval
+    icon: "mdi:timer-sand"
+    unit_of_measurement: "ms"
+    mode: box
+    min_value: 30
+    max_value: 1000
+    step: 10
+    initial_value: 100
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_power
+    on_value:
+      - lambda: 'id(key_ble)->set_balanced_interval_ms((uint32_t) x);'
+
+  - platform: template
+    name: "Sparsam: Trennen nach Leerlauf"
+    id: eco_idle_timeout
+    icon: "mdi:link-off"
+    unit_of_measurement: "s"
+    mode: box
+    min_value: 10
+    max_value: 300
+    step: 5
+    initial_value: 30
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_power
+    on_value:
+      - lambda: 'id(key_ble)->set_idle_timeout((uint32_t) x * 1000UL);'
+
+  - platform: template
+    name: "Sparsam: Status-Abfrage alle"
+    id: eco_poll_interval
+    icon: "mdi:update"
+    unit_of_measurement: "min"
+    mode: box
+    min_value: 5
+    max_value: 240
+    step: 5
+    initial_value: 30
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_power
+    on_value:
+      - lambda: 'id(key_ble)->set_eco_poll_interval((uint32_t) x * 60000UL);'
+
+  # --- Eqiva ---
+  - platform: template
+    mode: box
+    name: BLE Settings User ID
+    id: user_id
+    min_value: 0
+    max_value: 7
+    step: 1
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_ble
+
+text:
+  # Gespeicherte Pairing-Info (intern, Anzeige über den Text-Sensor "Pairing-Info")
+  - platform: template
+    id: pairing_info_store
+    internal: true
+    mode: text
+    max_length: 100
+    optimistic: true
+    restore_value: true
+  - platform: template
+    mode: text
+    name: BLE Settings Mac Address
+    id: mac_address
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_ble
+  # User Key (Schlüssel zum Schloss): nur intern im Flash des ESP. Er ist nicht in Home Assistant
+  # (kein Zustand, kein Verlauf, nicht in HA-Backups) und nicht über die Web-API abrufbar.
+  # Der Name bleibt gleich, damit der gespeicherte Schlüssel beim Update erhalten bleibt (kein neues Pairing).
+  - platform: template
+    mode: password
+    name: BLE Settings User Key
+    id: user_key
+    internal: true
+    optimistic: true
+    restore_value: true
+  # Nur zum Eintragen von Hand (z. B. Schlüssel aus keyble übernehmen): 32 Hex-Zeichen, danach
+  # "BLE Settings _Save_". Speichert nichts selbst und zeigt den Schlüssel nie an.
+  # Am besten direkt am ESP (Expertenansicht) eintragen, nicht über Home Assistant.
+  - platform: template
+    mode: password
+    name: BLE Settings User Key eingeben
+    id: user_key_input
+    max_length: 64   # 32 Hex-Zeichen, Leerzeichen/Doppelpunkte erlaubt
+    entity_category: config
+    disabled_by_default: true
+    set_action:
+      - lambda: |-
+          std::string k;
+          for (char c : x) if (c != ' ' && c != ':') k += (char) toupper((unsigned char) c);
+          bool hex = k.size() == 32;
+          for (char c : k) if (!isxdigit((unsigned char) c)) hex = false;
+          if (!hex) {
+            ESP_LOGW("eqiva", "User Key von Hand: 32 Hex-Zeichen erwartet – nicht übernommen");
+            return;
+          }
+          id(user_key).make_call().set_value(k).perform();
+          global_preferences->sync();
+          ESP_LOGI("eqiva", "User Key von Hand gesetzt – jetzt BLE Settings _Save_ drücken");
+    web_server:
+      sorting_group_id: sg_ble
+  # Befehlskanal der Web-App für den Batterie-Bereich (aktuellen Satz bearbeiten, alten Wechsel löschen).
+  # Speichert nichts, die Komponente führt den Befehl direkt aus; in HA standardmäßig ausgeblendet.
+  - platform: template
+    mode: text
+    name: "Batterie-Befehl"
+    id: battery_cmd
+    icon: "mdi:battery-sync"
+    max_length: 64
+    entity_category: config
+    disabled_by_default: true
+    set_action:
+      - lambda: 'id(key_ble)->battery_command(x);'
+    web_server:
+      sorting_group_id: sg_lock
+  # Card Key (kompletter QR-Text der Keycard) fürs Pairing: wird nur an card_key_mem übergeben,
+  # die Entität selbst behält keinen Wert (nichts in HA, nichts in der Web-API).
+  - platform: template
+    mode: password
+    name: BLE Pair Card Key
+    id: card_key
+    entity_category: config
+    set_action:
+      - globals.set:
+          id: card_key_mem
+          value: !lambda 'return x;'
+    web_server:
+      sorting_group_id: sg_ble
+
+select:
+  # Wie verhält sich "Öffnen"? Hängt davon ab, was außen an der Tür ist.
+  - platform: template
+    name: "Türgriff außen"
+    id: door_handle
+    icon: "mdi:door"
+    options: ["Knauf", "Türklinke"]
+    initial_option: "Knauf"
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_lock_cfg
+  # Farben für verriegelt/aufgeschlossen (Web-App und Status-LED). Grün/Rot für gut/schlecht bleibt.
+  - platform: template
+    name: "Zustandsfarben"
+    id: state_colors
+    icon: "mdi:palette"
+    options: ["Verriegelt grün", "Verriegelt rot"]
+    initial_option: "Verriegelt grün"
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_lock_cfg
+    on_value:
+      - lambda: |-
+          id(key_ble)->set_state_colors_swapped(i == 1);
+          const std::string st = id(lock_status).state;   // LED und Fingerprint-Ring gleich in den neuen Farben
+          if (!st.empty()) id(lock_status).publish_state(st);
+  # Log-Stufe im laufenden Betrieb umschalten (bis maximal "logger: level")
+  - platform: logger
+    name: "Log-Stufe"
+    entity_category: diagnostic
+    web_server:
+      sorting_group_id: sg_diag
+  # Energiemodus (live umschaltbar, wird gespeichert)
+  #  Schnell:    Dauerverbindung, schnellste Reaktion, höchster Batterieverbrauch im Schloss
+  #  Ausgewogen: Dauerverbindung mit längerem Verbindungsabstand (siehe unten)
+  #  Sparsam:    verbindet nur bei Bedarf, trennt nach Leerlauf, Status periodisch
+  - platform: template
+    name: "Energiemodus"
+    id: power_mode
+    icon: "mdi:battery-heart-variant"
+    options: ["Schnell", "Ausgewogen", "Sparsam"]
+    initial_option: "Schnell"
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_power
+    on_value:
+      - lambda: 'id(key_ble)->set_power_mode(i);'
+  - platform: template
+    name: Lock Settings Close Direction
+    id: direction
+    options: ["Left", "Right"]
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_lock_cfg
+  - platform: template
+    name: Lock Settings Key Position
+    id: position
+    options: ["Vertical", "Horizontal"]
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_lock_cfg
+  - platform: template
+    name: Lock Settings Turns
+    id: turns
+    options: ["1", "2", "3", "4"]
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_lock_cfg
+
+# ---------------------------------------------------------------
+# Sensoren
+# ---------------------------------------------------------------
+sensor:
+  # Bluetooth-Empfang der aktiven Verbindung zum Schloss (live, alle 15 s, keine MAC nötig)
+  - platform: eqiva_key_ble
+    # Reaktionszeit: vom Befehl bis der Motor dreht (Sekunden), Ampel in der App: grün ≤ 4 s, gelb ≤ 8 s, rot darüber
+    reaction_time:
+      name: "Reaktionszeit"
+      id: reaction_time_sn
+      web_server:
+        sorting_group_id: sg_lock
+    # Zähler seit dem letzten Batteriewechsel (bleiben über Neustarts erhalten, Reset: "Batterien gewechselt")
+    motor_runs:
+      name: "Motorläufe"
+      id: motor_runs_sn
+      web_server:
+        sorting_group_id: sg_lock
+    connects:
+      name: "Verbindungsaufbauten"
+      id: connects_sn
+      web_server:
+        sorting_group_id: sg_lock
+    rssi:
+      name: "Schloss Signal"
+      id: lock_rssi
+      # Bewertung: siehe Anleitung in der Web-GUI (>= -70 gut, -70 bis -85 mittel, < -85 schlecht)
+      filters:
+        - delta: 2.0   # nur senden, wenn sich der Wert um mindestens 2 dBm ändert (glättet Rauschen)
+      web_server:
+        sorting_group_id: sg_lock
+  - platform: wifi_signal
+    name: "WLAN Signal"
+    update_interval: 60s
+    entity_category: diagnostic
+    web_server:
+      sorting_group_id: sg_diag
+  - platform: uptime
+    name: "Uptime"
+    entity_category: diagnostic
+    web_server:
+      sorting_group_id: sg_diag
+  - platform: internal_temperature
+    name: "ESP Temperatur"
+    entity_category: diagnostic
+    web_server:
+      sorting_group_id: sg_diag
+
+binary_sensor:
+  - platform: template
+    name: "Batterie schwach"
+    device_class: battery
+    lambda: 'return id(low_battery_txt).state == "true";'
+    web_server:
+      sorting_group_id: sg_lock
+text_sensor:
+  # ESPHome-Version, mit der die Firmware gebaut wurde (Web-App: Einstellungen → Diagnose)
+  - platform: version
+    name: "ESPHome Version"
+    hide_timestamp: true
+    entity_category: diagnostic
+    web_server:
+      sorting_group_id: sg_diag
+  # Version dieser Konfiguration (für den Versionshinweis der Anleitung in der Web-GUI).
+  # Enthält außerdem die Prüfung gegen die Version der Komponente (eqiva_components).
+  - platform: template
+    name: "Konfiguration Version"
+    id: cfg_version_txt
+    icon: "mdi:tag-outline"
+    entity_category: diagnostic
+    update_interval: never
+    lambda: |-
+      static_assert(!(${version_check}) || __builtin_strcmp(EQIVA_PATCH_VERSION, "${config_version}") == 0,
+                    "Versionskonflikt: Komponente ist " EQIVA_PATCH_VERSION ", Kernpaket ist ${config_version} "
+                    "(Pakete und Komponente auf dieselbe Version bringen oder version_check: false)");
+      return {"${config_version}"};
+    web_server:
+      sorting_group_id: sg_diag
+
+  # Mit welcher User-ID und welchem Schloss gekoppelt wurde (dauerhaft gespeichert)
+  - platform: template
+    name: "Pairing-Info"
+    icon: "mdi:card-account-details"
+    update_interval: 10s
+    lambda: |-
+      // Nur bei Änderung an HA/Web-GUI senden (spart Funkverkehr)
+      static std::string last;
+      const std::string s = [&]() -> std::string {
+        if (id(pairing_info_store).state.empty())
+          return std::string("noch unbekannt");
+        return id(pairing_info_store).state;
+      }();
+      if (s == last) return {};
+      last = s;
+      return s;
+    web_server:
+      sorting_group_id: sg_guide
+  # Zeigt, welcher Einrichtungsschritt als Nächstes dran ist
+  - platform: template
+    name: "Einrichtungsstatus"
+    icon: "mdi:list-status"
+    update_interval: 5s
+    lambda: |-
+      // Nur bei Änderung an HA/Web-GUI senden (spart Funkverkehr)
+      static std::string last;
+      const std::string s = [&]() -> std::string {
+        if (id(key_ble)->is_simulated())
+          return std::string("🧪 TESTMODUS – kein echtes Schloss (use_simulation: false zum Betrieb)");
+        if (id(mac_address).state.empty())
+          return std::string("① Nicht eingerichtet: Card Key eintragen (Schritt 2)");
+        if (id(paired_uid) >= 0 && (int) id(user_id).state != id(paired_uid)) {
+          char b[100];
+          snprintf(b, sizeof(b), "⚠️ User ID %d eingestellt, gekoppelt wurde User %d (siehe Pairing-Info)",
+                   (int) id(user_id).state, id(paired_uid));
+          return std::string(b);
+        }
+        if (id(user_key).state.size() != 32)
+          return std::string("② Nicht gekoppelt: Pairing durchführen (Schritt 3)");
+        const bool eco = id(power_mode).current_option() == "Sparsam";
+        const time_t us = id(key_ble)->unreachable_since();
+        if (us != 0 && id(ble_state).state != "ESTABLISHED") {
+          char b[110] = "";
+          struct tm lt;
+          if (us > 1 && localtime_r(&us, &lt) != nullptr)
+            strftime(b, sizeof(b), "⚠️ Schloss nicht erreichbar seit %H:%M – Batterie und Reichweite prüfen", &lt);
+          else
+            snprintf(b, sizeof(b), "⚠️ Schloss nicht erreichbar – Batterie und Reichweite prüfen");
+          return std::string(b);
+        }
+        if (id(ble_state).state != "ESTABLISHED") {
+          // Sparsam: Trennen ist normal – auch wenn der Zustand noch nicht gelesen wurde (z. B. direkt nach dem Pairing)
+          if (eco)
+            return std::string(id(lock_status).state.empty()
+                                   ? "✅ Gekoppelt (Sparsam) – Zustand folgt beim nächsten Verbinden"
+                                   : "✅ Gekoppelt (Sparsam: verbindet nur bei Bedarf)");
+          // Verbindung wird gerade aufgebaut (z. B. nach Neustart oder Moduswechsel): noch keine Warnung
+          const std::string &b = id(ble_state).state;
+          if (!b.empty() && b != "IDLE" && b != "DISCONNECTING" && b != "INIT")
+            return std::string("🔄 Verbinde mit dem Schloss …");
+          return std::string("🔄 Keine Verbindung: Empfang prüfen oder ESP neu starten (nicht gleich neu pairen)");
+        }
+        if (id(lock_status).state.empty())
+          return std::string("✅ Gekoppelt – Zustand wird abgefragt …");
+        return std::string("✅ Gekoppelt und verbunden");
+      }();
+      if (s == last) return {};
+      last = s;
+      return s;
+    web_server:
+      sorting_group_id: sg_guide
+  - platform: eqiva_key_ble
+    mac_address:
+      name: "Mac Address"
+      entity_category: diagnostic
+      web_server:
+        sorting_group_id: sg_diag
+    lock_status:
+      name: "Lock Status"
+      id: lock_status
+      web_server:
+        sorting_group_id: sg_lock
+      # Bestehendes Pairing nachträglich erkennen: eine gültige Antwort beweist,
+      # dass eingestellte User-ID und Schlüssel zum Schloss passen.
+      on_value:
+        - if:
+            condition:
+              lambda: 'return id(paired_uid) < 0 && !x.empty();'
+            then:
+              - globals.set:
+                  id: paired_uid
+                  value: !lambda 'return (int) id(user_id).state;'
+              - text.set:
+                  id: pairing_info_store
+                  value: !lambda |-
+                    char buf[100];
+                    snprintf(buf, sizeof(buf), "User %d · %s (nachträglich erkannt)",
+                             (int) id(user_id).state, id(mac_address).state.c_str());
+                    return std::string(buf);
+    low_battery:
+      id: low_battery_txt
+      internal: true
+    events:                          # letzte 10 Ereignisse (wer, wann, von Hand, Klingel, Sabotage)
+      name: "Ereignisse"
+      id: events_txt
+      web_server:
+        sorting_group_id: sg_lock
+    reaction_list:                   # Reaktionszeiten der letzten 10 Bedienungen (für Ø und Verlauf in der App)
+      name: "Reaktionszeiten"
+      id: reaction_list_txt
+      icon: "mdi:timer-outline"
+      web_server:
+        sorting_group_id: sg_lock
+    ble_status:                      # Bluetooth in Worten: Verbunden, Verbindungsaufbau, Idle, Schloss nicht gefunden, Verbindungsfehler (+ „ – neuer Versuch …“)
+      name: "Bluetooth"
+      id: ble_status_txt
+      icon: "mdi:bluetooth"
+      web_server:
+        sorting_group_id: sg_lock
+    battery_info:                    # Batteriesatz: seit wann, Zähler, letzte 3 Wechsel (für die App)
+      name: "Batterie-Info"
+      id: battery_info_txt
+      web_server:
+        sorting_group_id: sg_diag
+    last_status:                     # Zeitpunkt der letzten Statusmeldung (App: "Stand: vor … min")
+      name: "Letzte Statusmeldung"
+      id: last_status_txt
+      web_server:
+        sorting_group_id: sg_diag
+    lock_ble_state:
+      name: "Lock BLE State"
+      id: ble_state
+      entity_category: diagnostic
+      web_server:
+        sorting_group_id: sg_diag
+    user_id:
+      name: "User ID"
+      entity_category: diagnostic
+      web_server:
+        sorting_group_id: sg_diag
+      on_value:
+        - if:
+            condition:
+              lambda: 'return !x.empty() && atoi(x.c_str()) != (int) id(user_id).state;'
+            then:
+              - number.set:
+                  id: user_id
+                  value: !lambda 'return atoi(x.c_str());'
+              - lambda: 'global_preferences->sync();'   # sofort sichern
+    user_key:
+      id: user_key_txt   # Pflicht bei internal ohne name
+      internal: true
+      on_value:
+        - if:
+            condition:
+              lambda: 'return !x.empty() && x != id(user_key).state;'
+            then:
+              - text.set:
+                  id: user_key
+                  value: !lambda 'return x;'
+              - logger.log: "User Key nach Pairing übernommen"
+              - lambda: 'global_preferences->sync();'   # sofort sichern, nicht erst nach 5 min
+
+# ---------------------------------------------------------------
+# Lock-Entität (HA + Web-GUI)
+# ---------------------------------------------------------------
+lock:
+  - platform: template
+    name: "Schloss"   # HA zeigt: "Eqiva Smart Lock 1 Schloss"
+    web_server:
+      sorting_group_id: sg_lock
+    lambda: |-
+      const auto &s = id(lock_status).state;
+      if (s == "LOCKED") return LOCK_STATE_LOCKED;
+      if (s == "UNLOCKED" || s == "OPENED") return LOCK_STATE_UNLOCKED;
+      if (s == "UNKNOWN") return LOCK_STATE_JAMMED;
+      return {};
+    lock_action:
+      - eqiva_key_ble.lock:
+    unlock_action:
+      - eqiva_key_ble.unlock:
+    # "Öffnen" hängt vom Türgriff ab (Auswahl "Türgriff außen"):
+    #   Knauf     -> komplett öffnen (aufschließen + Falle ziehen), Tür lässt sich aufziehen
+    #   Türklinke -> nur aufschließen, die Klinke drückt man selbst
+    open_action:
+      - if:
+          condition:
+            lambda: 'return id(door_handle).current_option() == "Knauf";'
+          then:
+            - eqiva_key_ble.open:
+          else:
+            - logger.log: "Türgriff außen = Türklinke - schließe nur auf"
+            - eqiva_key_ble.unlock:
+

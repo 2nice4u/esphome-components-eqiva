@@ -1,7 +1,45 @@
 # Eqiva Smart Lock – Anleitung & Hilfe
 
-Gilt für Version 3.5.9 (Komponente, Pakete und Web-App mit gleicher Versionsnummer).
+Gilt für Version 3.7.0 (Komponente, Pakete und Web-App mit gleicher Versionsnummer).
+
+**Einrichten und Aktualisieren:** Im ESPHome Builder von Home Assistant reicht eine kurze Gerätedatei
+([`examples/eqiva-smart-lock-1.yaml`](../examples/eqiva-smart-lock-1.yaml)). Darin stehen Name, abweichende Pins,
+die gewünschten Pakete und die Zugangsdaten aus der `secrets.yaml`. Pakete, Web-App und Komponente lädt ESPHome
+selbst von GitHub. Aktualisieren = **Install** drücken (mit `refresh: 1d` höchstens einmal am Tag neu geholt,
+für sofort `refresh: 0s`). Auf eine feste Version wechseln: `ref: v3.7.0` statt `ref: main`, ein Pre-Release testen: z. B. `ref: v3.7.0-test1`.
 Änderungen: [CHANGELOG.md](../CHANGELOG.md)
+
+### Offline-Builder (alles lokal)
+
+Für einen ESPHome Builder ohne Zugriff auf GitHub gibt es die Gerätedatei
+[`examples/eqiva-smart-lock-1-lokal.yaml`](../examples/eqiva-smart-lock-1-lokal.yaml). Sie lädt nichts aus dem Internet,
+sondern bindet Pakete, Web-App und Komponente aus Ordnern neben der Datei ein.
+
+1. Auf einem Rechner mit Internet das gewünschte Release öffnen
+   ([Releases](https://github.com/2nice4u/esphome-components-eqiva/releases)) und unter „Assets“ **Source code (zip)** laden, entpacken.
+2. In den ESPHome-Ordner von Home Assistant kopieren (meist `/config/esphome/`, z. B. per Samba-Freigabe oder File editor):
+   - die Ordner **`packages/`** und **`components/`** komplett
+   - `examples/eqiva-smart-lock-1-lokal.yaml` – im ESPHome-Ordner direkt ablegen, nicht in `examples/`, und z. B. in
+     `eqiva-smart-lock-1.yaml` umbenennen
+
+   ```
+   /config/esphome/eqiva-smart-lock-1.yaml
+   /config/esphome/packages/eqiva-smart-lock-core.yaml …
+   /config/esphome/components/eqiva_ble/ …
+   /config/esphome/components/eqiva_key_ble/ …
+   /config/esphome/secrets.yaml
+   ```
+3. In der Gerätedatei Name, abweichende Pins und die gewünschten Pakete (`packages:`) einstellen, Secrets in der `secrets.yaml`
+   anlegen (Vorlage: [`secrets.example.yaml`](../examples/secrets.example.yaml)).
+4. **Install.**
+
+**Aktualisieren:** die Ordner `packages/` und `components/` **beide komplett** durch die neue Version ersetzen (alte Ordner vorher
+löschen, nie Dateien verschiedener Versionen mischen), die Gerätedatei behalten und **Install**. Neue Einstellungen in der
+Gerätedatei stehen im [CHANGELOG](../CHANGELOG.md) unter „Handlungsbedarf“.
+
+> ESPHome selbst braucht beim allerersten Kompilieren einmal Internet für seine Build-Werkzeuge (Compiler, ESP-IDF). Danach
+> liegen sie im Cache, und auch ohne Internet läuft jeder weitere Build. Auch der Hinweis auf neue Versionen in der Web-App
+> braucht Internet im Browser, nicht am ESP.
 
 ## Die Web-App
 
@@ -146,6 +184,8 @@ Der Motorlauf bis zum Endzustand (ca. 3–4 s) ist Mechanik und nicht enthalten.
 
 ## 8. Fingerprint (nur mit R503)
 
+> Fingerprint und Status-LED zusammen passen nur mit der **größeren Speicheraufteilung** (Paket `eqiva-smart-lock-large-flash.yaml`) sicher in einen ESP32 mit 4 MB. Umstellen: einmal per USB flashen, neu pairen (Abschnitt 2), Sicherung einspielen (Abschnitt 12).
+
 **In der Web-App:** Fingerprint → **„+ Anlernen“** führt Schritt für Schritt (Person, Finger, Aktion, dann Auflegen mit Fortschrittsanzeige).
 
 **Anlernen in der Expertenansicht / Home Assistant** (Gruppe „Fingerprint Anlernen“):
@@ -242,14 +282,14 @@ Die Anzeige **„Zeitplan“** zeigt den nächsten Termin (mit Zufall: die heute
 
 ## 10. Testmodus (ohne Schloss)
 
-Zum Testen von Fingerprint, LEDs und Zeitplan, ohne das Schloss zu belasten: in der YAML `use_simulation: "true"` setzen und flashen. Das Schloss wird nachgebildet, „Einrichtungsstatus“ zeigt 🧪 TESTMODUS.
+Zum Testen von Fingerprint, LEDs und Zeitplan, ohne das Schloss zu belasten: in der Gerätedatei unter `substitutions` `use_simulation: "true"` setzen, unter `files:` das Paket `packages/eqiva-smart-lock-simulation.yaml` einkommentieren und flashen. Das Schloss wird nachgebildet, „Einrichtungsstatus“ zeigt 🧪 TESTMODUS.
 
 - **Simulation: Fahrzeit** – wie lange der „Motor“ läuft (MOVING).
 - **Simulation: Schloss erreichbar** – aus = Schloss nicht erreichbar, Befehle verfallen (testet die rote Fehleranzeige).
 - **Simulation: von Hand drehen** – als würde jemand den Schlüssel drehen („🖐 von Hand“ in „Ereignisse“).
 - Energiemodus „Sparsam“ simuliert auch den Verbindungsaufbau (ca. 2 s).
 
-> Für den Betrieb am Schloss wieder `use_simulation: "false"` setzen. Angelernte Finger und Einstellungen bleiben erhalten.
+> Für den Betrieb am Schloss wieder `use_simulation: "false"` setzen und das Simulations-Paket auskommentieren. Angelernte Finger und Einstellungen bleiben erhalten.
 
 ## 11. Sicherheit
 
@@ -260,15 +300,19 @@ Pairing im Arbeitsspeicher. Einen Schlüssel von Hand übernehmen (z. B. aus key
 (Expertenansicht) die 32 Hex-Zeichen eintragen, dann **BLE Settings _Save_**. Das Feld zeigt den Schlüssel nie an.
 
 **ESPHome-Version:** Die Firmware wurde mit der Version gebaut, die unter Einstellungen → Diagnose steht. Mit welcher Version
-es zuletzt sicher lief, steht oben in `eqiva-smart-lock-1.yaml` und im Changelog. Klappt es nach einem ESPHome-Update nicht mehr,
+es zuletzt sicher lief, steht oben im Kernpaket `packages/eqiva-smart-lock-core.yaml` und im Changelog. Mit `ref: v…` in der Gerätedatei lässt sich auch eine ältere Version der Pakete wieder einspielen. Klappt es nach einem ESPHome-Update nicht mehr,
 mit dieser Version kompilieren.
 
 **Montage:** Nur der Sensor gehört nach außen. ESP, Transistor und das Kabel zum Sensor bleiben innen und dürfen von außen nicht erreichbar sein – wer an das Kabel kommt, kann dem ESP einen „erkannten Finger“ vorspielen. Den Sensor von innen verschrauben bzw. verkleben, sodass er sich von außen nicht herausziehen lässt.
 
 **Sensor-Passwort** (empfohlen): Ohne Passwort kann jeder, der den Sensor abschraubt, ihn an einem eigenen Gerät auslesen oder Finger hinzufügen. So setzen Sie eines (8 Hex-Ziffern, z. B. `0x1A2B3C4D`):
 
-1. In `eqiva-smart-lock-fingerprint.yaml` bei `fingerprint_grow:` die Zeile `new_password: 0x…` aktivieren und flashen. Der ESP schreibt das Passwort einmalig in den Sensor.
-2. Danach `new_password` wieder auskommentieren, denselben Wert bei `password: 0x…` eintragen und erneut flashen.
+1. In der Gerätedatei (nicht im Paket) ergänzen und flashen – der ESP schreibt das Passwort einmalig in den Sensor:
+   ```yaml
+   fingerprint_grow:
+     new_password: 0x1A2B3C4D
+   ```
+2. Danach `new_password` durch `password: 0x1A2B3C4D` (derselbe Wert) ersetzen und erneut flashen.
 3. Prüfen: Finger auflegen muss weiter funktionieren. Das Passwort sicher aufbewahren (Passwortmanager) – ohne es lässt sich der Sensor an einem anderen ESP nicht mehr verwenden.
 
 **Namen im Sensor:** Die Zuordnung (Personennamen, Hand, Finger) liegt zusätzlich im Notizspeicher des Sensors und ist damit mit dem Sensor auslesbar. Kürzel statt voller Namen verwenden (z. B. „St“, „Kind1“); mit Sensor-Passwort ist das Auslesen deutlich erschwert.
@@ -306,7 +350,7 @@ Einstellungen → **Sicherung**:
 
 - **Zustand „unbekannt“:** Kurze „unbekannt“-Meldungen übernimmt der ESP erst nach 3 s und fragt dann einmal nach. Bleibt es dabei, steht das Schloss wirklich zwischen zwei Positionen (halbe Drehung, Riegel klemmt) oder ist frisch gekoppelt – einmal **Zu** oder **Auf** drücken.
 
-- **„Versionskonflikt …“ beim Kompilieren** oder **„Firmware v… – App v…: Dateien passen nicht zusammen“** in der Web-App: Dateien unterschiedlicher Versionen gemischt. Alle Pakete, `eqiva-smart-lock-app.js` und den Ordner `eqiva_components` aus derselben Version verwenden (in eigenen Kopien der Hauptdatei `config_version` anpassen). Für Tests: `version_check: "false"`.
+- **„Versionskonflikt …“ beim Kompilieren** oder **„Firmware v… – App v…: Dateien passen nicht zusammen“** in der Web-App: Dateien unterschiedlicher Versionen gemischt. Mit der Gerätedatei, die alles von GitHub lädt, passiert das nicht. In der Variante „alles lokal“ den ganzen Ordner `packages/` aus derselben Version verwenden. Steht `refresh: 1d`, kann es nach einem neuen Release bis zu einem Tag dauern, bis ESPHome es holt – dann einmal `refresh: 0s` setzen. Für Tests: `version_check: "false"`.
 - **Sabotage-Alarm ohne Grund** (z. B. „Sensor antwortet nicht“ bei Wackelkontakt): Kabel prüfen, quittieren. Tritt er wiederholt auf, die betreffende Erkennung in „Sabotage-Erkennung“ abschalten und im Log (`[fp]`) nachsehen.
 - **Anlernen klappt nicht** (z. B. bei Kinderfingern): „Anlern-Scans“ auf 4 stellen, Finger mittig und flach mit der Kuppe auflegen und zwischen den Bildern nur leicht versetzen. Trockene Haut kurz anhauchen.
 - **„nicht im Pairing-Modus“** im Log: Öffnen-Taste länger halten, bis die LED orange blinkt.

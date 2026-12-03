@@ -1,0 +1,63 @@
+# ---------------------------------------------------------------
+# Eqiva Smart Lock – Gerätedatei, Variante "alles lokal" (ohne Laden von GitHub)
+# Version 3.7.0 – Pakete, Web-App und Komponente kommen aus den Ordnern neben dieser Datei.
+#
+# 1. Diese Datei und die Ordner packages/ UND components/ aus dem Release in den ESPHome-Ordner
+#    kopieren (meist /config/esphome/), also:
+#      /config/esphome/eqiva-smart-lock-1.yaml
+#      /config/esphome/packages/...      (Kernpaket, Zusatzpakete, Web-App)
+#      /config/esphome/components/...    (eqiva_ble, eqiva_key_ble)
+#    Aktualisieren = beide Ordner komplett durch die neue Version ersetzen (nie Versionen mischen).
+# 2. name/friendly_name setzen. Bei einem bestehenden Gerät exakt den bisherigen Namen behalten,
+#    dann bleiben Einstellungen, Kopplung und Home-Assistant-Entitäten erhalten.
+# 3. Unter packages: die Pakete für deine Hardware einbinden, den Rest auskommentieren.
+# 4. Secrets in der secrets.yaml anlegen (Vorlage: secrets.example.yaml). Für ein zweites Schloss
+#    die Datei kopieren, name ändern und eigene Secret-Namen verwenden.
+# 5. "Install".
+#
+# Schloss-spezifisches (MAC, Keys) wird nur in der Web-App eingetragen, nicht hier.
+# ---------------------------------------------------------------
+substitutions:
+  name: eqiva-smart-lock-1            # Gerätename (Kleinbuchstaben, Ziffern, Bindestrich)
+  friendly_name: Eqiva Smart Lock 1   # Anzeigename in Home Assistant
+  # Pins nur eintragen, wenn sie von der Standardbelegung abweichen:
+  # fp_tx_pin: GPIO20         # R503 braun  (RX des Sensors)
+  # fp_rx_pin: GPIO21         # R503 gelb   (TX des Sensors)
+  # fp_sensing_pin: GPIO7     # R503 blau   (WAKEUP)
+  # fp_power_pin: GPIO6       # 10 kΩ -> Basis BC559C (PNP schaltet R503 rot); weiß an 3,3 V
+  # status_led_pin: GPIO8     # eingebaute LED; externe WS2812-Kette: GPIO10
+  # status_led_count: "1"
+  # Testmodus ohne Schloss: "true" und unten das Paket simulation einkommentieren
+  # use_simulation: "false"
+
+packages:
+  core: !include packages/eqiva-smart-lock-core.yaml               # immer
+  fingerprint: !include packages/eqiva-smart-lock-fingerprint.yaml # R503 Fingerprint
+  status_led: !include packages/eqiva-smart-lock-status-led.yaml   # WS2812 Status-LED
+  schedule: !include packages/eqiva-smart-lock-schedule.yaml       # Zeitplan (bis zu 6)
+  # simulation: !include packages/eqiva-smart-lock-simulation.yaml # Testmodus (mit use_simulation: "true")
+  # Größere Speicheraufteilung (+192 KB, empfohlen, nötig mit Fingerprint + LED). Bei einem
+  # bestehenden Gerät: einmal per USB flashen und neu pairen, siehe Kopf der Paketdatei.
+  # large_flash: !include packages/eqiva-smart-lock-large-flash.yaml
+
+# --- Zugangsdaten (bleiben bei dir, aus der secrets.yaml) ---
+api:
+  encryption:
+    key: !secret eqiva_smart_lock_1_api_key
+
+ota:
+  - platform: esphome
+    password: !secret eqiva_smart_lock_1_ota_password
+
+web_server:
+  auth:
+    type: digest          # Passwort nicht im Klartext übers Netz
+    username: admin
+    password: !secret eqiva_smart_lock_1_web_password
+
+wifi:
+  ssid: !secret iot_wifi_ssid
+  password: !secret iot_wifi_password
+  ap:                     # Ersatz-WLAN, falls das eigene WLAN nicht erreichbar ist
+    ssid: "Eqiva-Smart-Lock-1"
+    password: !secret eqiva_smart_lock_1_ap_password

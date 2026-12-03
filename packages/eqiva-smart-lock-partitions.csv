@@ -1,0 +1,8 @@
+# Eqiva Smart Lock – größere Speicheraufteilung für ESP32 mit 4 MB Flash
+# 2 x 1984 KB Firmware (statt 2 x 1792 KB), NVS 64 KB (statt 448 KB)
+# Name,   Type, SubType, Offset,  Size
+otadata,  data, ota,     ,        0x2000,
+phy_init, data, phy,     ,        0x1000,
+app0,     app,  ota_0,   0x10000, 0x1F0000,
+app1,     app,  ota_1,   ,        0x1F0000,
+nvs,      data, nvs,     ,        0x10000,

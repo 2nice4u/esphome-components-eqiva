@@ -13,7 +13,7 @@ Protokoll und Verschlüsselung sind unverändert. Die wichtigsten Änderungen:
 - **Ereignisse und Reaktionszeit:** alle Ereignisse mit Uhrzeit auf der Startseite, dazu die Zeit vom Befehl bis der Motor dreht, mit Ø, max und Ampel
 - **Pairing abgesichert:** bei Fehlschlag oder Abbruch bleibt die bisherige Kopplung, Hinweis „Schloss nicht erreichbar“
 - **Neu in der Komponente:** RSSI-Sensor der Verbindung, `on_paired`-Auslöser, klare Meldungen bei fehlendem Pairing oder Pairing-Modus
-- **Beispiel-Konfiguration** in [`examples/`](examples/): Energiemodi, Testmodus ohne Schloss und optionale Pakete für R503-Fingerprint, Status-LED und bis zu 6 Zeitpläne; Zähler für Motorläufe und Verbindungen mit Batteriewechsel-Verlauf (optional mit zufälliger Abweichung, offline per SNTP)
+- **Eine kurze Gerätedatei** im ESPHome Builder, Pakete in [`packages/`](packages/) werden direkt von GitHub geladen: Energiemodi, Testmodus ohne Schloss und optionale Pakete für R503-Fingerprint, Status-LED und bis zu 6 Zeitpläne; Zähler für Motorläufe und Verbindungen mit Batteriewechsel-Verlauf (optional mit zufälliger Abweichung, offline per SNTP)
 
 **Zuletzt im Betrieb mit ESPHome 2026.10.2** (je Version im [CHANGELOG](CHANGELOG.md); die laufende Version zeigt die Web-App unter Diagnose).
 
@@ -37,24 +37,49 @@ auch ohne Home Assistant und ohne Internet. Die ESPHome-Tabelle bleibt als „Ex
 
 Die Bilder zeigen Testdaten, keine echten Personen oder Bedienungen.
 
-## Installation
+## Installation (ESPHome Builder in Home Assistant)
 
-1. Die Dateien aus [`examples/`](examples/) in den ESPHome-Ordner kopieren (meist `/config/esphome/`).
-2. [`secrets.example.yaml`](examples/secrets.example.yaml) als `secrets.yaml` übernehmen und ausfüllen.
-3. In `eqiva-smart-lock-1.yaml` oben unter `substitutions` die Pins und die gewünschten Pakete einstellen
-   (`use_fingerprint`, `use_status_led`, `use_schedule`, `use_simulation`).
-4. Die Komponente wird direkt aus diesem Repository geladen, fest auf die Version der Beispiel-YAMLs:
+Im Builder steht nur eine kurze Gerätedatei, alles andere lädt ESPHome direkt von GitHub.
+**Aktualisieren = „Install“ drücken.**
+
+1. Im ESPHome Builder ein Gerät anlegen (oder ein bestehendes öffnen) → **Edit** → den Inhalt durch
+   [`examples/eqiva-smart-lock-1.yaml`](examples/eqiva-smart-lock-1.yaml) ersetzen:
 
    ```yaml
-   external_components:
-     - source: github://2nice4u/esphome-components-eqiva@v3.6.3
+   substitutions:
+     name: eqiva-smart-lock-1
+     friendly_name: Eqiva Smart Lock 1
+
+   packages:
+     eqiva:
+       url: https://github.com/2nice4u/esphome-components-eqiva
+       ref: main          # oder fest, z. B. v3.7.0
+       refresh: 1d        # höchstens einmal am Tag neu holen (0s = bei jedem Install)
+       files:
+         - packages/eqiva-smart-lock-core.yaml
+         - packages/eqiva-smart-lock-fingerprint.yaml   # R503 Fingerprint
+         - packages/eqiva-smart-lock-status-led.yaml    # WS2812 Status-LED
+         - packages/eqiva-smart-lock-schedule.yaml      # Zeitplan
+         # - packages/eqiva-smart-lock-large-flash.yaml # größere Speicheraufteilung (siehe unten)
+   # dazu api/ota/web_server/wifi mit deinen Secrets – siehe Beispieldatei
    ```
 
-   YAMLs und Komponente gehören zusammen. Für ein Update die Dateien des neuen
-   [Releases](https://github.com/2nice4u/esphome-components-eqiva/releases) holen und die Nummer hinter `@` anpassen.
+2. Die Secrets aus [`secrets.example.yaml`](examples/secrets.example.yaml) in der `secrets.yaml` des Builders anlegen.
+   Ein bestehendes Gerät: den bisherigen `name` und die bisherigen Secrets behalten, dann bleiben Einstellungen,
+   Kopplung und Home-Assistant-Entitäten erhalten.
+3. Abweichende Pins unter `substitutions` eintragen (Standardbelegung: siehe Kommentare in der Beispieldatei).
+4. **Install** – beim ersten Mal per USB, danach übers WLAN. Dann `http://<IP des ESP>/` öffnen und der
+   [Anleitung](docs/ANLEITUNG.md) folgen (MAC-Adresse und Schlüssel werden in der Web-App eingetragen, nicht in der YAML).
 
-5. Flashen, `http://<IP des ESP>/` öffnen und der [Anleitung](docs/ANLEITUNG.md) folgen (MAC-Adresse und
-   Schlüssel werden in der Expertenansicht eingetragen, nicht in der YAML).
+**Größere Speicheraufteilung** (Paket `eqiva-smart-lock-large-flash.yaml`): +192 KB Platz für die Firmware,
+empfohlen für neue Geräte und nötig für Fingerprint + Status-LED. Ein bestehendes Gerät muss dafür **einmal per USB**
+geflasht und neu gepairt werden (vorher die Sicherung exportieren), danach geht wieder alles per OTA.
+
+**Version wechseln:** statt `ref: main` einen Tag eintragen, z. B. `ref: v3.7.0`, und **Install**. Genauso lässt sich ein
+Pre-Release testen (z. B. `ref: v3.7.0-test1`) – Pakete und Komponente kommen immer aus demselben Stand.
+**Ohne Laden von GitHub (Offline-Builder):** [`examples/eqiva-smart-lock-1-lokal.yaml`](examples/eqiva-smart-lock-1-lokal.yaml) und die
+Ordner [`packages/`](packages/) und [`components/`](components/) in den ESPHome-Ordner kopieren – Schritt für Schritt in der
+[Anleitung](docs/ANLEITUNG.md#offline-builder-alles-lokal).
 
 ## Anleitung & Hilfe
 

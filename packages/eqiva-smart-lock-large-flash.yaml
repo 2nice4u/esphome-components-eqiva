@@ -1,0 +1,18 @@
+# ---------------------------------------------------------------
+# Größere Speicheraufteilung – Paket zum Kernpaket eqiva-smart-lock-core.yaml
+# Version 3.7.0 (2026-12-03) – alle Dateien mit gleicher Version gehören zusammen (inkl. eqiva_components)
+# Einbinden: in der Gerätedatei unter files: - packages/eqiva-smart-lock-large-flash.yaml
+#
+# Nur für ESP32 mit 4 MB Flash. Firmware-Platz 1984 KB statt 1792 KB (+192 KB), Updates per OTA
+# bleiben möglich. Empfohlen für alle neuen Geräte, nötig mit Fingerprint + Status-LED.
+#
+# ACHTUNG beim Umstellen eines bestehenden Geräts:
+#   - Die neue Aufteilung muss EINMAL per USB geflasht werden (OTA schreibt die Tabelle nicht neu).
+#   - Dabei gehen alle gespeicherten Daten verloren (Kopplung, Einstellungen, Statistik).
+#     Vorher in der Web-App unter Einstellungen die Sicherung exportieren, danach
+#     neu pairen und die Sicherung wieder einspielen.
+#   - Danach laufen alle weiteren Updates wieder per OTA – das Paket muss dafür eingebunden bleiben.
+# ---------------------------------------------------------------
+
+esp32:
+  partitions: eqiva-smart-lock-partitions.csv
