@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstring>
 #include <ctime>
+#include "esp_ota_ops.h"
 #include "esp_random.h"
 
 #ifdef USE_ESP32
@@ -1512,6 +1513,11 @@ void EqivaKeyBle::pair_restore_(const char *why, bool cancelled) {
   }
   prev_user_key_.clear();
   this->disconnect();
+}
+
+uint32_t EqivaKeyBle::running_app_partition_kb() {
+  const esp_partition_t *p = esp_ota_get_running_partition();
+  return p != nullptr ? p->size / 1024 : 0;
 }
 
 }  // namespace eqiva_key_ble

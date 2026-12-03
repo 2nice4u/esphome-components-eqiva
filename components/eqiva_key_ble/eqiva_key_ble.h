@@ -321,6 +321,8 @@ class EqivaKeyBle : public BLEClientBase {
         void log_event(const std::string &text);
         // Auslöser für den nächsten Befehl setzen (z. B. "Max", "Zeitplan 1"); gilt 3 s, sonst "HA/Web"
         void set_cmd_source(const std::string &src) { this->cmd_source_ = src; this->cmd_source_at_ = millis(); }
+        // Größe der laufenden Firmware-Partition in KB (Standard 1792, große Aufteilung 1984)
+        static uint32_t running_app_partition_kb();
         // Reaktionszeit, Auslöser Fingerprint: beim Auflegen aufrufen (vor Statusabfrage/Erkennung).
         // Gilt 5 s für den nächsten Schließbefehl, sonst verfällt die Berührung ungenutzt.
         void note_touch() { this->touch_ms_ = millis(); this->touch_pending_ = true; this->touch_hold_ = false; }

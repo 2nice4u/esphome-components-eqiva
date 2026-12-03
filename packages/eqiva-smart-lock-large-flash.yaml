@@ -14,5 +14,8 @@
 #   - Danach laufen alle weiteren Updates wieder per OTA – das Paket muss dafür eingebunden bleiben.
 # ---------------------------------------------------------------
 
+substitutions:
+  flash_layout_large: "true"   # für die Prüfung in der Diagnose (Speicheraufteilung)
+
 esp32:
-  partitions: eqiva-smart-lock-partitions.csv
+  partitions: ../packages/eqiva-smart-lock-partitions.csv

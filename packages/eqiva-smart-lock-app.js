@@ -999,6 +999,7 @@
     diag.push(row('App', APP_VERSION));
     add('text_sensor/Konfiguration Version', 'Firmware');
     add('text_sensor/ESPHome Version', 'ESPHome');
+    add('text_sensor/Speicheraufteilung', 'Speicheraufteilung');
     add('text_sensor/Lock BLE State', 'Bluetooth');
     add('sensor/Schloss Signal', 'Schloss Signal', (v) => Math.round(v) + ' dBm');
     add('sensor/WLAN Signal', 'WLAN Signal', (v) => Math.round(v) + ' dBm');

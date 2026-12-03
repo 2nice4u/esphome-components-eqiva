@@ -18,6 +18,8 @@ substitutions:
   version_check: "true"
   # Wie lange ein Verbindungsversuch zum Schloss dauern darf (ESPHome-Standard 20s, min. 10s).
   ble_connect_timeout: "12s"
+  # Wird vom Paket eqiva-smart-lock-large-flash.yaml auf "true" gesetzt (Prüfung in der Diagnose).
+  flash_layout_large: "false"
   # Pins der Zusatzpakete (Standard steht im jeweiligen Paket, abweichende Pins in der Gerätedatei):
   #   Fingerprint: fp_tx_pin GPIO20, fp_rx_pin GPIO21, fp_sensing_pin GPIO7, fp_power_pin GPIO6
   #   Status-LED:  status_led_pin GPIO8, status_led_count 1
@@ -36,6 +38,7 @@ esphome:
     - priority: -50
       then:
         - component.update: cfg_version_txt   # Version für die Anleitung (Versionsvergleich im Browser)
+        - component.update: flash_layout_txt  # tatsächliche Speicheraufteilung (Diagnose)
         - lambda: |-
             auto opt = id(power_mode).current_option();
             id(key_ble)->set_power_mode(opt == "Sparsam" ? 2 : (opt == "Ausgewogen" ? 1 : 0));
@@ -93,11 +96,12 @@ web_server:
   port: 80
   local: false
   # Web-App (Schloss, Fingerprint, Zeitplan, Einstellungen; hell/dunkel) statt der ESPHome-Tabelle.
-  # Datei liegt neben diesem Paket (relativer Pfad, klappt lokal und von GitHub) und wird
-  # gzip-komprimiert in die Firmware eingebettet.
+  # Datei liegt neben diesem Paket und wird gzip-komprimiert in die Firmware eingebettet. Der Pfad
+  # über ../packages/ sorgt dafür, dass eine alte gleichnamige Datei im ESPHome-Ordner (bis 3.6.3)
+  # nicht statt der Datei aus dem Paket genommen wird – klappt lokal und von GitHub.
   # Läuft auch ohne Internet. Die ESPHome-Tabelle bleibt als "Expertenansicht" erreichbar.
   # Anleitung: https://github.com/2nice4u/esphome-components-eqiva/blob/main/docs/ANLEITUNG.md
-  js_include: eqiva-smart-lock-app.js
+  js_include: ../packages/eqiva-smart-lock-app.js
   # auth: (Benutzer/Passwort) steht in der Gerätedatei
   sorting_groups:
     - id: sg_lock
@@ -680,6 +684,23 @@ text_sensor:
                     "Versionskonflikt: Komponente ist " EQIVA_PATCH_VERSION ", Kernpaket ist ${config_version} "
                     "(Pakete und Komponente auf dieselbe Version bringen oder version_check: false)");
       return {"${config_version}"};
+    web_server:
+      sorting_group_id: sg_diag
+  # Tatsächliche Speicheraufteilung auf dem ESP (aus der laufenden Partitionstabelle, nicht aus der YAML).
+  # Warnt, wenn die Firmware für die große Aufteilung gebaut, aber nur per OTA (ohne USB) geflasht wurde.
+  - platform: template
+    name: "Speicheraufteilung"
+    id: flash_layout_txt
+    icon: "mdi:memory"
+    entity_category: diagnostic
+    disabled_by_default: true
+    update_interval: never
+    lambda: |-
+      const uint32_t kb = esphome::eqiva_key_ble::EqivaKeyBle::running_app_partition_kb();
+      std::string s = kb >= 1984 ? std::string("groß (1984 KB)")
+                    : kb == 1792 ? std::string("Standard (1792 KB)") : to_string(kb) + " KB";
+      if (${flash_layout_large} && kb < 1984) s += " – für große Aufteilung gebaut: einmal per USB flashen";
+      return {s};
     web_server:
       sorting_group_id: sg_diag
 

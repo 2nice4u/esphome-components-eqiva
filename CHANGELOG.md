@@ -42,10 +42,18 @@ Zuletzt im Betrieb mit **ESPHome 2026.10.2**.
 - **Komponente immer aus demselben Stand wie die Pakete** (`external_components` mit `path: ../components` relativ zum Kernpaket):
   bei `ref: main` von `main`, bei einem Release oder Pre-Release (`ref: v3.7.0-test1`) genau von dort. Kein fest eingetragener
   Tag mehr, Pakete und Komponente passen immer zusammen.
+- **Diagnose „Speicheraufteilung“** (Web-App unter Einstellungen → Diagnose, in HA als deaktivierter Diagnose-Sensor):
+  zeigt, welche Aufteilung **tatsächlich auf dem ESP** liegt – „groß (1984 KB)“ oder „Standard (1792 KB)“ – und warnt,
+  wenn die Firmware für die große Aufteilung gebaut, aber nur per OTA geflasht wurde („einmal per USB flashen“).
 - **Größere Speicheraufteilung als Option:** Paket `eqiva-smart-lock-large-flash.yaml` mit eigener Partitionstabelle für
   ESP32 mit 4 MB Flash. Firmware-Platz 2 × 1984 KB statt 2 × 1792 KB (+192 KB), Updates per OTA bleiben möglich.
   Fingerprint + Status-LED + Zeitplan belegen damit 90 % statt 99,7 %. Empfohlen für alle neuen Geräte, weil kommende
   Funktionen (Einstellungen zur Laufzeit, Türsensor) Platz brauchen. In der Gerätedatei standardmäßig auskommentiert.
+
+### Behoben (gegenüber v3.7.0-test1)
+- Web-App zeigte „Firmware v3.7.0 – App v3.6.3: Dateien passen nicht zusammen“, wenn im ESPHome-Ordner noch die alte
+  `eqiva-smart-lock-app.js` lag: ESPHome sucht Dateien zuerst im ESPHome-Ordner. Web-App und Partitionstabelle werden
+  jetzt über `../packages/…` eingebunden und kommen immer aus dem Paket.
 
 ### Geändert
 - Die Schalter `use_fingerprint`, `use_status_led` und `use_schedule` entfallen: Ein Paket ist an, wenn es unter `files:`
@@ -65,7 +73,8 @@ exakt dieselbe Konfiguration wie die bisherige Hauptdatei 3.6.3 mit gleichen Ein
   - Die bisherigen Secret-Namen übernehmen.
   - Abweichende Pins unter `substitutions` eintragen, Pakete unter `files:` statt `use_…: "true"`.
 - Die alten Paketdateien (`eqiva-smart-lock-fingerprint.yaml` usw.) und die `eqiva-smart-lock-app.js` im ESPHome-Ordner
-  werden danach nicht mehr gebraucht und können gelöscht werden (nicht die `secrets.yaml`!).
+  werden nicht mehr gebraucht und können gelöscht werden (nicht die `secrets.yaml`!). Sie stören nicht mehr: Die Web-App
+  kommt immer aus dem Paket (Pfad `../packages/…`).
 - **Wer den R503 nach der bisherigen Standardbelegung verkabelt hat** (WAKEUP GPIO6, Strom GPIO7): in der Gerätedatei
   unter `substitutions` `fp_sensing_pin: GPIO6` und `fp_power_pin: GPIO7` eintragen.
 - **Nur wer die größere Speicheraufteilung einschaltet:** einmal **per USB** flashen (OTA schreibt die Partitionstabelle

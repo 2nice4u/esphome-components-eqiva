@@ -299,6 +299,10 @@ per Bluetooth öffnen, ohne über Ihren ESP zu gehen. Den Card Key (QR-Text der 
 Pairing im Arbeitsspeicher. Einen Schlüssel von Hand übernehmen (z. B. aus keyble): bei **BLE Settings User Key eingeben**
 (Expertenansicht) die 32 Hex-Zeichen eintragen, dann **BLE Settings _Save_**. Das Feld zeigt den Schlüssel nie an.
 
+**Speicheraufteilung:** Unter Einstellungen → Diagnose steht, welche Aufteilung tatsächlich auf dem ESP liegt: „groß (1984 KB)“
+oder „Standard (1792 KB)“. Steht dahinter „für große Aufteilung gebaut: einmal per USB flashen“, ist das Paket
+`eqiva-smart-lock-large-flash.yaml` eingebunden, die neue Aufteilung aber noch nicht per USB geschrieben.
+
 **ESPHome-Version:** Die Firmware wurde mit der Version gebaut, die unter Einstellungen → Diagnose steht. Mit welcher Version
 es zuletzt sicher lief, steht oben im Kernpaket `packages/eqiva-smart-lock-core.yaml` und im Changelog. Mit `ref: v…` in der Gerätedatei lässt sich auch eine ältere Version der Pakete wieder einspielen. Klappt es nach einem ESPHome-Update nicht mehr,
 mit dieser Version kompilieren.
