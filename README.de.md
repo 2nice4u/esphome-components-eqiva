@@ -73,7 +73,8 @@ Im Builder steht nur eine kurze Gerätedatei, alles andere lädt ESPHome direkt 
 
 **Größere Speicheraufteilung** (Paket `eqiva-smart-lock-large-flash.yaml`): +192 KB Platz für die Firmware,
 empfohlen für neue Geräte und nötig für Fingerprint + Status-LED. Ein bestehendes Gerät muss dafür **einmal per USB**
-geflasht und neu gepairt werden (vorher die Sicherung exportieren), danach geht wieder alles per OTA.
+geflasht und danach **neu gepairt** werden – **vorher die Sicherung exportieren**. Danach geht wieder alles per OTA.
+Schritt für Schritt: [Anleitung, Abschnitt 12a](docs/ANLEITUNG.md).
 
 **Version wechseln:** statt `ref: main` einen Tag eintragen, z. B. `ref: v3.7.0`, und **Install**. Genauso lässt sich ein
 Pre-Release testen (z. B. `ref: v3.7.0-test1`) – Pakete und Komponente kommen immer aus demselben Stand.

@@ -37,7 +37,8 @@ packages:
   schedule: !include packages/eqiva-smart-lock-schedule.yaml       # Zeitplan (bis zu 6)
   # simulation: !include packages/eqiva-smart-lock-simulation.yaml # Testmodus (mit use_simulation: "true")
   # Größere Speicheraufteilung (+192 KB, empfohlen, nötig mit Fingerprint + LED). Bei einem
-  # bestehenden Gerät: einmal per USB flashen und neu pairen, siehe Kopf der Paketdatei.
+  # bestehenden Gerät: VORHER Sicherung exportieren, einmal per USB flashen, danach neu pairen
+  # (Anleitung, Abschnitt 12a).
   # large_flash: !include packages/eqiva-smart-lock-large-flash.yaml
 
 # --- Zugangsdaten (bleiben bei dir, aus der secrets.yaml) ---

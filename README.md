@@ -77,7 +77,8 @@ The builder only holds a short device file; ESPHome loads everything else straig
 
 **Larger flash layout** (package `eqiva-smart-lock-large-flash.yaml`): +192 KB for the firmware, recommended for
 new devices and required for fingerprint + status LED. An existing device has to be flashed **once via USB** and
-paired again (export the backup first); after that, OTA updates work as before.
+**paired again** – **export the backup first**. After that, OTA updates work as before.
+Step by step: [user guide, section 12a](docs/ANLEITUNG.md) (German).
 
 **Switch versions:** replace `ref: main` with a tag, e.g. `ref: v3.7.0`, and press **Install**. Pre-releases can be tested
 the same way (e.g. `ref: v3.7.0-test1`) – packages and component always come from the same state.

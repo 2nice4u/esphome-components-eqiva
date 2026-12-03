@@ -8,9 +8,11 @@
 #
 # ACHTUNG beim Umstellen eines bestehenden Geräts:
 #   - Die neue Aufteilung muss EINMAL per USB geflasht werden (OTA schreibt die Tabelle nicht neu).
-#   - Dabei gehen alle gespeicherten Daten verloren (Kopplung, Einstellungen, Statistik).
-#     Vorher in der Web-App unter Einstellungen die Sicherung exportieren, danach
-#     neu pairen und die Sicherung wieder einspielen.
+#   - Dabei gehen alle gespeicherten Daten verloren (Kopplung, Einstellungen, Statistik):
+#     VORHER in der Web-App unter Einstellungen die Sicherung exportieren, danach die Sicherung
+#     einspielen und das Schloss NEU PAIREN (kein Werksreset nötig, "Schlossantrieb übernehmen"
+#     nicht drücken). Schritt für Schritt: docs/ANLEITUNG.md, Abschnitt 12a.
+#   - Kontrolle: Web-App → Einstellungen → Diagnose → "Speicheraufteilung: groß (1984 KB)".
 #   - Danach laufen alle weiteren Updates wieder per OTA – das Paket muss dafür eingebunden bleiben.
 # ---------------------------------------------------------------
 

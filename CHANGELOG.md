@@ -78,8 +78,8 @@ exakt dieselbe Konfiguration wie die bisherige Hauptdatei 3.6.3 mit gleichen Ein
 - **Wer den R503 nach der bisherigen Standardbelegung verkabelt hat** (WAKEUP GPIO6, Strom GPIO7): in der Gerätedatei
   unter `substitutions` `fp_sensing_pin: GPIO6` und `fp_power_pin: GPIO7` eintragen.
 - **Nur wer die größere Speicheraufteilung einschaltet:** einmal **per USB** flashen (OTA schreibt die Partitionstabelle
-  nicht neu). Dabei gehen Kopplung und Einstellungen verloren: vorher die Sicherung exportieren, danach neu pairen und
-  die Sicherung einspielen. Alle weiteren Updates laufen wieder per OTA, das Paket muss dafür eingebunden bleiben.
+  nicht neu). Dabei gehen Kopplung und Einstellungen verloren: **vorher die Sicherung exportieren**, danach die Sicherung
+  einspielen und das Schloss **neu pairen** (kein Werksreset nötig). Schritt für Schritt: Anleitung, Abschnitt 12a. Alle weiteren Updates laufen wieder per OTA, das Paket muss dafür eingebunden bleiben.
   Ohne das Paket genügt wie gewohnt ein Update per OTA.
 
 ## 3.6.3 – 2026-11-16

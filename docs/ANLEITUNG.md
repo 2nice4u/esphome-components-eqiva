@@ -184,7 +184,7 @@ Der Motorlauf bis zum Endzustand (ca. 3–4 s) ist Mechanik und nicht enthalten.
 
 ## 8. Fingerprint (nur mit R503)
 
-> Fingerprint und Status-LED zusammen passen nur mit der **größeren Speicheraufteilung** (Paket `eqiva-smart-lock-large-flash.yaml`) sicher in einen ESP32 mit 4 MB. Umstellen: einmal per USB flashen, neu pairen (Abschnitt 2), Sicherung einspielen (Abschnitt 12).
+> Fingerprint und Status-LED zusammen passen nur mit der **größeren Speicheraufteilung** (Paket `eqiva-smart-lock-large-flash.yaml`) sicher in einen ESP32 mit 4 MB. Umstellen per USB, danach neu pairen – vorher die Sicherung exportieren: Schritt für Schritt in Abschnitt 12a.
 
 **In der Web-App:** Fingerprint → **„+ Anlernen“** führt Schritt für Schritt (Person, Finger, Aktion, dann Auflegen mit Fortschrittsanzeige).
 
@@ -344,6 +344,34 @@ Einstellungen → **Sicherung**:
 - **Nicht** in der Datei: User Key, Card Key, User-ID und MAC-Adresse. Mit der Datei lässt sich also keine Tür öffnen. Die Finger selbst liegen im Sensor und brauchen keine Sicherung.
 - **Einspielen**: Datei wählen, die App zeigt jede Änderung (alter → neuer Wert) und ob die Batterie-Daten übernommen werden sollen (abschaltbar). Erst mit **„Einspielen“** wird etwas geändert, und nur die Werte, die sich unterscheiden. Einträge, die es auf dem Gerät nicht gibt (z. B. Paket nicht aktiv), werden übersprungen.
 - Gedacht für: ESP getauscht, neu geflasht, Speicher neu aufgeteilt oder ein zweites Schloss gleich einrichten. Danach das Schloss bei Bedarf neu pairen (Abschnitt 2).
+
+> ⚠️ **Wann alles weg ist:** Wird der Speicher des ESP gelöscht, sind **Kopplung und alle Einstellungen weg** – beim Wechsel der
+> Speicheraufteilung, beim USB-Flash mit „Gerät löschen“ (Erase) und bei einem neuen ESP. Dann **vorher die Sicherung exportieren**
+> und danach das Schloss **neu pairen**. Ein normales Update per OTA oder USB ohne Löschen behält alles.
+
+## 12a. Auf die große Speicheraufteilung umstellen (USB)
+
+Das Paket `eqiva-smart-lock-large-flash.yaml` gibt der Firmware 192 KB mehr Platz (nötig für Fingerprint + Status-LED, empfohlen
+für alle neuen Geräte). Die neue Aufteilung lässt sich **nur per USB** schreiben, und dabei wird der Speicher gelöscht:
+**Danach muss das Schloss neu gepairt werden – vorher die Sicherung exportieren!**
+
+1. **Sicherung exportieren** (Einstellungen → Sicherung → Exportieren).
+2. In der Gerätedatei unter `files:` die Zeile `- packages/eqiva-smart-lock-large-flash.yaml` einkommentieren (bei Bedarf auch
+   Fingerprint und Status-LED).
+3. ESP per USB anschließen, im ESPHome Builder **Install** und dann **„Plug into this computer“** (ESP am eigenen Rechner, im
+   Browser Chrome/Edge) oder **„Plug into the computer running ESPHome Device Builder“** (ESP am Home-Assistant-Rechner).
+4. Web-App öffnen (Benutzername/Passwort wie bisher), unter Einstellungen → **Diagnose** muss **„Speicheraufteilung: groß (1984 KB)“**
+   stehen.
+5. **Sicherung einspielen.** Dabei geht nichts ans Schloss, es werden nur die Werte auf dem ESP gesetzt. Energiemodus, Türgriff,
+   Zeitpläne und Batterie-Daten sind dann schon richtig, wenn das Schloss gleich verbunden wird.
+6. **Schloss neu pairen** (Abschnitt 2) – ein Werksreset des Schlosses ist nicht nötig. Das Schloss vergibt dabei den nächsten
+   freien Benutzerplatz (es hat 8, User 0–7).
+7. **„Schlossantrieb übernehmen“ nicht drücken:** Das Schloss selbst wurde nicht zurückgesetzt und kennt seine Einstellungen noch.
+8. Optional: den alten Benutzerplatz des ESP in der Eqiva-App (Benutzerverwaltung) löschen. Die Komponente selbst kann keine
+   Benutzer löschen.
+
+Die Finger im R503 bleiben erhalten, die Zuordnung (Person, Finger, Aktion) holt sich der ESP beim Start aus dem Sensor zurück.
+Alle weiteren Updates laufen wieder per OTA – das Paket muss dafür in der Gerätedatei eingebunden bleiben.
 
 ## Wenn es nicht klappt
 
