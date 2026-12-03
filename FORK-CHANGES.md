@@ -53,6 +53,7 @@
 3.6.1: Batteriesatz bearbeiten, vergangene Batteriewechsel löschen, „Max gesamt“ mit Zeitpunkt und Quelle, Einstellung „Animationen“ (Automatisch/An/Langsam/Aus), Knöpfe Zu · Auf · Öffnen, graues Schloss beim Laden ohne Farbsprung.
 3.6.2: User Key nur noch intern im Flash (nicht in HA/Web-API), Card Key nur im Arbeitsspeicher, Längenprüfungen beim Lesen der Schloss-Antworten (kein Absturz durch verstümmelte Antworten), Sensor „ESPHome Version“; zuletzt im Betrieb mit ESPHome 2026.10.2.
 3.6.3: Sicherung der Einstellungen als Datei (ohne Schlüssel), passives Scannen, doppelte Befehle werden ignoriert, sofortiger Neuaufbau bei fehlgeschlagener Notify-Anmeldung, bündige Zahlenfelder, `address_str_to()` für ESPHome 2027.2, README auf Englisch + README.de.md.
+3.8.0: Web-Zugang zur Laufzeit (Pflicht, Reset per HA-Knopf/BOOT-Taste, Pairing erst mit Zugang), WLAN-Wechsel und Firmware-Upload in der Web-App, Zu/Auf im Zielzustand übersprungen, Pairing-Assistent mit Werksreset-Leitfaden, kein Aufblitzen der ESPHome-Tabelle beim Neuladen.
 3.7.0: Pakete in `packages/`, eine kurze Gerätedatei im ESPHome Builder lädt Pakete, Web-App und Komponente direkt von GitHub (Aktualisieren = Install), Komponente immer aus demselben Stand wie die Pakete; Variante „alles lokal“ für Offline-Builder; größere Speicheraufteilung als Paket; Standard-Pins R503 WAKEUP GPIO7 / Strom GPIO6; `use_…`-Schalter durch die Paketliste ersetzt; Statistik-Hülle entfernt.
 
 Basis: github.com/digaus/esphome-components-eqiva, Stand `main` vom 22.08.2026 (Fix für ESPHome 2026.8).

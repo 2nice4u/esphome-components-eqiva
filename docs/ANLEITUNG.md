@@ -1,12 +1,13 @@
 # Eqiva Smart Lock – Anleitung & Hilfe
 
-Gilt für Version 3.7.0 (Komponente, Pakete und Web-App mit gleicher Versionsnummer).
+Gilt für Version 3.8.0 (Komponente, Pakete und Web-App mit gleicher Versionsnummer).
 
 **Einrichten und Aktualisieren:** Im ESPHome Builder von Home Assistant reicht eine kurze Gerätedatei
 ([`examples/eqiva-smart-lock-1.yaml`](../examples/eqiva-smart-lock-1.yaml)). Darin stehen Name, abweichende Pins,
-die gewünschten Pakete und die Zugangsdaten aus der `secrets.yaml`. Pakete, Web-App und Komponente lädt ESPHome
+die gewünschten Pakete und die Zugangsdaten aus der `secrets.yaml` (API, OTA, WLAN). Benutzer und Passwort der Web-App
+legst du nach dem ersten Start in der Web-App fest (Abschnitt 0). Pakete, Web-App und Komponente lädt ESPHome
 selbst von GitHub. Aktualisieren = **Install** drücken (mit `refresh: 1d` höchstens einmal am Tag neu geholt,
-für sofort `refresh: 0s`). Auf eine feste Version wechseln: `ref: v3.7.0` statt `ref: main`, ein Pre-Release testen: z. B. `ref: v3.7.0-test1`.
+für sofort `refresh: 0s`). Auf eine feste Version wechseln: `ref: v3.8.0` statt `ref: main`, ein Pre-Release testen: z. B. `ref: v3.8.0-test1`.
 Änderungen: [CHANGELOG.md](../CHANGELOG.md)
 
 ### Offline-Builder (alles lokal)
@@ -43,7 +44,7 @@ Gerätedatei stehen im [CHANGELOG](../CHANGELOG.md) unter „Handlungsbedarf“.
 
 ## Die Web-App
 
-Unter `http://<IP des ESP>/` öffnet sich die Web-App (nach Benutzername und Passwort aus der `secrets.yaml`).
+Unter `http://<IP des ESP>/` öffnet sich die Web-App (nach Benutzername und Passwort, siehe Abschnitt 0).
 Sie läuft direkt auf dem ESP, auch ohne Internet, am Handy und am PC.
 
 | Bereich | Inhalt |
@@ -72,6 +73,40 @@ Sie läuft direkt auf dem ESP, auch ohne Internet, am Handy und am PC.
 - Die Bezeichnungen in dieser Anleitung („BLE Pair Card Key“, „Anlern-Scans“ …) sind die Namen der
   Entitäten in der Expertenansicht und in Home Assistant.
 
+## 0. Zugang, WLAN und Update
+
+### Web-Zugang (Pflicht)
+
+Beim ersten Öffnen zeigt die Web-App nur **„Zugang einrichten“**: Benutzername (Vorschlag `admin`) und Passwort (8–64 Zeichen,
+ohne Umlaute, Anführungszeichen und Backslash) festlegen. Die Seite lädt danach neu, der Browser fragt nach der Anmeldung.
+Vorher geht nichts anderes – auch kein Pairing (Einrichtungsstatus/Ereignis „✗ Pairing gesperrt – zuerst Web-Zugang einrichten“).
+
+- **Ändern:** Einstellungen → **Zugang und WLAN** → „Benutzer/Passwort ändern“.
+- **Passwort vergessen?** In Home Assistant **„Web-Zugangsschutz zurücksetzen“** drücken oder am ESP die **BOOT-Taste 10 s halten**.
+  Danach zeigt die Web-App wieder „Zugang einrichten“. Kopplung und Einstellungen bleiben. Ohne HA und ohne Zugang zur Taste: per USB neu flashen.
+- **Zugang fest in der YAML:** Steht in der Gerätedatei `web_server: auth:` mit eigenem Passwort (so war es bis 3.7.0), gilt weiter die YAML.
+  Die Web-App zeigt dann „aus der Gerätedatei (YAML)“, Ändern und Zurücksetzen gehen nur dort.
+- Die Web-App läuft über HTTP: Die Anmeldung selbst ist geschützt (Digest), ein neues Passwort geht beim Setzen aber unverschlüsselt durchs
+  Heimnetz. Deshalb nur im eigenen Netz einrichten.
+
+### WLAN wechseln
+
+Einstellungen → **Zugang und WLAN** → „WLAN wechseln“: WLAN-Name und Passwort eintragen, „Verbinden“. Die Web-App verliert dabei die
+Verbindung; im neuen WLAN bekommt der ESP meist eine andere IP-Adresse (siehe Router bzw. Home Assistant). Klappt die Verbindung nicht
+binnen 30 s, geht der ESP von selbst zurück ins bisherige WLAN (Ereignis „✗ WLAN … nicht erreichbar – altes WLAN“).
+
+> Bei eigenen Builds mit WLAN in der YAML gilt das neue WLAN nur bis zum nächsten **Install mit geänderter Konfiguration** – dann
+> nimmt der ESP wieder das WLAN aus der YAML. Dauerhaft also in der `secrets.yaml` ändern. Findet der ESP kein WLAN, öffnet er
+> sein Ersatz-WLAN (Hotspot aus der Gerätedatei), die Web-App ist dann unter `http://192.168.4.1/` erreichbar.
+
+### Firmware-Update in der Web-App
+
+Einstellungen → **Firmware-Update** zeigt die installierte und die neueste Version. Bei eigenen Builds aktualisiert man wie gewohnt im
+ESPHome Builder („Install“). Wer eine fertige Firmware-Datei hat (z. B. das spätere fertige Image, Datei **`.ota.bin`**):
+„Datei wählen“ → „Hochladen und installieren“. Der ESP startet danach neu, Einstellungen, Kopplung und Finger bleiben.
+Gibt es im neuesten Release eine `.ota.bin`, verlinkt die Web-App sie direkt. Die App prüft, dass es eine ESP32-Firmware ist,
+und lehnt die `.factory.bin` (nur für das erste Flashen per USB) ab. Das Hochladen ist durch den Web-Zugang geschützt.
+
 ## 1. Werksreset (optional)
 
 > Nötig, wenn das Schloss neu eingerichtet werden soll. Alle Benutzer und Einstellungen gehen verloren.
@@ -83,8 +118,17 @@ Sie läuft direkt auf dem ESP, auch ohne Internet, am Handy und am PC.
 
 ## 2. Pairing (Schloss mit dem ESP koppeln)
 
-**In der Web-App:** Einstellungen → Einrichtung → **„Schloss koppeln (Pairing)“**. QR-Code der Keycard mit der Handy-Kamera
-oder Google Lens scannen, den Text kopieren und einfügen; der Assistent führt durch die Schritte.
+**In der Web-App:** Einstellungen → Einrichtung → **„Schloss koppeln (Pairing)“**. Zuerst die Auswahl:
+
+- **„Schloss behalten (ohne Reset)“** – der übliche Weg. Der ESP wird als weiterer Benutzer angelernt, alles andere im Schloss bleibt
+  (Einstellungen, Eqiva-App, andere Benutzer). Das Schloss vergibt selbst den nächsten freien Platz (8 Plätze, User 0–7); der bisherige
+  Platz des ESP bleibt belegt, bis er in der Eqiva-App (Benutzerverwaltung) gelöscht wird. Die Komponente kann keine Benutzer löschen.
+- **„Schloss zurücksetzen (Werksreset)“** – für ein gebrauchtes Schloss, wenn alle Plätze belegt sind oder es sich falsch verhält. Der
+  Assistent zeigt die Schritte (wie Abschnitt 1). Alle Benutzer im Schloss werden gelöscht, auch die Eqiva-App muss neu gekoppelt werden.
+  Nach dem Pairing „Schlossantrieb einstellen“ und einmal über die Tasten zu- und aufschließen (Abschnitt 3).
+
+Danach QR-Code der Keycard mit der Handy-Kamera oder Google Lens scannen, den Text kopieren und einfügen; der Assistent führt durch die
+Schritte. Pairing geht erst, wenn der Web-Zugang eingerichtet ist (Abschnitt 0).
 
 **In der Expertenansicht:**
 
@@ -125,6 +169,10 @@ Die drei Werte werden immer zusammen geschickt:
 | **Zuschließen** | Riegel wird zugeschlossen |
 | **Aufschließen** | Riegel wird aufgeschlossen, die Tür bleibt zu (Klinke drücken zum Öffnen) |
 | **Öffnen** | aufschließen und **Tür komplett öffnen** (Schloss zieht die Falle kurz zurück) – Tür lässt sich auch mit Knauf aufziehen |
+
+**Schon im Zielzustand:** Zu und Auf fahren nicht, wenn das Schloss schon so steht (spart Motorlauf und Batterie). Der ESP schaut dafür
+vorher auf den Zustand: bei bestehender Verbindung sofort, sonst fragt er ihn erst ab (kostet etwa 0,1–0,3 s). Im Ereignisprotokoll steht
+dann z. B. „🔓 Zeitplan 4 – war schon auf“. Kommt kein Zustand, wird der Befehl wie früher trotzdem gesendet. **Öffnen** wird immer ausgeführt.
 
 Was „Öffnen“ macht, hängt von der Auswahl **„Türgriff außen“** (Schloss Einstellungen) ab:
 
@@ -184,7 +232,7 @@ Der Motorlauf bis zum Endzustand (ca. 3–4 s) ist Mechanik und nicht enthalten.
 
 ## 8. Fingerprint (nur mit R503)
 
-> Fingerprint und Status-LED zusammen passen nur mit der **größeren Speicheraufteilung** (Paket `eqiva-smart-lock-large-flash.yaml`) sicher in einen ESP32 mit 4 MB. Umstellen per USB, danach neu pairen – vorher die Sicherung exportieren: Schritt für Schritt in Abschnitt 12a.
+> Ab 3.8.0 passen Fingerprint und Status-LED zusammen nur noch mit der **größeren Speicheraufteilung** (Paket `eqiva-smart-lock-large-flash.yaml`) in einen ESP32 mit 4 MB; Fingerprint allein passt mit 98,9 % sehr knapp, die große Aufteilung ist dringend empfohlen. Umstellen per USB, danach neu pairen – vorher die Sicherung exportieren: Schritt für Schritt in Abschnitt 12a.
 
 **In der Web-App:** Fingerprint → **„+ Anlernen“** führt Schritt für Schritt (Person, Finger, Aktion, dann Auflegen mit Fortschrittsanzeige).
 

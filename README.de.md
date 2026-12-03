@@ -8,7 +8,7 @@ Protokoll und Verschlüsselung sind unverändert. Die wichtigsten Änderungen:
 - **Sicherheit:** User Key beim Pairing aus dem Hardware-Zufallsgenerator (vorher per `rand()` erratbar), keine Schlüssel im Log, in Home Assistant oder in der Web-API, Längenprüfung aller Schloss-Antworten
 - **Zuverlässigkeit:** Watchdog für verlorene Antworten, Befehle verfallen statt verspätet ausgeführt zu werden, Speicherfehler und Abstürze behoben
 - **Energiemodi:** Schnell / Ausgewogen / Sparsam, live umschaltbar
-- **Web-App direkt auf dem ESP:** Bedienung, Pairing per QR-Text, Schlossantrieb einstellen, Kopplung entfernen (Schloss tauschen), Sicherung der Einstellungen als Datei (ohne Schlüssel)
+- **Web-App direkt auf dem ESP:** Bedienung, Zugang (Benutzer/Passwort) und WLAN zur Laufzeit, Firmware-Update per Datei, Pairing per QR-Text (mit oder ohne Werksreset), Schlossantrieb einstellen, Kopplung entfernen (Schloss tauschen), Sicherung der Einstellungen als Datei (ohne Schlüssel)
 - **Ereignisprotokoll:** wer wann auf- oder zugeschlossen hat, von Hand, Klingel, Sabotage (letzte 10 Ereignisse)
 - **Ereignisse und Reaktionszeit:** alle Ereignisse mit Uhrzeit auf der Startseite, dazu die Zeit vom Befehl bis der Motor dreht, mit Ø, max und Ampel
 - **Pairing abgesichert:** bei Fehlschlag oder Abbruch bleibt die bisherige Kopplung, Hinweis „Schloss nicht erreichbar“
@@ -53,31 +53,32 @@ Im Builder steht nur eine kurze Gerätedatei, alles andere lädt ESPHome direkt 
    packages:
      eqiva:
        url: https://github.com/2nice4u/esphome-components-eqiva
-       ref: main          # oder fest, z. B. v3.7.0
+       ref: main          # oder fest, z. B. v3.8.0
        refresh: 1d        # höchstens einmal am Tag neu holen (0s = bei jedem Install)
        files:
          - packages/eqiva-smart-lock-core.yaml
          - packages/eqiva-smart-lock-fingerprint.yaml   # R503 Fingerprint
          - packages/eqiva-smart-lock-status-led.yaml    # WS2812 Status-LED
          - packages/eqiva-smart-lock-schedule.yaml      # Zeitplan
-         # - packages/eqiva-smart-lock-large-flash.yaml # größere Speicheraufteilung (siehe unten)
-   # dazu api/ota/web_server/wifi mit deinen Secrets – siehe Beispieldatei
+         - packages/eqiva-smart-lock-large-flash.yaml   # größere Speicheraufteilung (nötig mit Fingerprint + LED, siehe unten)
+   # dazu api/ota/wifi mit deinen Secrets – siehe Beispieldatei
    ```
 
 2. Die Secrets aus [`secrets.example.yaml`](examples/secrets.example.yaml) in der `secrets.yaml` des Builders anlegen.
    Ein bestehendes Gerät: den bisherigen `name` und die bisherigen Secrets behalten, dann bleiben Einstellungen,
    Kopplung und Home-Assistant-Entitäten erhalten.
 3. Abweichende Pins unter `substitutions` eintragen (Standardbelegung: siehe Kommentare in der Beispieldatei).
-4. **Install** – beim ersten Mal per USB, danach übers WLAN. Dann `http://<IP des ESP>/` öffnen und der
-   [Anleitung](docs/ANLEITUNG.md) folgen (MAC-Adresse und Schlüssel werden in der Web-App eingetragen, nicht in der YAML).
+4. **Install** – beim ersten Mal per USB, danach übers WLAN. Dann `http://<IP des ESP>/` öffnen, zuerst **Benutzer und
+   Passwort festlegen** (Pflicht) und der [Anleitung](docs/ANLEITUNG.md) folgen (MAC-Adresse und Schlüssel werden in der
+   Web-App eingetragen, nicht in der YAML). Passwort vergessen: in HA „Web-Zugangsschutz zurücksetzen“ oder BOOT-Taste 10 s.
 
 **Größere Speicheraufteilung** (Paket `eqiva-smart-lock-large-flash.yaml`): +192 KB Platz für die Firmware,
-empfohlen für neue Geräte und nötig für Fingerprint + Status-LED. Ein bestehendes Gerät muss dafür **einmal per USB**
+empfohlen für neue Geräte und ab 3.8.0 nötig für Fingerprint + Status-LED. Ein bestehendes Gerät muss dafür **einmal per USB**
 geflasht und danach **neu gepairt** werden – **vorher die Sicherung exportieren**. Danach geht wieder alles per OTA.
 Schritt für Schritt: [Anleitung, Abschnitt 12a](docs/ANLEITUNG.md).
 
-**Version wechseln:** statt `ref: main` einen Tag eintragen, z. B. `ref: v3.7.0`, und **Install**. Genauso lässt sich ein
-Pre-Release testen (z. B. `ref: v3.7.0-test1`) – Pakete und Komponente kommen immer aus demselben Stand.
+**Version wechseln:** statt `ref: main` einen Tag eintragen, z. B. `ref: v3.8.0`, und **Install**. Genauso lässt sich ein
+Pre-Release testen (z. B. `ref: v3.8.0-test1`) – Pakete und Komponente kommen immer aus demselben Stand.
 **Ohne Laden von GitHub (Offline-Builder):** [`examples/eqiva-smart-lock-1-lokal.yaml`](examples/eqiva-smart-lock-1-lokal.yaml) und die
 Ordner [`packages/`](packages/) und [`components/`](components/) in den ESPHome-Ordner kopieren – Schritt für Schritt in der
 [Anleitung](docs/ANLEITUNG.md#offline-builder-alles-lokal).

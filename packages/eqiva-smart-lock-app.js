@@ -1,5 +1,5 @@
 // Eqiva Smart Lock – Web-App für die ESPHome-Web-GUI
-// Version 3.7.0 (2026-12-03) – alle Dateien mit gleicher Version gehören zusammen (inkl. eqiva_components)
+// Version 3.8.0 (2026-12-03) – alle Dateien mit gleicher Version gehören zusammen (inkl. eqiva_components)
 // Wird über "web_server: js_include: eqiva-smart-lock-app.js" in die Firmware eingebettet (gzip, ca. 15 KB).
 // Liest alle Werte live über /events (Server-Sent Events) und bedient über die REST-Schnittstelle
 // des ESP (POST /<domain>/<Name>/<aktion>). Läuft ohne Internet. Die ESPHome-Tabelle bleibt als
@@ -7,7 +7,7 @@
 // Fehlt ein Paket (Fingerprint, Zeitplan, …), blendet die App den Bereich einfach aus.
 (function () {
   'use strict';
-  const APP_VERSION = '3.7.0';
+  const APP_VERSION = '3.8.0';
   const REPO = '2nice4u/esphome-components-eqiva';   // eigener Fork: nur diese Zeile ändern
   const GUIDE_URL = 'https://github.com/' + REPO + '/blob/main/docs/ANLEITUNG.md';
   const RELEASES_URL = 'https://github.com/' + REPO + '/releases';
@@ -25,6 +25,10 @@
     pair: null,                      // Pairing-Assistent (Card Key nur im Speicher der Seite)
     sheet: null,                     // geöffnetes Detailfenster (Finger, Person, Platz)
     confirm: '',                     // Schlüssel einer Aktion, die auf "wirklich?" wartet
+    acc: null,                       // Web-Zugang ändern: { user, pass, pass2, wait, seq } (nur im Speicher der Seite)
+    wifi: null,                      // WLAN wechseln: { ssid, pass, wait, seq }
+    upd: null,                       // Firmware-Upload: { file, name, pct, state, msg }
+    latestOta: '',                   // Download-Link der .ota.bin im neuesten Release (falls vorhanden)
     busy: false, toast: '',
     latest: ''                       // neueste Release auf GitHub (Browser fragt höchstens alle 12 h)
   };
@@ -48,15 +52,19 @@
   async function checkUpdate() {
     let c = null;
     try { c = JSON.parse(load('eqa-upd', 'null')); } catch (e) { /* kaputt */ }
-    if (c && c.v && c.v !== S.latest) { S.latest = c.v; draw(); }
+    if (c && c.v && c.v !== S.latest) { S.latest = c.v; S.latestOta = c.ota || ''; draw(); }
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 10000);
     try {
       const r = await fetch('https://api.github.com/repos/' + REPO + '/releases/latest', { credentials: 'omit', signal: ctl.signal });
       if (!r.ok) return;
-      const v = String((await r.json()).tag_name || '').replace(/^v/, '');
+      const j = await r.json();
+      const v = String(j.tag_name || '').replace(/^v/, '');
       if (!/^\d+\.\d+\.\d+$/.test(v)) return;
-      save('eqa-upd', JSON.stringify({ t: Date.now(), v }));
-      if (v !== S.latest) { S.latest = v; draw(); }
+      // Fertiges Image: Release enthält eine .ota.bin für das Update per Upload in der Web-App
+      const a = (j.assets || []).find((x) => /\.ota\.bin$/i.test(x.name || ''));
+      const ota = a && /^https:\/\/github\.com\//.test(a.browser_download_url || '') ? a.browser_download_url : '';
+      save('eqa-upd', JSON.stringify({ t: Date.now(), v, ota }));
+      if (v !== S.latest || ota !== S.latestOta) { S.latest = v; S.latestOta = ota; draw(); }
     } catch (e) { /* offline oder GitHub nicht erreichbar */ } finally { clearTimeout(t); }
   }
 
@@ -301,7 +309,9 @@
     gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
     link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
     trash: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>',
-    battery: '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10v4"/><path d="M6 10v4M9 10v4"/>'
+    battery: '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10v4"/><path d="M6 10v4M9 10v4"/>',
+    shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+    wifi: '<path d="M2 9a15 15 0 0 1 20 0"/><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M12 19.5h.01"/>'
   };
   // "1|seit|Motorläufe|Verbindungen;Start|Ende|Motorläufe|Verbindungen;…" (Unix-Sekunden, 0 = unbekannt)
   function battInfo() {
@@ -772,7 +782,27 @@
     const w = S.pair;
     const ck = parseCardKey(w.key);
     let body = '', foot = '';
-    if (w.step === 0) {
+    const uidNow = (txt('text_sensor/Pairing-Info').match(/User (\d+)/) || [])[1];
+    if (w.step === 'mode') {
+      body = '<p class="q">Wie soll gekoppelt werden?</p>' +
+        '<div class="pick"><b>Schloss behalten (ohne Reset)</b><span>Der ESP wird als weiterer Benutzer angelernt. Alles andere im Schloss bleibt: Einstellungen, ' +
+        'Eqiva-App auf den Handys, weitere Benutzer. Das Schloss vergibt den nächsten freien Platz (es hat 8, User 0–7).' +
+        (uidNow !== undefined ? ' Bisher gekoppelt: <b>User ' + esc(uidNow) + '</b> – dieser Platz bleibt im Schloss belegt, bis er in der Eqiva-App (Benutzerverwaltung) gelöscht wird.' : '') +
+        '</span><div class="foot">' + btn('p-keep', 'Ohne Reset koppeln', 'b pri') + '</div></div>' +
+        '<div class="pick"><b>Schloss zurücksetzen (Werksreset)</b><span>Für ein gebrauchtes Schloss, wenn alle Plätze belegt sind oder sich das Schloss falsch verhält. ' +
+        '<b>Alle Benutzer und Einstellungen im Schloss werden gelöscht</b> – auch die Eqiva-App auf den Handys muss danach neu gekoppelt werden. Die Keycard bleibt gültig.</span>' +
+        '<div class="foot">' + btn('p-reset', 'Mit Werksreset', 'b') + '</div></div>';
+      foot = btn('p-close', 'Abbrechen', 'b');
+    } else if (w.step === 'reset') {
+      body = '<p class="q">Werksreset am Schloss</p>' +
+        '<ol class="steps"><li>Batteriedeckel abziehen und <b>eine</b> Batterie herausnehmen.</li>' +
+        '<li>Taste <b>Verriegeln</b> gedrückt halten und dabei die Batterie wieder einsetzen. Halten, bis die LED <b>schnell orange blinkt</b> (ca. 4 s), dann loslassen.</li>' +
+        '<li><b>Verriegeln</b> erneut ca. 4 s halten, bis die LED <b>grün</b> leuchtet.</li>' +
+        '<li>Das Schloss fährt einmal auf „offen“ und startet neu.</li></ol>' +
+        '<div class="knauf sm">' + icon('alert', 18) + '<span><b>Nach dem Koppeln:</b> unter „Schlossantrieb einstellen“ Richtung, Schlüsselposition und Umdrehungen ' +
+        'übernehmen und danach einmal über die Tasten am Schloss zu- und aufschließen (Kalibrierung).</span></div>';
+      foot = btn('p-mode', 'Zurück', 'b') + btn('p-resetdone', 'Reset erledigt – weiter', 'b pri');
+    } else if (w.step === 0) {
       body = '<p class="q">Schloss ist bereits gekoppelt</p><div class="sum">' + row('Pairing', txt('text_sensor/Pairing-Info', '–')) + '</div>' +
         '<p>Erneut koppeln legt im Schloss einen <b>weiteren Benutzer</b> an (das Schloss hat nur wenige Plätze, User 0–7).</p>' +
         '<p class="muted">Für ein <b>anderes Schloss</b> vorher „Kopplung entfernen“. Scheitert das neue Pairing, bleibt die bisherige Kopplung erhalten.</p>';
@@ -798,14 +828,20 @@
       const done = (info && info !== w.seenInfo) || (evNew && /🔗 Gekoppelt/.test(top));
       if (done && !w.result) { w.result = 'ok'; w.key = ''; }
       if (!w.result && evNew && /✗ Pairing nicht bestätigt/.test(top)) { w.result = 'timeout'; w.kept = /bisherige Kopplung bleibt/.test(top); }
+      if (!w.result && evNew && /✗ Pairing gesperrt/.test(top)) w.result = 'locked';
       if (!w.result && age > 70000) w.result = 'timeout';
       if (w.result === 'ok') {
         const uid = (st.match(/gekoppelt wurde User (\d+)/) || [])[1];
         body = '<div class="live"><div class="ring2 rs-ok">' + icon('check', 48) + '</div><p class="hl2">Gekoppelt</p><p>' + esc(info) + '</p>' +
           '<p class="muted">' + esc(st) + '</p>' +
           '<p class="muted small">Ein neu gekoppeltes Schloss meldet „unbekannt“, bis es sich einmal bewegt hat – dann einmal Zu oder Auf drücken.</p></div>' +
+          (w.reset ? '<div class="knauf sm">' + icon('alert', 18) + '<span><b>Jetzt noch:</b> „Schlossantrieb einstellen“ (unter Einstellungen) übernehmen und einmal über die Tasten am Schloss zu- und aufschließen.</span></div>' : '') +
           (uid !== undefined ? '<p class="note">Die eingestellte User-ID passt nicht – bitte übernehmen.</p>' + '<div class="foot">' + btn('fixuid', 'User ' + uid + ' übernehmen', 'b pri', uid) + '</div>' : '');
         foot = btn('p-close', 'Fertig', 'b pri');
+      } else if (w.result === 'locked') {
+        body = '<div class="live"><div class="ring2 rs-err">' + icon('shield', 44) + '</div><p class="hl2">Pairing gesperrt</p>' +
+          '<p>Koppeln geht erst, wenn für die Web-App Benutzer und Passwort eingerichtet sind.</p></div>';
+        foot = btn('p-close', 'Schließen', 'b pri');
       } else if (w.result === 'timeout') {
         body = '<div class="live"><div class="ring2 rs-err">' + icon('alert', 44) + '</div><p class="hl2">Pairing nicht bestätigt</p>' +
           '<p>Vermutlich war der Pairing-Modus schon vorbei. Öffnen-Taste erneut ca. 5 s halten, bis die LED schnell orange blinkt, und <b>sofort</b> „Pairing starten“ drücken. Der ESP sollte nah am Schloss sein.</p>' +
@@ -818,8 +854,9 @@
         foot = has('button/Pairing abbrechen') ? btn('p-cancel', 'Pairing abbrechen', 'b') : btn('p-close', 'Ausblenden', 'b');
       }
     }
-    return card('<div class="headrow"><h2>Schloss koppeln</h2><span class="muted">' + (w.step ? 'Schritt ' + w.step + ' von 3' : '') + '</span></div>' +
-      '<div class="prog"><div style="width:' + (w.step / 3 * 100) + '%"></div></div>' + body + '<div class="foot">' + foot + '</div>', 'wiz');
+    const sn = typeof w.step === 'number' ? w.step : 0;
+    return card('<div class="headrow"><h2>Schloss koppeln</h2><span class="muted">' + (sn ? 'Schritt ' + sn + ' von 3' : '') + '</span></div>' +
+      '<div class="prog"><div style="width:' + (sn / 3 * 100) + '%"></div></div>' + body + '<div class="foot">' + foot + '</div>', 'wiz');
   }
 
   // Batterie: aktueller Satz (seit wann, Zähler) mit "Bearbeiten", "Batterien gewechselt" mit Rückfrage,
@@ -878,7 +915,7 @@
   // Sicherung: Einstellungen als Datei exportieren und wieder einspielen – OHNE Schlüssel (User Key, Card Key)
   // und ohne Kopplungsdaten. Damit lässt sich mit der Datei keine Tür öffnen; nach einem neuen Pairing
   // (z. B. ESP getauscht oder Speicher neu aufgeteilt) stellt sie alles andere wieder her.
-  const BK_SKIP = /^(text\/(BLE |Batterie-Befehl$|Person$|Neuer Name$)|select\/(Hand|Finger|Aktion dieses Fingers|Log-Stufe)$|number\/(BLE Settings User ID|Speicherplatz \(Nr\.\))$|(switch|number)\/Simulation)/;
+  const BK_SKIP = /^(text\/(BLE |Batterie-Befehl$|Person$|Neuer Name$|Web-Zugang setzen$|WLAN setzen$)|select\/(Hand|Finger|Aktion dieses Fingers|Log-Stufe)$|number\/(BLE Settings User ID|Speicherplatz \(Nr\.\))$|(switch|number)\/Simulation)/;
   const BK_DOMAINS = ['select', 'number', 'switch', 'text'];
   const bkValue = (id) => { const d = id.slice(0, id.indexOf('/'));
     return d === 'switch' ? on(id) : d === 'number' ? Number(val(id, NaN)) : txt(id); };
@@ -965,11 +1002,126 @@
       ANIM.map((o) => '<button type="button" class="' + (S.anim === o[0] ? 'sel' : '') + '" data-a="anim" data-x="' + o[0] + '" aria-pressed="' + (S.anim === o[0]) + '">' + o[1] + '</button>').join('') +
       '</div></div><p class="muted small">' + esc(hint) + ' Gilt nur für diesen Browser.</p>');
   }
+  // ---------------------------------------------------------------- Zugang, WLAN, Update (ab 3.8.0)
+  // Web-Zugang: "YAML" (fest in der Gerätedatei), "an (Benutzer …)" oder "aus" (dann nur die Einrichtungsseite)
+  const accMode = () => { if (!has('text_sensor/Web-Zugang')) return ''; const t = txt('text_sensor/Web-Zugang');
+    return t === 'YAML' ? 'yaml' : /^an\b/.test(t) ? 'on' : t === 'aus' ? 'off' : ''; };
+  const accUser = () => (txt('text_sensor/Web-Zugang').match(/Benutzer ([^)]+)\)/) || [])[1] || '';
+  const reply = () => { const t = txt('text_sensor/Zugang Rückmeldung'); const i = t.indexOf('|'); return i < 0 ? t : t.slice(i + 1); };
+  const pwInput = (c, label, v, ac) => '<label class="fld"><span class="lbl">' + esc(label) + '</span><input type="password" maxlength="64" autocomplete="' + ac +
+    '" data-c="' + c + '" data-k="' + c + '" value="' + esc(v || '') + '"></label>';
+  const txInput = (c, label, v, max, ac) => '<label class="fld"><span class="lbl">' + esc(label) + '</span><input type="text" maxlength="' + max + '" autocomplete="' + ac +
+    '" autocapitalize="none" spellcheck="false" data-c="' + c + '" data-k="' + c + '" value="' + esc(v || '') + '"></label>';
+  function accCheck(a) {
+    if (!/^[A-Za-z0-9._-]{1,32}$/.test(a.user || '')) return 'Benutzername: 1–32 Zeichen, nur Buchstaben, Ziffern, Punkt, Unterstrich, Minus.';
+    if ((a.pass || '').length < 8 || a.pass.length > 64 || /["\\]|[^\x20-\x7E]/.test(a.pass)) return 'Passwort: 8–64 Zeichen, ohne Umlaute, Anführungszeichen und Backslash.';
+    if (a.pass !== a.pass2) return 'Die beiden Passwörter sind nicht gleich.';
+    return '';
+  }
+  // Formular Benutzer/Passwort mit Rückmeldung vom ESP; nach Erfolg lädt die Seite neu (Browser fragt dann nach der Anmeldung)
+  function accForm(first) {
+    const a = S.acc || (S.acc = { user: first ? 'admin' : accUser(), pass: '', pass2: '', first });
+    if (a.wait && seq('text_sensor/Zugang Rückmeldung') !== a.seq) {
+      const m = reply(); a.wait = 0;
+      if (m === 'ok') { a.done = true; a.pass = a.pass2 = ''; setTimeout(() => location.reload(), 1800); } else a.err = m;
+    }
+    if (a.wait && Date.now() - a.wait > 8000) { a.wait = 0; a.err = 'Keine Rückmeldung vom ESP – bitte nochmal versuchen.'; }
+    if (a.done) return '<div class="live"><div class="ring2 rs-ok">' + icon('check', 44) + '</div><p class="hl2">Zugang gespeichert</p>' +
+      '<p class="muted">Die Seite lädt neu – dann mit Benutzer „' + esc(a.user) + '“ und dem neuen Passwort anmelden.</p></div>';
+    const bad = accCheck(a);
+    return txInput('acc-user', 'Benutzername', a.user, 32, 'username') + pwInput('acc-pass', 'Passwort (8–64 Zeichen)', a.pass, 'new-password') +
+      pwInput('acc-pass2', 'Passwort wiederholen', a.pass2, 'new-password') +
+      (a.err ? '<p class="note">' + esc(a.err) + '</p>' : (a.pass && bad ? '<p class="muted small">' + esc(bad) + '</p>' : '')) +
+      '<div class="foot">' + (first ? '' : btn('acc-close', 'Abbrechen', 'b')) + btn('acc-save', a.wait ? 'Speichere …' : 'Zugang speichern', 'b pri' + (bad || a.wait ? ' dis' : ''), undefined, bad || a.wait ? ' aria-disabled="true"' : '') + '</div>';
+  }
+  // Pflicht: ohne Web-Zugang nur diese Seite (Bedienung, Pairing und Update erst nach dem Einrichten)
+  function viewAccessSetup() {
+    return '<div class="cards">' + card('<div class="live"><div class="ring2 rs-orange">' + icon('shield', 44) + '</div><p class="hl2">Zugang einrichten</p>' +
+      '<p>Lege zuerst Benutzername und Passwort für diese Web-App fest. Ohne Zugangsschutz könnte jeder im Netz das Schloss bedienen, ' +
+      'den ESP koppeln oder eine fremde Firmware aufspielen – deshalb geht vorher nichts anderes.</p></div>' + accForm(true) +
+      '<p class="muted small">Passwort vergessen? In Home Assistant „Web-Zugangsschutz zurücksetzen“ drücken oder am ESP die BOOT-Taste 10 s halten – danach erscheint wieder diese Seite.</p>', 'wiz') + '</div>';
+  }
+  function viewAccess() {
+    const m = accMode();
+    if (!m && !has('text_sensor/WLAN')) return '';
+    let h = '<h3>Zugang und WLAN</h3>';
+    if (m === 'yaml') h += row('Web-Zugang', 'aus der Gerätedatei (YAML)') + '<p class="muted small">Benutzer und Passwort stehen in der Gerätedatei unter <code>web_server: auth:</code> und werden dort geändert. ' +
+      'Ohne diesen Eintrag lassen sie sich hier in der Web-App setzen.</p>';
+    else if (m === 'on') {
+      h += row('Web-Zugang', 'an · Benutzer ' + accUser());
+      h += S.acc ? accForm(false) : '<div class="foot">' + btn('acc-open', icon('shield', 18) + 'Benutzer/Passwort ändern', 'b') + '</div>';
+      h += '<p class="muted small">Passwort vergessen? In Home Assistant „Web-Zugangsschutz zurücksetzen“ oder BOOT-Taste am ESP 10 s halten.</p>';
+    }
+    if (has('text_sensor/WLAN') && has('text/WLAN setzen')) {
+      const w = S.wifi;
+      h += row('WLAN', txt('text_sensor/WLAN', '–'));
+      if (w && w.wait) {
+        const r = seq('text_sensor/Zugang Rückmeldung') !== w.seq ? reply() : '';
+        if (r === 'wifi_ok') { S.wifi = null; toast('WLAN gewechselt'); }
+        else if (r === 'wifi_fail') { w.wait = 0; w.err = 'Das neue WLAN war nicht erreichbar – der ESP ist zurück im bisherigen WLAN.'; }
+        else if (r && r !== 'wifi_try') { w.wait = 0; w.err = r; }
+      }
+      if (S.wifi && S.wifi.wait) h += '<div class="live"><div class="ring2 pulse">' + icon('wifi', 40) + '</div><p class="hl2">Verbinde mit „' + esc(w.ssid) + '“ …</p>' +
+        '<p class="muted">Die Web-App verliert dabei die Verbindung. Im neuen WLAN bekommt der ESP meist eine andere IP-Adresse (siehe Router bzw. Home Assistant). ' +
+        'Klappt es nicht, ist er nach etwa einer Minute wieder im bisherigen WLAN.</p></div>';
+      else if (S.wifi) {
+        const bad = !w.ssid || w.ssid.length > 32 ? 'WLAN-Name fehlt' : (w.pass && (w.pass.length < 8 || w.pass.length > 63) ? 'WLAN-Passwort: 8–63 Zeichen (leer = offenes WLAN)' : '');
+        h += txInput('wf-ssid', 'WLAN-Name (SSID)', w.ssid, 32, 'off') + pwInput('wf-pass', 'WLAN-Passwort', w.pass, 'off') +
+          (w.err ? '<p class="note">' + esc(w.err) + '</p>' : '') +
+          '<p class="muted small">Groß-/Kleinschreibung beachten. Bei eigenen Builds mit WLAN in der YAML gilt das neue WLAN bis zum nächsten Install mit geänderter Konfiguration – dauerhaft in der <code>secrets.yaml</code> ändern.</p>' +
+          '<div class="foot">' + btn('wf-close', 'Abbrechen', 'b') + btn('wf-save', 'Verbinden', 'b pri' + (bad ? ' dis' : ''), undefined, bad ? ' aria-disabled="true"' : '') + '</div>';
+      } else h += '<div class="foot">' + btn('wf-open', icon('wifi', 18) + 'WLAN wechseln', 'b') + '</div>';
+    }
+    return card(h);
+  }
+  // Firmware-Update per Datei (.ota.bin), Weg über den Browser: Release herunterladen, hier hochladen
+  function viewUpdate() {
+    const fw = txt('text_sensor/Konfiguration Version'), u = S.upd || {};
+    const newer = !!(fw && S.latest && /^\d+\.\d+\.\d+$/.test(fw) && vcmp(S.latest, fw) > 0);
+    let h = '<h3>Firmware-Update</h3>' + row('Installiert', fw ? 'v' + fw : '–') + row('Neueste Version', S.latest ? 'v' + S.latest : 'unbekannt (kein Internet?)');
+    if (newer) h += S.latestOta
+      ? '<p class="note">Neue Version v' + esc(S.latest) + ': Datei herunterladen und unten hochladen.</p><div class="foot"><a class="b lnk" href="' + esc(S.latestOta) + '" rel="noopener">' + icon('download', 18) + 'v' + esc(S.latest) + ' herunterladen (.ota.bin)</a></div>'
+      : '<p class="muted small">Neue Version v' + esc(S.latest) + ' – bei eigenem Build im ESPHome Builder „Install“ drücken.</p>';
+    if (u.state === 'run') h += '<div class="live"><div class="ring2 pulse">' + icon('upload', 40) + '</div><p class="hl2">Lade hoch … ' + (u.pct || 0) + ' %</p>' +
+      '<div class="prog"><div style="width:' + (u.pct || 0) + '%"></div></div><p class="muted small">Seite offen lassen, ESP nicht vom Strom trennen.</p></div>';
+    else if (u.state === 'ok') h += '<div class="live"><div class="ring2 rs-ok">' + icon('check', 44) + '</div><p class="hl2">Update erfolgreich</p><p class="muted">Der ESP startet neu, die Seite verbindet sich danach von selbst.</p></div>';
+    else {
+      h += (u.msg ? '<p class="note">' + esc(u.msg) + '</p>' : '') +
+        (u.name ? row('Datei', u.name) : '') +
+        '<div class="foot">' + btn('up-pick', icon('upload', 18) + 'Datei wählen', 'b') + (u.file ? btn('up-go', 'Hochladen und installieren', 'b pri') : '') + '</div>' +
+        '<input type="file" accept=".bin,application/octet-stream" data-c="up-file" hidden>' +
+        '<p class="muted small">Nur die <b>.ota.bin</b> für dieses Gerät verwenden (nicht die .factory.bin). Einstellungen, Kopplung und Finger bleiben erhalten.</p>';
+    }
+    return card(h);
+  }
+  async function upPick(f) {
+    const u = S.upd = { name: f.name, file: null, msg: '' };
+    if (/factory/i.test(f.name)) u.msg = 'Das ist eine .factory.bin – für das Update die .ota.bin nehmen.';
+    else if (!/\.bin$/i.test(f.name) || f.size < 100000 || f.size > 2031616) u.msg = 'Das ist keine passende Firmware-Datei (.ota.bin, höchstens 1984 KB).';
+    else {
+      const b = new Uint8Array(await f.slice(0, 1).arrayBuffer());
+      if (b[0] !== 0xE9) u.msg = 'Die Datei ist keine ESP32-Firmware.'; else u.file = f;
+    }
+    draw();
+  }
+  function upGo() {
+    const u = S.upd; if (!u || !u.file) return;
+    u.state = 'run'; u.pct = 0; draw();
+    const fd = new FormData(); fd.append('update', u.file, u.name);
+    const x = new XMLHttpRequest();
+    x.open('POST', '/update');
+    x.upload.onprogress = (e) => { if (e.lengthComputable) { const p = Math.round(e.loaded / e.total * 100); if (p !== u.pct) { u.pct = p; draw(); } } };
+    x.onload = () => { if (x.status === 200 && /Success/i.test(x.responseText)) { u.state = 'ok'; u.file = null; } else { u.state = ''; u.msg = 'Update fehlgeschlagen (' + (x.responseText || 'HTTP ' + x.status) + ').'; } draw(); };
+    x.onerror = () => { u.state = ''; u.msg = 'Verbindung beim Hochladen abgebrochen.'; draw(); };
+    x.send(fd);
+  }
+
   function viewMore() {
     if (S.pair) return viewPair();
     const grp = (title, items) => { const inner = items.filter(Boolean).join(''); return inner ? card('<h3>' + title + '</h3>' + inner) : ''; };
     let h = '<h2>Einstellungen</h2><div class="cards">';
     h += viewSetup();
+    h += viewAccess();
     if (has('switch/Simulation: Schloss erreichbar')) h += grp('Testmodus (Simulation)', [toggle('switch/Simulation: Schloss erreichbar', 'Schloss erreichbar'),
       num('number/Simulation: Fahrzeit', 'Fahrzeit'), has('button/Simulation: von Hand drehen') ? '<div class="foot">' + btn('press', 'Von Hand drehen', 'b', 'button/Simulation: von Hand drehen') + '</div>' : '']);
     const EM = { 'Schnell': 'Dauerverbindung – das Schloss reagiert sofort. Höchster Batterieverbrauch im Schloss.',
@@ -1008,6 +1160,7 @@
     add('text_sensor/Pairing-Info', 'Pairing');
     add('sensor/Fingerabdrücke gespeichert', 'Fingerabdrücke', (v) => Math.round(v));
     h += viewBackup();
+    h += viewUpdate();
     h += card('<h3>Diagnose</h3>' + diag.join(''));
     h += '<div class="links"><a class="b lnk" href="' + GUIDE_URL + '" target="_blank" rel="noopener">' + icon('book', 18) + 'Anleitung</a>' +
       btn('expert', icon('table', 18) + 'Expertenansicht', 'b lnk') + '</div>';
@@ -1058,7 +1211,7 @@
     return '<header><span class="hlock k' + sk + '" title="' + esc(LS.label) + '">' + icon(LS.icon, 25) + '</span>' +
       '<div class="brand"><h1>' + esc(S.title || 'Schloss') + '</h1><div class="hsub"><span class="hstate t' + sk + '">' + esc(LS.label) + '</span>' + verChip + '</div></div>' + sim +
       '<nav class="top" aria-label="Bereiche">' + nav + '</nav><div class="hright">' + seg + clock + '</div></header>' + conn + sab + ver +
-      '<main>' + views[S.tab]() + '</main><nav class="bottom" aria-label="Bereiche">' + nav + '</nav>' +
+      '<main>' + (accMode() === 'off' || (S.acc && S.acc.first && (S.acc.wait || S.acc.done)) ? viewAccessSetup() : views[S.tab]()) + '</main><nav class="bottom" aria-label="Bereiche">' + nav + '</nav>' +
       viewSheet() + (S.toast ? '<div class="toast" role="status">' + esc(S.toast) + '</div>' : '');
   }
 
@@ -1187,13 +1340,34 @@
         return run([[schedId(s.n), 'set', { value: buildSched(s) }]], 'Zeitplan gespeichert: ' + s.time + ' ' + daysText(s.mask) + ' ' + (s.act === 1 ? 'aufschließen' : 'zuschließen'));
       }
       case 'theme': S.theme = x; save('eqa-theme', x); applyTheme(); break;
+      // Zugang, WLAN, Update
+      case 'acc-open': S.acc = null; accForm(false); break;
+      case 'acc-close': S.acc = null; break;
+      case 'acc-save': {
+        const a = S.acc; if (!a || a.wait || accCheck(a)) return;
+        a.err = ''; a.wait = Date.now(); a.seq = seq('text_sensor/Zugang Rückmeldung');
+        return run([['text/Web-Zugang setzen', 'set', { value: a.user + '\n' + a.pass }]]);
+      }
+      case 'wf-open': S.wifi = { ssid: '', pass: '' }; break;
+      case 'wf-close': S.wifi = null; break;
+      case 'wf-save': {
+        const w = S.wifi; if (!w || !w.ssid || w.wait) return;
+        w.err = ''; w.wait = Date.now(); w.seq = seq('text_sensor/Zugang Rückmeldung');
+        return run([['text/WLAN setzen', 'set', { value: w.ssid + '\n' + (w.pass || '') }]]);
+      }
+      case 'up-pick': { const f = root.querySelector('input[data-c="up-file"]'); if (f) f.click(); return; }
+      case 'up-go': upGo(); return;
       case 'expert': setExpert(true); return;
       // Pairing
       case 'pair': {
         const st = txt('text_sensor/Einrichtungsstatus');
         const paired = st && !/^[①②]/.test(st) && !/TESTMODUS/.test(st);
-        S.tab = 'more'; S.pair = { step: paired ? 0 : 1, key: '' }; root.scrollTop = 0; break;
+        S.tab = 'more'; S.pair = { step: 'mode', paired, key: '' }; root.scrollTop = 0; break;
       }
+      case 'p-keep': S.pair.step = S.pair.paired ? 0 : 1; break;
+      case 'p-reset': S.pair.step = 'reset'; break;
+      case 'p-resetdone': S.pair.reset = true; S.pair.step = 1; break;
+      case 'p-mode': S.pair.step = 'mode'; break;
       case 'p-force': S.pair.step = 1; break;
       case 'p-cancel': S.pair = null; draw(); return run([['button/Pairing abbrechen', 'press']], 'Pairing abgebrochen – bisherige Kopplung bleibt');
       case 'p-next': if (!parseCardKey(S.pair.key)) return; S.pair.step = 2; break;
@@ -1260,6 +1434,8 @@
     }
     if (n.dataset.c === 'sc-rmin' && S.sheet && n.value) { S.sheet.rmin = Math.min(60, Math.max(1, Math.round(+n.value) || 1)); draw(); }
     if (n.dataset.c === 'pair-key' && S.pair) { S.pair.key = n.value; draw(); }
+    if (/^acc-/.test(n.dataset.c || '') && S.acc) { S.acc[n.dataset.c.slice(4)] = n.value; S.acc.err = ''; draw(); }
+    if (/^wf-/.test(n.dataset.c || '') && S.wifi) { S.wifi[n.dataset.c.slice(3)] = n.value; S.wifi.err = ''; draw(); }
     if (S.bedit && /^be-/.test(n.dataset.c || '')) {
       S.bedit[n.dataset.c.slice(3)] = n.value;
       if (n.dataset.c === 'be-date') { const d = document.querySelector('#eqa .bedays'); if (d) d.textContent = beDaysText(n.value); }
@@ -1271,6 +1447,7 @@
     else if (c === 'num' && n.value !== '') run([[n.dataset.x, 'set', { value: n.value }]]);
     else if (c === 'time' && n.value) run([[n.dataset.x, 'set', { value: n.value.length === 5 ? n.value + ':00' : n.value }]]);
     else if (c === 'w-newperson') { n.blur(); draw(); }
+    else if (c === 'up-file' && n.files && n.files[0]) upPick(n.files[0]);
     else if (c === 'imp-file' && n.files && n.files[0]) {
       const f = n.files[0];
       if (f.size > 200000) { S.imp = { err: 'Die Datei ist zu groß für eine Sicherung.' }; draw(); return; }
@@ -1312,7 +1489,8 @@ html:not(.eqa-expert) esp-app{display:none}html.eqa-expert #eqa{display:none}
 #eqa-back{position:fixed;right:16px;bottom:16px;z-index:20;display:none;min-height:44px;padding:0 16px;border:0;border-radius:12px;background:#1D4ED8;color:#fff;font:600 14px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer}
 html.eqa-expert #eqa-back{display:block}
 #eqa *{box-sizing:border-box}#eqa h1{margin:0;font-size:20px;font-weight:700}#eqa h2{margin:0 0 8px;font-size:17px;font-weight:700}#eqa h3{margin:0 0 10px;padding-bottom:8px;border-bottom:2px solid var(--accs);font-size:16px;font-weight:700;color:var(--acci)}
-#eqa p{margin:6px 0}#eqa .muted{color:var(--muted)}#eqa .small{font-size:12px}#eqa .note{font-size:13px;color:var(--wr)}#eqa .knauf{display:flex;gap:10px;align-items:flex-start;margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--wrb);color:var(--wr);border:1.5px solid var(--wr)}#eqa .knauf b{display:block;font-size:15px;margin-bottom:2px}#eqa .knauf span{font-size:14px;line-height:1.35}#eqa .knauf svg{flex:none;margin-top:1px}#eqa .knauf.sm{margin-top:8px;padding:10px 12px}#eqa .knauf.sm span{font-size:13px}
+#eqa p{margin:6px 0}#eqa .muted{color:var(--muted)}#eqa .small{font-size:12px}#eqa .note{font-size:13px;color:var(--wr)}#eqa .card .pick{display:flex;flex-direction:column;gap:6px;margin:12px 0;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}#eqa .pick b{font-size:15px}#eqa .pick span{font-size:14px;line-height:1.4;color:var(--muted)}#eqa .pick .foot{margin-top:4px}#eqa code{font:13px ui-monospace,monospace;background:var(--soft);padding:1px 4px;border-radius:4px}
+#eqa .knauf{display:flex;gap:10px;align-items:flex-start;margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--wrb);color:var(--wr);border:1.5px solid var(--wr)}#eqa .knauf b{display:block;font-size:15px;margin-bottom:2px}#eqa .knauf span{font-size:14px;line-height:1.35}#eqa .knauf svg{flex:none;margin-top:1px}#eqa .knauf.sm{margin-top:8px;padding:10px 12px}#eqa .knauf.sm span{font-size:13px}
 #eqa header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:14px 16px;background:var(--card);border-bottom:1px solid var(--line)}
 #eqa .hlock{width:46px;height:46px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:none}#eqa .hlock.klk{background:var(--slb);color:var(--sl)}#eqa .hlock.kul{background:var(--sub);color:var(--su)}#eqa .hlock.kop{background:var(--opb);color:var(--op)}#eqa .hlock.kmv{background:var(--mvb);color:var(--mv)}#eqa .hlock.kwr{background:var(--wrb);color:var(--wr)}#eqa .hstate{font:700 13px system-ui,sans-serif}#eqa .hstate.tlk{color:var(--sl)}#eqa .hstate.tul{color:var(--su)}#eqa .hstate.top{color:var(--op)}#eqa .hstate.tmv{color:var(--mv)}#eqa .hstate.twr{color:var(--wr)}#eqa .hright{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}#eqa .hseg{display:flex;gap:6px}#eqa .hseg button{width:36px;height:36px;border-radius:50%;border:1.5px solid var(--line);background:var(--card);color:var(--muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}#eqa .hseg button.sel{border:2px solid var(--acc);background:var(--accs);color:var(--acci);box-shadow:0 0 0 3px var(--accs)}#eqa .hclock{display:inline-flex;align-items:center;gap:5px;font:700 13px system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--muted)}#eqa .hclock.bad{color:var(--wr)}#eqa .tile.cnt b{font-size:22px;font-variant-numeric:tabular-nums}#eqa .tile.cnt span{display:flex;align-items:center;gap:5px}#eqa .tile.cnt small{font-size:11.5px;color:var(--muted)}#eqa .tile.bt{min-width:0}#eqa .tile.bt span{display:flex;align-items:center;gap:5px}#eqa .tile.bt span svg{flex:none}#eqa .tile.bt b{white-space:normal;font-size:13px;line-height:1.25;overflow-wrap:break-word}#eqa .tile.bt small{font-size:11px;color:var(--muted)}#eqa .tile.bt.g b,#eqa .tile.bt.g span svg{color:var(--lk)}#eqa .tile.bt.bl b{color:var(--op)}#eqa .tile.bt.bl span svg{color:var(--op);animation:eqpulse 1.2s ease-in-out infinite}@keyframes eqpulse{50%{opacity:.25}}#eqa .tile.bt.rt span svg{animation:eqpulse 1.2s ease-in-out infinite}#eqa .tile.bt.n b{color:var(--muted)}#eqa .tile.bt.y{background:var(--wrb);border-color:var(--wr)}#eqa .tile.bt.y b,#eqa .tile.bt.y span{color:var(--wr)}#eqa .tile.bt.r{background:var(--ulb);border-color:var(--ul)}#eqa .tile.bt.r b,#eqa .tile.bt.r span{color:var(--ul)}
 #eqa .brand{display:flex;flex-direction:column;flex:1;min-width:0}#eqa .brand h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1420,7 +1598,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
 #eqa .row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:50px;border-top:1px solid var(--line)}#eqa h3+.row,#eqa .sum .row:first-child{border-top:0}
 #eqa .row>span:first-child{font-weight:600}#eqa .row .v{font-weight:400;color:var(--muted);text-align:right;overflow-wrap:anywhere}
 #eqa .fld{display:block;padding:8px 0}
-#eqa input[type=text],#eqa input[type=number],#eqa input[type=date],#eqa select{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif;width:100%}
+#eqa input[type=text],#eqa input[type=password],#eqa input[type=number],#eqa input[type=date],#eqa select{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif;width:100%}
 #eqa .numw{display:flex;align-items:center;gap:6px;flex:none}#eqa .numw input{width:96px;text-align:right}#eqa .uom{font-size:13px;color:var(--muted);width:2.6em;flex:none}
 #eqa .seg{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:6px}
 #eqa .seg button{min-height:42px;border:1px solid var(--bline);border-radius:10px;background:transparent;color:var(--fg);font:600 13px system-ui,sans-serif;cursor:pointer}
@@ -1514,6 +1692,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
     checkUpdate(); setInterval(checkUpdate, 3600e3);
     setInterval(() => { if (S.tab === 'start' && !S.sheet) draw(); }, 30e3);   // „Stand: vor … min“ weiterzählen
     setInterval(() => { if (S.pair && S.pair.step === 3 && !S.pair.result) draw(); }, 1000);
+    setInterval(() => { if ((S.acc && S.acc.wait) || (S.wifi && S.wifi.wait)) draw(); }, 1000);   // Zeitlimit der Rückmeldung
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

@@ -1,0 +1,5 @@
+/* Eqiva Smart Lock – lädt der Browser vor dem ersten Zeichnen (web_server css_include): die ESPHome-Tabelle bleibt
+   unsichtbar, bis die Web-App (eqiva-smart-lock-app.js) übernimmt – kein Aufblitzen beim Neuladen (F5/Strg+R). */
+html:not(.eqa-expert) esp-app{display:none}
+html{background:#E4E7EC}
+@media (prefers-color-scheme:dark){html{background:#08090C}}

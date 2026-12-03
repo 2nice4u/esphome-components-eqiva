@@ -1,4 +1,5 @@
 #include "eqiva_key_ble.h"
+#include "web_access.h"
 #include "esphome/core/log.h"
 #include <cinttypes>
 #include "eQ3_util.h"
@@ -27,6 +28,7 @@ void EqivaKeyBle::setup() {
   this->set_interval("eqiva_events", 1000, [this]() { this->ev_tick_(); });
   this->persist_load_();                 // Ereignisse/Reaktionszeiten vom letzten Start
   this->cnt_load_();                     // Zähler seit dem letzten Batteriewechsel
+  web_access::setup();                   // Web-Zugang (YAML oder in der Web-App gesetzt)
   this->publish_events_();
   this->publish_reaction_list_();
   this->publish_counters_();
@@ -250,6 +252,7 @@ void EqivaKeyBle::reset_session_() {
   sending = 0;
   sendingNonce = false;
   nonce_retries_ = 0;
+  sess_st_fresh_ = false;                // ohne Verbindung kann sich der Zustand ändern (z. B. von Hand)
   clientState.remote_session_nonce.clear();
   clientState.local_session_nonce.clear();
 }
@@ -640,7 +643,35 @@ void EqivaKeyBle::sendCommand(CommandType command) {
     ev_reaction_ms_ = 0;
     ev_open_unlocked_ = false;
     cmd_source_.clear();
+    precheck_cmd_ = -1;                  // ein neuer Befehl ersetzt einen noch wartenden
+    // Zu/Auf: Ist das Schloss schon im Zielzustand, nicht fahren. Zustand aus der laufenden Verbindung
+    // gilt als aktuell; sonst erst den Zustand abfragen und dann entscheiden (Öffnen immer ausführen).
+    if (command == LOCK || command == UNLOCK) {
+      const uint8_t want = command == LOCK ? 3 : 2;
+      if (sess_st_fresh_ && last_st_ >= 2) {
+        if (last_st_ == want || (want == 2 && last_st_ == 4)) { this->precheck_skip_(last_st_); return; }
+      } else {
+        precheck_cmd_ = (int) command;
+        precheck_at_ = now;
+        ESP_LOGD(TAG, "Vor %s erst den Zustand abfragen", command == LOCK ? "Zu" : "Auf");
+        this->send_raw_(REQUEST_STATUS);
+        return;
+      }
+    }
   }
+  this->send_raw_(command);
+}
+
+void EqivaKeyBle::precheck_skip_(uint8_t st) {
+  static const char *const icon[] = {"", "", "🔓", "🔒", "🚪"};
+  ESP_LOGI(TAG, "Befehl übersprungen: Schloss ist schon %s", st == 3 ? "zu" : "auf");
+  this->log_event(std::string(icon[st <= 4 ? st : 0]) + " " + ev_pending_src_ + " – war schon " + (st == 3 ? "zu" : "auf"));
+  ev_pending_ = -1;
+  ev_open_unlocked_ = false;
+  reaction_pending_ = false;
+}
+
+void EqivaKeyBle::send_raw_(CommandType command) {
   if (this->simulate_) {
     // Befehle haben Vorrang vor Status-Abfragen (wie beim echten Schloss)
     if (!(command == REQUEST_STATUS && sim_pending_ >= 0 && sim_pending_ != REQUEST_STATUS)) {
@@ -669,6 +700,12 @@ void EqivaKeyBle::applySettings() {
 }
 
 void EqivaKeyBle::startPair() {
+    // Pairing erst mit Web-Zugangsschutz: sonst könnte jeder im Netz den ESP ans Schloss koppeln
+    if (!web_access::active()) {
+      ESP_LOGW(TAG, "Pairing gesperrt: zuerst in der Web-App Benutzer und Passwort einrichten");
+      this->log_event("✗ Pairing gesperrt – zuerst Web-Zugang einrichten");
+      return;
+    }
     if (clientState.card_key.length() > 0) {
       // Bisherige Kopplung merken: Sie gilt weiter, bis das Schloss das neue Pairing bestätigt
       pair_pending_ = true;
@@ -869,6 +906,11 @@ void EqivaKeyBle::publish_lock_status_(uint8_t st) {
     if (unknown_pending_) { this->cancel_timeout("eqiva_unknown"); unknown_pending_ = false; }
     unknown_confirmed_ = false;
   }
+  // Für die Prüfung "schon im Zielzustand": Zustand merken und ob er aus der laufenden Verbindung stammt
+  if (st != 0) {
+    last_st_ = st;
+    sess_st_fresh_ = st >= 2 && (this->simulate_ ? sim_connected_ : clientState.remote_session_nonce.length() > 0);
+  }
   // Lock-Status bewusst immer veröffentlichen (on_value-Automationen)
   if (this->lock_status_sensor_ != nullptr) this->lock_status_sensor_->publish_state(names[st]);
   this->on_lock_state_(st);
@@ -878,6 +920,7 @@ void EqivaKeyBle::sim_set_connected_(bool c) {
   if (c) this->conn_ok_();
   sim_connected_ = c;
   sim_connecting_ = false;
+  if (!c) sess_st_fresh_ = false;
   this->publish_ble_state_(c ? "ESTABLISHED" : "IDLE");
   if (rssi_sensor_ != nullptr)
     rssi_sensor_->publish_state(c ? -60.0f : NAN);
@@ -1039,6 +1082,24 @@ void EqivaKeyBle::on_lock_state_(uint8_t st) {
     if (t > 1600000000 && gmtime_r(&t, &ut) != nullptr) strftime(iso, sizeof(iso), "%Y-%m-%dT%H:%M:%SZ", &ut);
     this->publish_(this->last_status_sensor_, iso);
   }
+  // Zu/Auf wartet auf den Zustand: im Zielzustand überspringen, sonst jetzt den Befehl senden
+  if (precheck_cmd_ >= 0 && st >= 2 && st <= 4) {
+    const int cmd = precheck_cmd_;
+    precheck_cmd_ = -1;
+    const uint8_t want = cmd == LOCK ? 3 : 2;
+    // Zwischendurch von Hand bedient? (sonst ginge das Ereignis hier verloren)
+    if (ev_last_state_ != 255 && st != ev_last_state_ && !(ev_last_state_ == 4 && st == 2)) {
+      static const char *const hicon[] = {"", "", "🔓", "🔒", "🚪"};
+      this->log_event(std::string("🖐 ") + hicon[st] + " von Hand");
+    }
+    ev_last_state_ = st;
+    if (st == want || (want == 2 && st == 4)) {
+      this->precheck_skip_(st);
+    } else {
+      this->send_raw_((CommandType) cmd);
+    }
+    return;
+  }
   // Motorlauf überwachen: über 10 s (Öffnen 15 s) = Antrieb falsch eingestellt oder nicht kalibriert
   if (st == 1 && !moving_) {
     moving_ = true; moving_since_ = now; moving_open_ = ev_pending_ == OPEN;
@@ -1171,6 +1232,13 @@ void EqivaKeyBle::ev_tick_() {
   if (ev_pending_ == OPEN && ev_open_unlocked_ && (millis() - ev_open_unlocked_ms_) >= OPEN_NO_OPENED_MS)
     this->ev_success_(4, ev_open_unlocked_ms_, ev_open_unlocked_t_);
   if (ev_pending_ >= 0 && (millis() - ev_pending_at_) > 60000) this->ev_fail_("keine Bestätigung");
+  // Zustand kam nicht binnen 30 s: Befehl trotzdem senden (wie vor 3.8.0)
+  if (precheck_cmd_ >= 0 && (millis() - precheck_at_) > 30000) {
+    const int cmd = precheck_cmd_;
+    precheck_cmd_ = -1;
+    ESP_LOGW(TAG, "Kein Zustand vom Schloss – sende den Befehl ohne Prüfung");
+    this->send_raw_((CommandType) cmd);
+  }
   // 15 s nach dem Senden noch kein Motorlauf: Messung verwerfen (sonst zählt eine spätere Bewegung mit)
   if (reaction_pending_ && reaction_cmd_sent_ && (millis() - reaction_sent_ms_) > 15000) {
     ESP_LOGD(TAG, "Reaktionszeit verworfen: kein Motorlauf innerhalb 15 s");

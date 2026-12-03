@@ -29,7 +29,7 @@ namespace eqiva_key_ble {
 using namespace esp32_ble_client;
 
 // Version der gepatchten Komponente (gehört zu den Beispiel-YAMLs mit gleicher Version)
-#define EQIVA_PATCH_VERSION "3.7.0"
+#define EQIVA_PATCH_VERSION "3.8.0"
 
 // Patch-Konstanten
 static const uint32_t SEND_TIMEOUT_MS = 3000;      // Timeout für Fragment-Write / Nonce-Antwort
@@ -175,6 +175,12 @@ class EqivaKeyBle : public BLEClientBase {
     static const uint32_t HAND_QUIET_MS = 10000;
     uint8_t ev_last_state_{255};         // letzter Endzustand (2/3/4), 255 = unbekannt
     void on_lock_state_(uint8_t st);
+    // Zu/Auf erst nach Blick auf den Zustand: im Zielzustand nicht fahren (spart Motorlauf und Batterie)
+    int precheck_cmd_{-1};               // wartender Befehl, bis die Statusantwort da ist (-1 = keiner)
+    uint32_t precheck_at_{0};
+    uint8_t last_st_{0};                 // letzter gemeldeter Zustand (0 unbekannt, 1 Motor, 2 auf, 3 zu, 4 geöffnet)
+    bool sess_st_fresh_{false};          // Zustand stammt aus der laufenden Verbindung (also aktuell)
+    void precheck_skip_(uint8_t st);
     // Zustand veröffentlichen; "unbekannt" (0) erst, wenn er länger als 3 s anhält (kurze Zwischenmeldungen
     // beim Drehen würden sonst in HA als "blockiert" erscheinen), dann einmal nachfragen
     void publish_lock_status_(uint8_t st);
@@ -253,6 +259,7 @@ class EqivaKeyBle : public BLEClientBase {
         void startPair();
         void applySettings();
         void sendCommand(CommandType command);
+        void send_raw_(CommandType command);   // Befehl/Statusabfrage ohne Prüfungen senden
         void set_command_timeout(uint32_t ms) { this->command_timeout_ = ms; }
         void add_on_paired_trigger(PairedTrigger *t) { this->paired_triggers_.push_back(t); }
         // Patch: Energiemodus (0 = schnell, 1 = ausgewogen, 2 = sparsam), live umschaltbar

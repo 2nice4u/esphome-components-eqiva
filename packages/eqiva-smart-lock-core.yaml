@@ -1,6 +1,6 @@
 # ---------------------------------------------------------------
 # Eqiva Smart Lock – Kernpaket (ESP32-C3 + Eqiva Key-BLE)
-# Version 3.7.0 (2026-12-03) – alle Dateien mit gleicher Version gehören zusammen (inkl. Komponente)
+# Version 3.8.0 (2026-12-03) – alle Dateien mit gleicher Version gehören zusammen (inkl. Komponente)
 # Zuletzt im Betrieb mit ESPHome 2026.10.2 (Verlauf: CHANGELOG.md). Läuft eine neuere ESPHome-Version
 # nicht, mit dieser Version kompilieren. Die laufende Version steht in der Web-App unter Diagnose.
 #
@@ -10,7 +10,7 @@
 # Schloss-spezifisches (MAC, Keys) wird nur in der Web-App eingetragen.
 # ---------------------------------------------------------------
 substitutions:
-  config_version: "3.7.0"   # Version dieses Pakets – nicht ändern (Prüfung gegen die Komponente)
+  config_version: "3.8.0"   # Version dieses Pakets – nicht ändern (Prüfung gegen die Komponente)
   # TESTMODUS: in der Gerätedatei auf "true" setzen und zusätzlich das Paket
   # eqiva-smart-lock-simulation.yaml einbinden. Für den Betrieb am Schloss "false"!
   use_simulation: "false"
@@ -18,6 +18,8 @@ substitutions:
   version_check: "true"
   # Wie lange ein Verbindungsversuch zum Schloss dauern darf (ESPHome-Standard 20s, min. 10s).
   ble_connect_timeout: "12s"
+  # BOOT-Taste (10 s halten = Web-Zugangsschutz zurücksetzen); beim ESP32-C3 GPIO9
+  boot_pin: GPIO9
   # Wird vom Paket eqiva-smart-lock-large-flash.yaml auf "true" gesetzt (Prüfung in der Diagnose).
   flash_layout_large: "false"
   # Pins der Zusatzpakete (Standard steht im jeweiligen Paket, abweichende Pins in der Gerätedatei):
@@ -39,6 +41,7 @@ esphome:
       then:
         - component.update: cfg_version_txt   # Version für die Anleitung (Versionsvergleich im Browser)
         - component.update: flash_layout_txt  # tatsächliche Speicheraufteilung (Diagnose)
+        - component.update: web_access_txt    # Web-Zugang (Web-App zeigt sonst "Zugang einrichten")
         - lambda: |-
             auto opt = id(power_mode).current_option();
             id(key_ble)->set_power_mode(opt == "Sparsam" ? 2 : (opt == "Ausgewogen" ? 1 : 0));
@@ -102,7 +105,15 @@ web_server:
   # Läuft auch ohne Internet. Die ESPHome-Tabelle bleibt als "Expertenansicht" erreichbar.
   # Anleitung: https://github.com/2nice4u/esphome-components-eqiva/blob/main/docs/ANLEITUNG.md
   js_include: ../packages/eqiva-smart-lock-app.js
-  # auth: (Benutzer/Passwort) steht in der Gerätedatei
+  # Lädt vor dem ersten Zeichnen und blendet die ESPHome-Tabelle aus, bis die Web-App übernimmt (kein Aufblitzen).
+  css_include: ../packages/eqiva-smart-lock-app.css
+  # Zugangsschutz: Benutzer und Passwort werden in der Web-App gesetzt (im Flash gespeichert). Dieses
+  # Passwort ist nur eine Markierung dafür und gilt nie. Steht in der Gerätedatei ein eigenes
+  # web_server: auth: (bis 3.7.0), gilt weiter die YAML und die Einstellung in der Web-App ist aus.
+  auth:
+    type: digest
+    username: admin
+    password: eqiva-runtime-access
   sorting_groups:
     - id: sg_lock
       name: "Schloss"
@@ -122,6 +133,9 @@ web_server:
     - id: sg_diag
       name: "Diagnose"
       sorting_weight: 0
+    - id: sg_access
+      name: "Zugang und WLAN"
+      sorting_weight: -2
 
 # Zugangsdaten (ssid, password, ap) kommen aus der Gerätedatei
 wifi:
@@ -130,6 +144,11 @@ wifi:
   # Kein stop_scan bei WLAN-Verlust mehr: sonst wäre das Schloss offline nicht erreichbar.
   on_connect:
     - script.execute: ble_start
+
+# Firmware-Update per Datei-Upload in der Web-App (Einstellungen → Update), geschützt durch den Web-Zugang.
+# Die ESPHome-OTA (platform: esphome) für den ESPHome Builder steht in der Gerätedatei.
+ota:
+  - platform: web_server
 
 # captive_portal:   # weggelassen, spart Flash (Fallback-WLAN + Web-GUI gehen trotzdem)
 
@@ -203,6 +222,38 @@ eqiva_key_ble:
     - lambda: 'global_preferences->sync();'   # sofort sichern
 
 script:
+  # Web-Zugangsschutz zurücksetzen (HA-Knopf oder BOOT-Taste 10 s)
+  - id: web_access_reset
+    mode: single
+    then:
+      - lambda: |-
+          if (esphome::eqiva_key_ble::web_access::reset()) {
+            id(key_ble)->log_event("🔓 Web-Zugangsschutz zurückgesetzt");
+            id(web_access_msg) = to_string(millis()) + "|reset";
+          } else {
+            id(key_ble)->log_event("✗ Web-Zugang steht in der YAML – nicht zurückgesetzt");
+          }
+          id(web_access_txt).publish_state(esphome::eqiva_key_ble::web_access::status());
+  # WLAN wechseln (aus "WLAN setzen"), mit Rückkehr ins alte WLAN, wenn das neue nicht klappt
+  - id: wifi_change
+    mode: single
+    then:
+      - delay: 1s     # Antwort an den Browser geht noch raus
+      - wifi.configure:
+          ssid: !lambda 'return id(wifi_new_ssid);'
+          password: !lambda 'return id(wifi_new_pass);'
+          save: true
+          timeout: 30s
+          on_connect:
+            - lambda: |-
+                id(web_access_msg) = to_string(millis()) + "|wifi_ok";
+                id(key_ble)->log_event("📶 WLAN gewechselt: " + id(wifi_new_ssid).substr(0, 20));
+                id(wifi_new_pass).clear();
+          on_error:
+            - lambda: |-
+                id(web_access_msg) = to_string(millis()) + "|wifi_fail";
+                id(key_ble)->log_event("✗ WLAN " + id(wifi_new_ssid).substr(0, 20) + " nicht erreichbar – altes WLAN");
+                id(wifi_new_pass).clear();
   # startet Scan + Verbindung genau einmal pro Boot
   - id: ble_start
     mode: single
@@ -223,6 +274,20 @@ globals:
   - id: ble_started
     type: bool
     initial_value: 'false'
+  # Neues WLAN (nur bis der Wechsel durch ist, nicht im Flash – das speichert wifi.configure selbst)
+  - id: wifi_new_ssid
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  - id: wifi_new_pass
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  # Rückmeldung der letzten Änderung von Web-Zugang/WLAN für die Web-App (Text-Sensor "Zugang Rückmeldung")
+  - id: web_access_msg
+    type: std::string
+    restore_value: false
+    initial_value: '""'
   # Card Key (QR-Text der Keycard) nur im Arbeitsspeicher, bis das Pairing bestätigt ist.
   # Er steht in keiner Entität: nicht in Home Assistant, nicht in der Web-API, nicht im Flash.
   - id: card_key_mem
@@ -256,6 +321,17 @@ button:
       sorting_group_id: sg_lock
     on_press:
       - eqiva_key_ble.status:
+  # Rettung, falls das Web-Passwort vergessen ist: löscht den in der Web-App gesetzten Zugang.
+  # Danach zeigt die Web-App wieder "Zugang einrichten". Offline: BOOT-Taste 10 s halten.
+  - platform: template
+    name: "Web-Zugangsschutz zurücksetzen"
+    id: web_access_reset_btn
+    icon: "mdi:shield-refresh"
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_access
+    on_press:
+      - script.execute: web_access_reset
   - platform: restart
     name: "ESP Restart"
     icon: "mdi:restart"
@@ -513,6 +589,51 @@ text:
       - lambda: 'id(key_ble)->battery_command(x);'
     web_server:
       sorting_group_id: sg_lock
+  # Web-Zugang setzen ("benutzer" + Zeilenumbruch + "passwort"). Speichert die Komponente im Flash,
+  # die Entität selbst behält keinen Wert. Ergebnis steht im Text-Sensor "Web-Zugang".
+  - platform: template
+    mode: password
+    name: "Web-Zugang setzen"
+    id: web_access_set
+    icon: "mdi:account-key"
+    max_length: 100
+    entity_category: config
+    disabled_by_default: true
+    set_action:
+      - lambda: |-
+          const std::string err = esphome::eqiva_key_ble::web_access::set(x);
+          id(web_access_msg) = to_string(millis()) + "|" + (err.empty() ? std::string("ok") : err);
+          id(web_access_txt).publish_state(esphome::eqiva_key_ble::web_access::status());
+          if (err.empty()) id(key_ble)->log_event("🔐 Web-Zugang geändert");
+    web_server:
+      sorting_group_id: sg_access
+  # WLAN wechseln ("ssid" + Zeilenumbruch + "passwort"). Klappt die Verbindung nicht binnen 30 s, geht der
+  # ESP zurück ins bisherige WLAN. Bei eigenen Builds mit WLAN in der YAML gilt das neue WLAN nur bis zum
+  # nächsten Install mit geänderter Konfiguration (dann wieder die YAML) – dauerhaft in der secrets.yaml ändern.
+  - platform: template
+    mode: password
+    name: "WLAN setzen"
+    id: wifi_set
+    icon: "mdi:wifi-cog"
+    max_length: 100
+    entity_category: config
+    disabled_by_default: true
+    set_action:
+      - lambda: |-
+          const size_t nl = x.find('\n');
+          const std::string ssid = nl == std::string::npos ? x : x.substr(0, nl);
+          const std::string pass = nl == std::string::npos ? std::string() : x.substr(nl + 1);
+          std::string err;
+          if (ssid.empty() || ssid.size() > 32) err = "WLAN-Name: 1–32 Zeichen";
+          else if (!pass.empty() && (pass.size() < 8 || pass.size() > 63)) err = "WLAN-Passwort: 8–63 Zeichen (oder leer für offenes WLAN)";
+          if (!err.empty()) { id(web_access_msg) = to_string(millis()) + "|" + err; return; }
+          id(wifi_new_ssid) = ssid;
+          id(wifi_new_pass) = pass;
+          id(web_access_msg) = to_string(millis()) + "|wifi_try";
+          id(key_ble)->log_event("📶 WLAN-Wechsel nach " + ssid.substr(0, 20));
+      - script.execute: wifi_change
+    web_server:
+      sorting_group_id: sg_access
   # Card Key (kompletter QR-Text der Keycard) fürs Pairing: wird nur an card_key_mem übergeben,
   # die Entität selbst behält keinen Wert (nichts in HA, nichts in der Web-API).
   - platform: template
@@ -657,6 +778,22 @@ sensor:
       sorting_group_id: sg_diag
 
 binary_sensor:
+  # BOOT-Taste des ESP32-C3: 10 s gedrückt halten = Web-Zugangsschutz zurücksetzen (Rettung ohne HA)
+  - platform: gpio
+    id: boot_btn
+    pin:
+      number: ${boot_pin}
+      mode: INPUT_PULLUP
+      inverted: true
+      ignore_strapping_warning: true
+    internal: true
+    on_press:
+      - delay: 10s
+      - if:
+          condition:
+            binary_sensor.is_on: boot_btn
+          then:
+            - script.execute: web_access_reset
   - platform: template
     name: "Batterie schwach"
     device_class: battery
@@ -664,6 +801,14 @@ binary_sensor:
     web_server:
       sorting_group_id: sg_lock
 text_sensor:
+  # Aktuelles WLAN (Web-App: Einstellungen → Zugang und WLAN)
+  - platform: wifi_info
+    ssid:
+      name: "WLAN"
+      id: wifi_ssid_txt
+      entity_category: diagnostic
+      web_server:
+        sorting_group_id: sg_access
   # ESPHome-Version, mit der die Firmware gebaut wurde (Web-App: Einstellungen → Diagnose)
   - platform: version
     name: "ESPHome Version"
@@ -686,6 +831,31 @@ text_sensor:
       return {"${config_version}"};
     web_server:
       sorting_group_id: sg_diag
+  # Web-Zugangsschutz: "YAML", "an (Benutzer …)" oder "aus" (dann zeigt die Web-App die Seite "Zugang einrichten")
+  - platform: template
+    name: "Web-Zugang"
+    id: web_access_txt
+    icon: "mdi:shield-account"
+    entity_category: diagnostic
+    update_interval: never
+    lambda: 'return {esphome::eqiva_key_ble::web_access::status()};'
+    web_server:
+      sorting_group_id: sg_access
+  # Rückmeldung zur letzten Änderung von Web-Zugang/WLAN ("<ms>|ok" oder "<ms>|Fehlermeldung") für die Web-App
+  - platform: template
+    name: "Zugang Rückmeldung"
+    id: access_msg_txt
+    icon: "mdi:message-text-outline"
+    entity_category: diagnostic
+    disabled_by_default: true
+    update_interval: 1s
+    lambda: |-
+      static std::string last;
+      if (id(web_access_msg) == last) return {};
+      last = id(web_access_msg);
+      return last;
+    web_server:
+      sorting_group_id: sg_access
   # Tatsächliche Speicheraufteilung auf dem ESP (aus der laufenden Partitionstabelle, nicht aus der YAML).
   # Warnt, wenn die Firmware für die große Aufteilung gebaut, aber nur per OTA (ohne USB) geflasht wurde.
   - platform: template
