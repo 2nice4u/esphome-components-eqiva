@@ -1,8 +1,9 @@
 # ---------------------------------------------------------------
-# R503 Fingerprint – Paket für eqiva-smart-lock-<nr>.yaml
-# Version 3.6.3 (2026-11-16) – alle Dateien mit gleicher Version gehören zusammen (inkl. eqiva_components)
-# Einbinden: packages: fingerprint: !include eqiva-smart-lock-fingerprint.yaml
-# Nutzt ${name}, lock_status, ble_state, door_handle und ha_time aus der Hauptdatei.
+# R503 Fingerprint – Paket zum Kernpaket eqiva-smart-lock-core.yaml
+# Version 3.7.0 (2026-12-03) – alle Dateien mit gleicher Version gehören zusammen (inkl. eqiva_components)
+# Einbinden: in der Gerätedatei unter files: - packages/eqiva-smart-lock-fingerprint.yaml
+# Pins: fp_tx_pin, fp_rx_pin, fp_sensing_pin, fp_power_pin (Standard im Kernpaket, in der Gerätedatei änderbar).
+# Nutzt ${name}, lock_status, ble_state, door_handle und ha_time aus dem Kernpaket.
 #
 # Finger werden über Person + Hand + Finger angelernt, nicht über Speicherplatz-Nummern.
 # Jeder Finger hat eine eigene Aktion (Umschalten, Aufschließen, Zuschließen, Öffnen,
@@ -83,9 +84,9 @@ web_server:
       name: "Sabotage-Erkennung"
       sorting_weight: -12
 
-# Standard-Pins; in der Hauptdatei unter substitutions überschreibbar
+# Standard-Pins; in der Gerätedatei unter substitutions überschreibbar
 substitutions:
-  version_check: "true"     # Standard, wird von der Hauptdatei überschrieben
+  version_check: "true"     # Standard, wird vom Kernpaket gesetzt
   fp_tx_pin: GPIO20        # -> R503 RXD (grün bzw. braun)
   fp_rx_pin: GPIO21        # <- R503 TXD (gelb)
   fp_sensing_pin: GPIO6    # <- R503 WAKEUP (blau)
@@ -492,8 +493,8 @@ script:
   - id: ver_check_fingerprint
     then:
       - lambda: |-
-          static_assert(!(${version_check}) || __builtin_strcmp("${config_version}", "3.6.3") == 0,
-                        "Versionskonflikt: eqiva-smart-lock-fingerprint.yaml ist 3.6.3, Hauptdatei ist ${config_version} "
+          static_assert(!(${version_check}) || __builtin_strcmp("${config_version}", "3.7.0") == 0,
+                        "Versionskonflikt: eqiva-smart-lock-fingerprint.yaml ist 3.7.0, Kernpaket ist ${config_version} "
                         "(alle Dateien gleicher Version verwenden oder version_check: false)");
   # Meldung in "Fingerprint: Letzte Aktion" (mit Uhrzeit, wenn bekannt)
   - id: fp_msg

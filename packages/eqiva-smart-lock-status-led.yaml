@@ -1,17 +1,16 @@
 # ---------------------------------------------------------------
-# Status-LED (WS2812/RGB) – Paket für eqiva-smart-lock-<nr>.yaml
-# Version 3.6.3 (2026-11-16) – alle Dateien mit gleicher Version gehören zusammen (inkl. eqiva_components)
-# Einbinden:   packages:
-#                status_led: !include eqiva-smart-lock-status-led.yaml
+# Status-LED (WS2812/RGB) – Paket zum Kernpaket eqiva-smart-lock-core.yaml
+# Version 3.7.0 (2026-12-03) – alle Dateien mit gleicher Version gehören zusammen (inkl. eqiva_components)
+# Einbinden: in der Gerätedatei unter files: - packages/eqiva-smart-lock-status-led.yaml
 # Nur für Boards mit (oder mit angeschlossener) WS2812-LED.
 #
-# Pin anpassen: in der Hauptdatei unter substitutions "status_led_pin: GPIOxx"
+# Pin anpassen: in der Gerätedatei unter substitutions "status_led_pin: GPIOxx"
 # setzen, sonst gilt der Standard unten (GPIO8 = eingebaute LED vieler C3-Boards).
 # Mehrere LEDs: "status_led_count" setzen (DIN der 2. LED an DOUT der 1.).
 # ---------------------------------------------------------------
 
 substitutions:
-  version_check: "true"     # Standard, wird von der Hauptdatei überschrieben
+  version_check: "true"     # Standard, wird vom Kernpaket gesetzt
   status_led_pin: GPIO8
   status_led_count: "1"     # mehrere WS2812 in Reihe: alle zeigen dieselbe Farbe
 
@@ -31,7 +30,7 @@ light:
     web_server:
       sorting_group_id: sg_diag
 
-# Interner Spiegel des Lock-Status: so muss die Hauptdatei nichts von der LED wissen.
+# Interner Spiegel des Lock-Status: so muss das Kernpaket nichts von der LED wissen.
 text_sensor:
   - platform: copy
     source_id: lock_status
@@ -84,6 +83,6 @@ script:
   - id: ver_check_status_led
     then:
       - lambda: |-
-          static_assert(!(${version_check}) || __builtin_strcmp("${config_version}", "3.6.3") == 0,
-                        "Versionskonflikt: eqiva-smart-lock-status-led.yaml ist 3.6.3, Hauptdatei ist ${config_version} "
+          static_assert(!(${version_check}) || __builtin_strcmp("${config_version}", "3.7.0") == 0,
+                        "Versionskonflikt: eqiva-smart-lock-status-led.yaml ist 3.7.0, Kernpaket ist ${config_version} "
                         "(alle Dateien gleicher Version verwenden oder version_check: false)");

@@ -1,8 +1,9 @@
 # Changelog – Eqiva Smart Lock (ESPHome)
 
-Alle Dateien mit derselben Versionsnummer gehören zusammen:
-`eqiva-smart-lock-1.yaml`, `-fingerprint.yaml`, `-status-led.yaml`, `-stats.yaml`, `-schedule.yaml`, `-simulation.yaml`,
-`eqiva-smart-lock-app.js` (bis 2.3.0: `eqiva-smart-lock-guide.js`) und der Ordner `eqiva_components/`.
+Alle Dateien mit derselben Versionsnummer gehören zusammen: ab 3.7.0 der Ordner `packages/`
+(Kernpaket, Zusatzpakete, `eqiva-smart-lock-app.js`) und die Komponente in `components/`;
+bis 3.6.3 `eqiva-smart-lock-1.yaml`, `-fingerprint.yaml`, `-status-led.yaml`, `-stats.yaml`, `-schedule.yaml`,
+`-simulation.yaml`, `eqiva-smart-lock-app.js` (bis 2.3.0: `eqiva-smart-lock-guide.js`) und der Ordner `eqiva_components/`.
 Die Version steht in jeder Datei oben in der Kopfzeile, in der Web-App unter Einstellungen → Diagnose
 und im Start-Log (`patched v…`).
 
@@ -22,6 +23,40 @@ Die Nummern bis 1.3.0 wurden nicht ganz nach diesen Regeln vergeben; der Handlun
 **Eigene Kopien der Hauptdatei** (z. B. `eqiva-smart-lock-2.yaml`) nie durch die neue Hauptdatei ersetzen –
 dort nur die unter „Handlungsbedarf“ genannten Stellen übernehmen. Pakete, `app.js` und `eqiva_components/`
 werden von allen Schlössern gemeinsam genutzt und einfach ersetzt.
+
+## 3.7.0 – 2026-12-03
+
+Zuletzt im Betrieb mit **ESPHome 2026.10.2**.
+
+### Neu
+- **Nur noch eine kurze Gerätedatei im ESPHome Builder:** Pakete, Web-App und Komponente lädt ESPHome selbst von GitHub
+  (`packages:` mit `url`/`ref`/`refresh`/`files`). **Aktualisieren = „Install“ drücken.** Mit `ref: v3.7.0` statt
+  `ref: main` bleibt man fest auf einer Version und kann auch zurückwechseln.
+- Neuer Ordner **`packages/`**: Kernpaket `eqiva-smart-lock-core.yaml` (die bisherige Hauptdatei ohne Gerätename und
+  Zugangsdaten), die Zusatzpakete Fingerprint, Status-LED, Zeitplan, Testmodus und die Web-App.
+- **Gerätedatei** [`examples/eqiva-smart-lock-1.yaml`](examples/eqiva-smart-lock-1.yaml): Name, abweichende Pins, Paketauswahl unter `files:`
+  und die Zugangsdaten (api, ota, web_server auth, wifi) mit frei wählbaren Secret-Namen – ein zweites Schloss braucht
+  kein Umbenennen mehr innerhalb der Pakete.
+- **Variante „alles lokal“** [`examples/eqiva-smart-lock-1-lokal.yaml`](examples/eqiva-smart-lock-1-lokal.yaml), die dieselben Pakete per `!include` aus
+  einem Ordner `packages/` neben der Datei einbindet.
+
+### Geändert
+- Die Schalter `use_fingerprint`, `use_status_led` und `use_schedule` entfallen: Ein Paket ist an, wenn es unter `files:`
+  steht. `use_simulation` bleibt (zusammen mit dem Paket `eqiva-smart-lock-simulation.yaml`).
+- Das Paket `eqiva-smart-lock-stats.yaml` (seit 3.6.0 nur noch eine leere Hülle) ist entfernt.
+- Sensor-Passwort des R503 wird jetzt in der Gerätedatei gesetzt (`fingerprint_grow: new_password/password`), nicht mehr im Paket.
+
+Geprüft mit `esphome config` (ESPHome 2026.10.2): Die neue Gerätedatei ergibt – abgesehen von den Versionsnummern –
+exakt dieselbe Konfiguration wie die bisherige Hauptdatei 3.6.3 mit gleichen Einstellungen. Entitäten, gespeicherte Werte
+(auch User Key) und die Home-Assistant-Anbindung bleiben erhalten.
+
+### ⚠️ Handlungsbedarf
+- **Umstieg:** Die bisherige `eqiva-smart-lock-1.yaml` im Builder durch die neue kurze Gerätedatei ersetzen.
+  - `name` und `friendly_name` **exakt wie bisher** übernehmen (bisher `eqiva-smart-lock-${lock_nr}` → z. B. `eqiva-smart-lock-1`).
+  - Die bisherigen Secret-Namen übernehmen.
+  - Abweichende Pins unter `substitutions` eintragen, Pakete unter `files:` statt `use_…: "true"`.
+- Die alten Paketdateien (`eqiva-smart-lock-fingerprint.yaml` usw.) und die `eqiva-smart-lock-app.js` im ESPHome-Ordner
+  werden danach nicht mehr gebraucht und können gelöscht werden (nicht die `secrets.yaml`!).
 
 ## 3.6.3 – 2026-11-16
 

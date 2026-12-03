@@ -15,7 +15,7 @@ The lock protocol and encryption are unchanged. Main changes:
 - **Safe pairing:** a failed or cancelled pairing keeps the previous pairing; "lock unreachable" detection
 - **Counters:** motor runs and connections since the last battery change, with a history of the last 3 battery sets
 - **Additions to the component:** RSSI sensor, `on_paired` trigger, clear messages when pairing is missing or the lock is not in pairing mode
-- **Example configuration** in [`examples/`](examples/): power modes, simulation mode without a lock, and optional packages for an R503 fingerprint sensor, a WS2812 status LED and up to 6 schedules (optionally randomised, offline via SNTP)
+- **One short device file** in the ESPHome Builder; the packages in [`packages/`](packages/) are loaded straight from GitHub: power modes, simulation mode without a lock, and optional packages for an R503 fingerprint sensor, a WS2812 status LED and up to 6 schedules (optionally randomised, offline via SNTP)
 
 **Last used in production with ESPHome 2026.10.2** (listed for every version in the [CHANGELOG](CHANGELOG.md); the running version is shown in the web app under Diagnostics).
 
@@ -42,24 +42,41 @@ without Home Assistant and without internet. The standard ESPHome table remains 
 
 The screenshots show test data, no real people or events.
 
-## Installation
+## Installation (ESPHome Builder in Home Assistant)
 
-1. Copy the files from [`examples/`](examples/) into your ESPHome folder (usually `/config/esphome/`).
-2. Copy [`secrets.example.yaml`](examples/secrets.example.yaml) to `secrets.yaml` and fill it in.
-3. In `eqiva-smart-lock-1.yaml`, set the pins and the packages you want under `substitutions`
-   (`use_fingerprint`, `use_status_led`, `use_schedule`, `use_simulation`).
-4. The component is loaded straight from this repository, pinned to the version of the example YAMLs:
+The builder only holds a short device file; ESPHome loads everything else straight from GitHub.
+**Updating = pressing "Install".**
+
+1. In the ESPHome Builder create a device (or open an existing one) → **Edit** → replace the content with
+   [`examples/eqiva-smart-lock-1.yaml`](examples/eqiva-smart-lock-1.yaml):
 
    ```yaml
-   external_components:
-     - source: github://2nice4u/esphome-components-eqiva@v3.6.3
+   substitutions:
+     name: eqiva-smart-lock-1
+     friendly_name: Eqiva Smart Lock 1
+
+   packages:
+     eqiva:
+       url: https://github.com/2nice4u/esphome-components-eqiva
+       ref: main          # or pinned, e.g. v3.7.0
+       refresh: 1d        # fetch from GitHub at most once a day (0s = on every install)
+       files:
+         - packages/eqiva-smart-lock-core.yaml
+         - packages/eqiva-smart-lock-fingerprint.yaml   # R503 fingerprint
+         - packages/eqiva-smart-lock-status-led.yaml    # WS2812 status LED
+         - packages/eqiva-smart-lock-schedule.yaml      # schedules
+   # plus api/ota/web_server/wifi with your secrets – see the example file
    ```
 
-   The YAMLs and the component belong together. To update, download the files of the new
-   [release](https://github.com/2nice4u/esphome-components-eqiva/releases) and change the number after `@`.
+2. Add the secrets from [`secrets.example.yaml`](examples/secrets.example.yaml) to the builder's `secrets.yaml`.
+   For an existing device, keep its current `name` and secrets; settings, pairing and Home Assistant entities stay.
+3. Put pins that differ from the default wiring under `substitutions` (defaults: see comments in the example file).
+4. **Install** – the first time via USB, then over WiFi. Open `http://<ESP IP address>/` and follow the
+   [user guide](docs/ANLEITUNG.md) (German). The MAC address and keys are entered in the web app, not in the YAML.
 
-5. Flash the ESP, open `http://<ESP IP address>/` and follow the [user guide](docs/ANLEITUNG.md) (German).
-   The MAC address and keys are entered in the web app, not in the YAML.
+**Switch versions:** replace `ref: main` with a tag, e.g. `ref: v3.7.0`, and press **Install**.
+**Without loading from GitHub:** copy [`examples/eqiva-smart-lock-1-lokal.yaml`](examples/eqiva-smart-lock-1-lokal.yaml) and the
+[`packages/`](packages/) folder into your ESPHome folder.
 
 ## Guide and help
 

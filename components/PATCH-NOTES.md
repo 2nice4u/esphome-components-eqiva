@@ -1,13 +1,16 @@
 # Eqiva Key-BLE – gepatchte Version
 
-**Version 3.6.3** (2026-11-16) – Komponente mit Testmodus (simulate) und Ereignisprotokoll (`events`), Reaktionszeit (`reaction_time`, `reaction_list`, jetzt mit Aufschlüsselung Verbindung/Fingerprint/Motor), Zähler (`motor_runs`, `connects`, `battery_info`, `battery_changed()`, `battery_command()` zum Bearbeiten/Löschen), passend zu den Beispiel-YAMLs und der Anleitung mit gleicher Version.
+**Version 3.7.0** (2026-12-03) – Komponente mit Testmodus (simulate) und Ereignisprotokoll (`events`), Reaktionszeit (`reaction_time`, `reaction_list`, jetzt mit Aufschlüsselung Verbindung/Fingerprint/Motor), Zähler (`motor_runs`, `connects`, `battery_info`, `battery_changed()`, `battery_command()` zum Bearbeiten/Löschen), passend zu den Beispiel-YAMLs und der Anleitung mit gleicher Version.
 
 Basis: github.com/digaus/esphome-components-eqiva, Stand `main` vom 22.08.2026 (Fix für ESPHome 2026.8).
 
 ## Installation
 
-1. Den Ordner `eqiva_components/` (mit `eqiva_ble/` und `eqiva_key_ble/` darin) in den ESPHome-Konfigordner
-   von Home Assistant kopieren, also neben `eqiva-smart-lock-1.yaml` (meist `/config/esphome/`).
+Normalerweise nichts zu tun: Das Kernpaket `packages/eqiva-smart-lock-core.yaml` lädt die Komponente per
+`external_components` direkt aus dem Repository. Nur für eine rein lokale Installation:
+
+1. Den Ordner `components/` (mit `eqiva_ble/` und `eqiva_key_ble/` darin) als `eqiva_components/` in den ESPHome-Konfigordner
+   von Home Assistant kopieren (meist `/config/esphome/`).
 2. In der YAML:
 
    ```yaml
