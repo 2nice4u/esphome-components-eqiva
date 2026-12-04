@@ -1,0 +1,82 @@
+# ---------------------------------------------------------------
+# Eqiva Smart Lock – fertiges Image für ESP32-C3 (4 MB Flash)
+# Version 3.9.0 – wird bei jedem Release von der GitHub Action gebaut (.github/workflows/firmware.yml)
+# und als .factory.bin (USB) und .ota.bin (Update in der Web-App) ans Release gehängt.
+#
+# Im Image steht nichts Persönliches: kein WLAN, kein Passwort, kein Schlüssel.
+#   - Erster Start: nach ca. 30 s offenes Ersatz-WLAN "eqiva-smart-lock-xxxxxx", Web-App unter http://192.168.4.1/
+#     -> Zugang einrichten -> WLAN wählen -> Hardware (Fingerprint, Status-LED) -> Home Assistant.
+#   - Nach der ersten WLAN-Verbindung geht das Ersatz-WLAN nie mehr von selbst an
+#     (Notfall: BOOT-Taste 3–8 s drücken, wenn kein WLAN verbunden ist -> 10 min Ersatz-WLAN).
+#   - Home Assistant übergibt den API-Schlüssel beim Hinzufügen (30 min nach dem Start möglich,
+#     danach nur noch verschlüsselt). "Home Assistant verwenden" aus: API nimmt keine Verbindung an.
+#   - Keine ESPHome-OTA: Updates nur per Datei in der Web-App (geschützt durch den Web-Zugang).
+#
+# Selbst bauen (zum Testen): im Repo-Ordner "esphome compile firmware/eqiva-smart-lock-c3.yaml".
+# Für den eigenen Betrieb mit ESPHome Builder statt Image: examples/eqiva-smart-lock-1.yaml.
+# ---------------------------------------------------------------
+substitutions:
+  name: eqiva-smart-lock
+  friendly_name: Eqiva Smart Lock
+  ap_only_setup: "true"                       # Ersatz-WLAN nur für die Ersteinrichtung
+  ha_window_min: "30"                         # = provisioning: timeout unten
+  fp_present_default: RESTORE_DEFAULT_OFF     # Fingerprint erst in der Web-App einschalten
+  led_present_default: RESTORE_DEFAULT_OFF    # Status-LED erst in der Web-App einschalten
+
+esphome:
+  name_add_mac_suffix: true                   # mehrere Geräte im Netz: eqiva-smart-lock-a1b2c3
+
+packages:
+  core: !include ../packages/eqiva-smart-lock-core.yaml
+  fingerprint: !include ../packages/eqiva-smart-lock-fingerprint.yaml
+  status_led: !include ../packages/eqiva-smart-lock-status-led.yaml
+  schedule: !include ../packages/eqiva-smart-lock-schedule.yaml
+  large_flash: !include ../packages/eqiva-smart-lock-large-flash.yaml
+
+# Home Assistant: verschlüsselt, Schlüssel kommt beim Hinzufügen von HA (kein Schlüssel im Image)
+api:
+  encryption: {}
+
+# Zeitfenster für die Übergabe des Schlüssels ab dem Start; ohne Schlüssel danach keine API-Verbindung
+provisioning:
+  timeout: 30min
+
+# Kein WLAN im Image; offenes Ersatz-WLAN für die Einrichtung. ap_timeout gilt nur bis zur ersten
+# erfolgreichen Verbindung (erster Start und falsches WLAN bei der Einrichtung -> nach 30 s Ersatz-WLAN),
+# danach setzt das Kernpaket ihn beim Start auf 0 (aus).
+wifi:
+  ap:
+    ap_timeout: 30s
+
+# WLAN auch direkt beim Flashen im Browser eintragen (ESPHome Web / Improv)
+improv_serial:
+
+# Schalter in der Web-App: Home Assistant verwenden. Aus schließt das Zeitfenster sofort (ohne Schlüssel
+# nimmt die API dann keine Verbindung mehr an); an öffnet es wieder – ist es schon zu, mit Neustart.
+# Vor der ersten WLAN-Verbindung wird nur gespeichert (gilt ab dem nächsten Start).
+switch:
+  - platform: template
+    name: "Home Assistant verwenden"
+    id: ha_use_sw
+    icon: "mdi:home-assistant"
+    entity_category: config
+    lambda: 'return id(ha_use);'
+    turn_on_action:
+      - lambda: |-
+          id(ha_use) = true;
+          global_preferences->sync();
+          id(key_ble)->log_event("⚙️ Home Assistant verwenden: an");
+      - if:
+          condition:
+            lambda: 'return id(wifi_ok_once) && provisioning::global_provisioning_manager->closed();'
+          then:
+            - script.execute: { id: hw_changed, what: "Zeitfenster für Home Assistant öffnen" }
+    turn_off_action:
+      - lambda: |-
+          id(ha_use) = false;
+          global_preferences->sync();
+          id(key_ble)->log_event("⚙️ Home Assistant verwenden: aus");
+          if (id(wifi_ok_once)) provisioning::global_provisioning_manager->set_timeout(1);
+      - component.update: ha_state_txt
+    web_server:
+      sorting_group_id: sg_access

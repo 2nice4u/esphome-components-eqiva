@@ -1,0 +1,69 @@
+# Baut das fertige Image (firmware/eqiva-smart-lock-c3.yaml) und hängt es ans Release:
+#   eqiva-smart-lock-c3-<tag>.factory.bin  – erstes Flashen per USB (z. B. https://web.esphome.io)
+#   eqiva-smart-lock-c3-<tag>.ota.bin      – Update per Datei in der Web-App
+# Läuft bei jedem veröffentlichten Release, auch bei Pre-Releases (Tests mit v…-testN).
+# Von Hand: Actions → Firmware → "Run workflow" (baut nur, Dateien als Artefakt).
+name: Firmware
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  ESPHOME_VERSION: "2026.11.2"   # dieselbe Version wie im Betrieb (CHANGELOG: "Zuletzt im Betrieb mit …")
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Quellen holen (Stand des Release-Tags)
+        uses: actions/checkout@v4
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Cache (ESP-IDF, Toolchain)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/esphome
+          key: esphome-${{ env.ESPHOME_VERSION }}-c3
+
+      - name: ESPHome installieren
+        run: pip install "esphome==${ESPHOME_VERSION}"
+
+      - name: Image bauen
+        run: esphome compile firmware/eqiva-smart-lock-c3.yaml
+
+      - name: Dateien benennen
+        id: files
+        run: |
+          TAG="${{ github.event.release.tag_name }}"
+          [ -n "$TAG" ] || TAG="manuell-$(git rev-parse --short HEAD)"
+          F=$(find firmware/.esphome/build -name firmware.factory.bin | head -1)
+          B=$(dirname "$F")
+          [ -n "$F" ] && [ -f "$B/firmware.ota.bin" ] || { echo "Firmware-Dateien nicht gefunden"; find firmware/.esphome/build -name 'firmware*.bin'; exit 1; }
+          mkdir -p out
+          cp "$B/firmware.factory.bin" "out/eqiva-smart-lock-c3-${TAG}.factory.bin"
+          cp "$B/firmware.ota.bin" "out/eqiva-smart-lock-c3-${TAG}.ota.bin"
+          (cd out && sha256sum *.bin > "eqiva-smart-lock-c3-${TAG}.sha256")
+          ls -l out
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Ans Release hängen
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ steps.files.outputs.tag }}" out/* --clobber --repo "${{ github.repository }}"
+
+      - name: Als Artefakt ablegen (Start von Hand)
+        if: github.event_name != 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: eqiva-smart-lock-c3-${{ steps.files.outputs.tag }}
+          path: out/*

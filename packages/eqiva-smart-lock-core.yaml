@@ -1,7 +1,7 @@
 # ---------------------------------------------------------------
 # Eqiva Smart Lock – Kernpaket (ESP32-C3 + Eqiva Key-BLE)
-# Version 3.8.0 (2026-12-03) – alle Dateien mit gleicher Version gehören zusammen (inkl. Komponente)
-# Zuletzt im Betrieb mit ESPHome 2026.10.2 (Verlauf: CHANGELOG.md). Läuft eine neuere ESPHome-Version
+# Version 3.9.0 (2026-12-05) – alle Dateien mit gleicher Version gehören zusammen (inkl. Komponente)
+# Zuletzt im Betrieb mit ESPHome 2026.11.2 (Verlauf: CHANGELOG.md). Läuft eine neuere ESPHome-Version
 # nicht, mit dieser Version kompilieren. Die laufende Version steht in der Web-App unter Diagnose.
 #
 # Wird von deiner Gerätedatei eingebunden (siehe examples/eqiva-smart-lock-1.yaml) – hier nichts ändern.
@@ -10,7 +10,7 @@
 # Schloss-spezifisches (MAC, Keys) wird nur in der Web-App eingetragen.
 # ---------------------------------------------------------------
 substitutions:
-  config_version: "3.8.0"   # Version dieses Pakets – nicht ändern (Prüfung gegen die Komponente)
+  config_version: "3.9.0"   # Version dieses Pakets – nicht ändern (Prüfung gegen die Komponente)
   # TESTMODUS: in der Gerätedatei auf "true" setzen und zusätzlich das Paket
   # eqiva-smart-lock-simulation.yaml einbinden. Für den Betrieb am Schloss "false"!
   use_simulation: "false"
@@ -22,6 +22,15 @@ substitutions:
   boot_pin: GPIO9
   # Wird vom Paket eqiva-smart-lock-large-flash.yaml auf "true" gesetzt (Prüfung in der Diagnose).
   flash_layout_large: "false"
+  # Ab 3.9.0 Pflicht: Kompilieren bricht ohne das Paket eqiva-smart-lock-large-flash.yaml ab.
+  # Nur wer genau weiß, dass die Firmware in die Standard-Aufteilung passt: "false".
+  large_flash_required: "true"
+  # Fertiges Image: "true" = Ersatz-WLAN nur für die Ersteinrichtung (und Notfall per BOOT-Taste 3 s),
+  # nach der ersten erfolgreichen WLAN-Verbindung nie mehr von selbst. Eigene Builds: "false" (ESPHome-Verhalten).
+  ap_only_setup: "false"
+  # Fertiges Image: Minuten nach dem Start, in denen Home Assistant den API-Schlüssel übergeben kann
+  # (nur ohne Schlüssel in der YAML; wird mit provisioning: timeout in der Image-Datei gleich gesetzt).
+  ha_window_min: "30"
   # Pins der Zusatzpakete (Standard steht im jeweiligen Paket, abweichende Pins in der Gerätedatei):
   #   Fingerprint: fp_tx_pin GPIO20, fp_rx_pin GPIO21, fp_sensing_pin GPIO7, fp_power_pin GPIO6
   #   Status-LED:  status_led_pin GPIO8, status_led_count 1
@@ -42,12 +51,38 @@ esphome:
         - component.update: cfg_version_txt   # Version für die Anleitung (Versionsvergleich im Browser)
         - component.update: flash_layout_txt  # tatsächliche Speicheraufteilung (Diagnose)
         - component.update: web_access_txt    # Web-Zugang (Web-App zeigt sonst "Zugang einrichten")
+        - component.update: dev_name_txt      # Gerätename (Hinweis nach der WLAN-Einrichtung)
         - lambda: |-
             auto opt = id(power_mode).current_option();
             id(key_ble)->set_power_mode(opt == "Sparsam" ? 2 : (opt == "Ausgewogen" ? 1 : 0));
             id(key_ble)->set_balanced_interval_ms((uint32_t) id(balanced_interval).state);
             id(key_ble)->set_idle_timeout((uint32_t) id(eco_idle_timeout).state * 1000UL);
             id(key_ble)->set_eco_poll_interval((uint32_t) id(eco_poll_interval).state * 60000UL);
+    # Ersatz-WLAN und HA-Zeitfenster (vor dem Start von WLAN und API, Werte aus dem Flash):
+    #  - Notfall (BOOT-Taste 3 s, Merker im Flash): Ersatz-WLAN sofort, wenn kein WLAN da ist, 10 min lang
+    #  - fertiges Image nach der ersten WLAN-Verbindung: Ersatz-WLAN nie mehr von selbst
+    #  - "Home Assistant verwenden" aus: Fenster zum Übergeben des API-Schlüssels sofort schließen
+    - priority: 300
+      then:
+        - lambda: |-
+            const bool notfall = id(notfall_ap);
+            if (notfall) {
+              id(notfall_ap) = false;
+              global_preferences->sync();
+            }
+            #ifdef USE_WIFI_AP
+            if (notfall) {
+              wifi::global_wifi_component->set_ap_timeout(1000);
+              ESP_LOGW("main", "Notfall: Ersatz-WLAN für 10 min (nur solange kein WLAN verbunden ist)");
+            } else if (${ap_only_setup} && id(wifi_ok_once)) {
+              wifi::global_wifi_component->set_ap_timeout(0);
+            }
+            #endif
+            #ifdef USE_PROVISIONING
+            if (notfall) provisioning::global_provisioning_manager->set_timeout(600000UL);
+            else if (!id(ha_use) && id(wifi_ok_once)) provisioning::global_provisioning_manager->set_timeout(1);
+            #endif
+            if (notfall) id(notfall_end).execute();
     # Fallback: Kommt nach 60 s kein WLAN, BLE trotzdem starten,
     # damit das Schloss (und der Fingerprint) auch ohne WLAN/HA funktioniert.
     - priority: -100
@@ -144,6 +179,11 @@ wifi:
   # Kein stop_scan bei WLAN-Verlust mehr: sonst wäre das Schloss offline nicht erreichbar.
   on_connect:
     - script.execute: ble_start
+    - lambda: |-
+        if (!id(wifi_ok_once)) {          // erste erfolgreiche Verbindung merken (fertiges Image: Ersatz-WLAN aus)
+          id(wifi_ok_once) = true;
+          global_preferences->sync();
+        }
 
 # Firmware-Update per Datei-Upload in der Web-App (Einstellungen → Update), geschützt durch den Web-Zugang.
 # Die ESPHome-OTA (platform: esphome) für den ESPHome Builder steht in der Gerätedatei.
@@ -234,6 +274,58 @@ script:
             id(key_ble)->log_event("✗ Web-Zugang steht in der YAML – nicht zurückgesetzt");
           }
           id(web_access_txt).publish_state(esphome::eqiva_key_ble::web_access::status());
+  # Hardware-/HA-Einstellung geändert: Ereignis, dann Neustart (wird erst beim Start übernommen).
+  # Beim Wiederherstellen der Schalter direkt nach dem Start nichts tun.
+  - id: hw_changed
+    mode: restart
+    parameters:
+      what: string
+    then:
+      - if:
+          condition:
+            lambda: 'return millis() > 15000UL;'
+          then:
+            - lambda: |-
+                id(key_ble)->log_event("⚙️ " + what + " – ESP startet neu");
+                id(web_access_msg) = to_string(millis()) + "|restart";
+            - delay: 2s
+            - lambda: 'App.safe_reboot();'
+  # Notfall-Ersatz-WLAN (BOOT-Taste 3 s): Merker setzen, neu starten; nach dem Start 10 min Ersatz-WLAN
+  - id: notfall_start
+    mode: single
+    then:
+      - if:
+          condition:
+            wifi.connected:
+          then:
+            - lambda: 'id(key_ble)->log_event("📶 BOOT-Taste: WLAN ist verbunden – kein Notfall-WLAN nötig");'
+          else:
+            - lambda: |-
+                id(key_ble)->log_event("📶 BOOT-Taste: Notfall-WLAN – ESP startet neu, Ersatz-WLAN 10 min");
+                id(notfall_ap) = true;
+                global_preferences->sync();
+            - delay: 1s
+            - lambda: 'App.safe_reboot();'
+  - id: notfall_end
+    mode: single
+    then:
+      - delay: 10min
+      - lambda: |-
+          ESP_LOGW("main", "Notfall-WLAN: 10 min vorbei – Neustart in den normalen Betrieb");
+          App.safe_reboot();
+  # Ersteinrichtung (noch kein WLAN gespeichert): WLAN speichern und neu starten. wifi.configure würde
+  # das Ersatz-WLAN sofort abschalten und bei einem Fehler ein leeres "altes WLAN" speichern.
+  - id: wifi_first
+    mode: single
+    then:
+      - delay: 2s     # Antwort an den Browser geht noch raus
+      - lambda: |-
+          id(key_ble)->log_event("📶 WLAN gespeichert: " + id(wifi_new_ssid).substr(0, 20) + " – ESP startet neu");
+          wifi::global_wifi_component->save_wifi_sta(id(wifi_new_ssid), id(wifi_new_pass));
+          id(wifi_new_pass).clear();
+          global_preferences->sync();
+      - delay: 500ms
+      - lambda: 'App.safe_reboot();'
   # WLAN wechseln (aus "WLAN setzen"), mit Rückkehr ins alte WLAN, wenn das neue nicht klappt
   - id: wifi_change
     mode: single
@@ -252,7 +344,7 @@ script:
           on_error:
             - lambda: |-
                 id(web_access_msg) = to_string(millis()) + "|wifi_fail";
-                id(key_ble)->log_event("✗ WLAN " + id(wifi_new_ssid).substr(0, 20) + " nicht erreichbar – altes WLAN");
+                id(key_ble)->log_event("📶 WLAN-Wechsel fehlgeschlagen: " + id(wifi_new_ssid).substr(0, 20) + " nicht erreichbar – altes WLAN");
                 id(wifi_new_pass).clear();
   # startet Scan + Verbindung genau einmal pro Boot
   - id: ble_start
@@ -274,6 +366,21 @@ globals:
   - id: ble_started
     type: bool
     initial_value: 'false'
+  # Schon einmal erfolgreich mit einem WLAN verbunden (fertiges Image: danach kein Ersatz-WLAN mehr von selbst)
+  - id: wifi_ok_once
+    type: bool
+    restore_value: true
+    initial_value: 'false'
+  # Notfall-Ersatz-WLAN nach dem nächsten Start (BOOT-Taste 3 s)
+  - id: notfall_ap
+    type: bool
+    restore_value: true
+    initial_value: 'false'
+  # Home Assistant verwenden (fertiges Image, Schalter in der Web-App); aus = API-Fenster sofort zu
+  - id: ha_use
+    type: bool
+    restore_value: true
+    initial_value: 'true'
   # Neues WLAN (nur bis der Wechsel durch ist, nicht im Flash – das speichert wifi.configure selbst)
   - id: wifi_new_ssid
     type: std::string
@@ -629,9 +736,14 @@ text:
           if (!err.empty()) { id(web_access_msg) = to_string(millis()) + "|" + err; return; }
           id(wifi_new_ssid) = ssid;
           id(wifi_new_pass) = pass;
+          if (!wifi::global_wifi_component->has_sta()) {   // Ersteinrichtung: speichern + Neustart
+            id(web_access_msg) = to_string(millis()) + "|wifi_first";
+            id(wifi_first).execute();
+            return;
+          }
           id(web_access_msg) = to_string(millis()) + "|wifi_try";
           id(key_ble)->log_event("📶 WLAN-Wechsel nach " + ssid.substr(0, 20));
-      - script.execute: wifi_change
+          id(wifi_change).execute();   // nur bei gültiger Eingabe (vorher lief der Wechsel auch nach einem Fehler an)
     web_server:
       sorting_group_id: sg_access
   # Card Key (kompletter QR-Text der Keycard) fürs Pairing: wird nur an card_key_mem übergeben,
@@ -794,6 +906,12 @@ binary_sensor:
             binary_sensor.is_on: boot_btn
           then:
             - script.execute: web_access_reset
+    # 3–8 s drücken: Notfall-Ersatz-WLAN (nur wenn kein WLAN verbunden ist)
+    on_click:
+      min_length: 3s
+      max_length: 8s
+      then:
+        - script.execute: notfall_start
   - platform: template
     name: "Batterie schwach"
     device_class: battery
@@ -836,6 +954,9 @@ text_sensor:
       static_assert(!(${version_check}) || __builtin_strcmp(EQIVA_PATCH_VERSION, "${config_version}") == 0,
                     "Versionskonflikt: Komponente ist " EQIVA_PATCH_VERSION ", Kernpaket ist ${config_version} "
                     "(Pakete und Komponente auf dieselbe Version bringen oder version_check: false)");
+      static_assert(!(${large_flash_required}) || ${flash_layout_large},
+                    "Ab 3.9.0 ist die große Speicheraufteilung Pflicht: Paket eqiva-smart-lock-large-flash.yaml einbinden. "
+                    "Bestehendes Gerät: VORHER Sicherung exportieren, einmal per USB flashen, neu pairen (Anleitung, Abschnitt 12a)");
       return {"${config_version}"};
     web_server:
       sorting_group_id: sg_diag
@@ -847,6 +968,41 @@ text_sensor:
     entity_category: diagnostic
     update_interval: never
     lambda: 'return {esphome::eqiva_key_ble::web_access::status()};'
+    web_server:
+      sorting_group_id: sg_access
+  # Gerätename im Netz (fertiges Image mit angehängter MAC, z. B. eqiva-smart-lock-a1b2c3 -> http://…local/)
+  - platform: template
+    name: "Gerätename"
+    id: dev_name_txt
+    icon: "mdi:label-outline"
+    entity_category: diagnostic
+    update_interval: never
+    lambda: 'return {std::string(App.get_name().c_str())};'
+    web_server:
+      sorting_group_id: sg_access
+  # Verbindung zu Home Assistant (API): verschlüsselt eingerichtet, Zeitfenster zum Einbinden, aus
+  - platform: template
+    name: "Home Assistant"
+    id: ha_state_txt
+    icon: "mdi:home-assistant"
+    entity_category: diagnostic
+    update_interval: 15s
+    lambda: |-
+      #ifdef USE_API_NOISE
+      const bool psk = api::global_api_server->get_noise_ctx().has_psk();
+      #else
+      const bool psk = false;
+      #endif
+      const bool conn = api::global_api_server->is_connected();
+      if (psk) return {conn ? "verbunden (verschlüsselt)" : "eingerichtet (verschlüsselt), nicht verbunden"};
+      #ifdef USE_PROVISIONING
+      if (!id(ha_use)) return {"aus"};
+      if (provisioning::global_provisioning_manager->closed()) return {"Zeitfenster abgelaufen – ESP neu starten, dann in HA hinzufügen"};
+      const uint32_t win = ${ha_window_min} * 60000UL, now = millis();
+      return {"bereit zum Hinzufügen (noch " + to_string(now < win ? (win - now) / 60000UL + 1 : 0) + " min)"};
+      #else
+      return {conn ? "verbunden (unverschlüsselt)" : "unverschlüsselt, nicht verbunden"};
+      #endif
     web_server:
       sorting_group_id: sg_access
   # Rückmeldung zur letzten Änderung von Web-Zugang/WLAN ("<ms>|ok" oder "<ms>|Fehlermeldung") für die Web-App

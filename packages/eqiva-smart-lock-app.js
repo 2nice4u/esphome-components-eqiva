@@ -1,5 +1,5 @@
 // Eqiva Smart Lock – Web-App für die ESPHome-Web-GUI
-// Version 3.8.0 (2026-12-03) – alle Dateien mit gleicher Version gehören zusammen (inkl. eqiva_components)
+// Version 3.9.0 (2026-12-05) – alle Dateien mit gleicher Version gehören zusammen (inkl. eqiva_components)
 // Wird über "web_server: js_include: eqiva-smart-lock-app.js" in die Firmware eingebettet (gzip, ca. 15 KB).
 // Liest alle Werte live über /events (Server-Sent Events) und bedient über die REST-Schnittstelle
 // des ESP (POST /<domain>/<Name>/<aktion>). Läuft ohne Internet. Die ESPHome-Tabelle bleibt als
@@ -7,7 +7,7 @@
 // Fehlt ein Paket (Fingerprint, Zeitplan, …), blendet die App den Bereich einfach aus.
 (function () {
   'use strict';
-  const APP_VERSION = '3.8.0';
+  const APP_VERSION = '3.9.0';
   const REPO = '2nice4u/esphome-components-eqiva';   // eigener Fork: nur diese Zeile ändern
   const GUIDE_URL = 'https://github.com/' + REPO + '/blob/main/docs/ANLEITUNG.md';
   const RELEASES_URL = 'https://github.com/' + REPO + '/releases';
@@ -1074,32 +1074,76 @@
       h += S.acc ? accForm(false) : '<div class="foot">' + btn('acc-open', icon('shield', 18) + 'Benutzer/Passwort ändern', 'b') + '</div>';
       h += '<p class="muted small">Passwort vergessen? In Home Assistant „Web-Zugangsschutz zurücksetzen“ oder BOOT-Taste am ESP 10 s halten.</p>';
     }
-    if (has('text_sensor/WLAN') && has('text/WLAN setzen')) {
-      const w = S.wifi;
-      h += row('WLAN', txt('text_sensor/WLAN', '–'));
-      if (w && w.wait) {
-        const r = seq('text_sensor/Zugang Rückmeldung') !== w.seq ? reply() : '';
-        if (r === 'wifi_ok') { S.wifi = null; toast('WLAN gewechselt'); }
-        else if (r === 'wifi_fail') { w.wait = 0; w.err = 'Das neue WLAN war nicht erreichbar – der ESP ist zurück im bisherigen WLAN.'; }
-        else if (r && r !== 'wifi_try') { w.wait = 0; w.err = r; }
-      }
-      if (S.wifi && S.wifi.wait) h += '<div class="live"><div class="ring2 pulse">' + icon('wifi', 40) + '</div><p class="hl2">Verbinde mit „' + esc(w.ssid) + '“ …</p>' +
-        '<p class="muted">Die Web-App verliert dabei die Verbindung. Im neuen WLAN bekommt der ESP meist eine andere IP-Adresse (siehe Router bzw. Home Assistant). ' +
-        'Klappt es nicht, ist er nach etwa einer Minute wieder im bisherigen WLAN.</p></div>';
-      else if (S.wifi) {
-        const bad = !w.ssid || w.ssid.length > 32 ? 'WLAN-Name fehlt' : (w.pass && (w.pass.length < 8 || w.pass.length > 63) ? 'WLAN-Passwort: 8–63 Zeichen (leer = offenes WLAN)' : '');
-        const nets = wifiNets();
-        if (nets.length) h += '<p class="muted small">Gefundene Netze (Suche beim letzten Start) – antippen oder unten den Namen eingeben:</p><div class="chips">' +
-          nets.slice(0, 12).map(([n, r]) => '<button type="button" class="pick' + (w.ssid === n ? ' sel' : '') + '" data-a="wf-pick" data-x="' + esc(n) + '">' + esc(n) +
-            ' <small>' + (r == null ? 'verbunden' : r + ' dBm' + (n === txt('text_sensor/WLAN') ? ' · verbunden' : '')) + '</small></button>').join('') + '</div>';
-        else if (has('text_sensor/WLAN Netze')) h += '<p class="muted small">Keine Netzliste vorhanden (beim Start wurde nicht gesucht, z. B. mit <code>fast_connect</code>) – Namen bitte eingeben.</p>';
-        h += txInput('wf-ssid', 'WLAN-Name (SSID)', w.ssid, 32, 'off') + pwInput('wf-pass', 'WLAN-Passwort', w.pass, 'off') +
-          (w.err ? '<p class="note">' + esc(w.err) + '</p>' : '') +
-          '<p class="muted small">Groß-/Kleinschreibung beachten. Bei eigenen Builds mit WLAN in der YAML gilt das neue WLAN bis zum nächsten Install mit geänderter Konfiguration – dauerhaft in der <code>secrets.yaml</code> ändern.</p>' +
-          '<div class="foot">' + btn('wf-close', 'Abbrechen', 'b') + btn('wf-save', 'Verbinden', 'b pri' + (bad ? ' dis' : ''), undefined, bad ? ' aria-disabled="true"' : '') + '</div>';
-      } else h += '<div class="foot">' + btn('wf-open', icon('wifi', 18) + 'WLAN wechseln', 'b') + '</div>';
-    }
+    if (has('text_sensor/WLAN') && has('text/WLAN setzen')) h += row('WLAN', txt('text_sensor/WLAN', '–') || '– (Ersatz-WLAN)') + wifiForm(false);
     return card(h);
+  }
+  // WLAN-Formular (Einstellungen und Ersteinrichtung): Netzliste, Name, Passwort, Rückmeldung vom ESP
+  function wifiForm(first) {
+    if (first && !S.wifi) S.wifi = { ssid: '', pass: '' };
+    const w = S.wifi;
+    if (w && w.wait) {
+      const r = seq('text_sensor/Zugang Rückmeldung') !== w.seq ? reply() : '';
+      if (r === 'wifi_ok') { S.wifi = null; toast('WLAN gewechselt'); }
+      else if (r === 'wifi_first') { w.first = true; }
+      else if (r === 'wifi_fail') { w.wait = 0; w.err = 'Das neue WLAN war nicht erreichbar – der ESP ist zurück im bisherigen WLAN.'; }
+      else if (r && r !== 'wifi_try') { w.wait = 0; w.err = r; }
+    }
+    const host = txt('text_sensor/Gerätename');
+    if (S.wifi && S.wifi.wait && S.wifi.first) return '<div class="live"><div class="ring2 rs-ok">' + icon('wifi', 40) + '</div><p class="hl2">WLAN „' + esc(w.ssid) + '“ gespeichert</p>' +
+      '<p>Der ESP startet neu und verbindet sich mit deinem WLAN. Das Ersatz-WLAN verschwindet dann – verbinde dein Handy wieder mit deinem WLAN und öffne' +
+      (host ? ' <b>http://' + esc(host) + '.local/</b>' : ' die Web-App') + ' (oder die IP-Adresse aus der Geräteliste deines Routers).</p>' +
+      '<p class="muted small">Klappt die Verbindung nicht (falsches Passwort?), ist das Ersatz-WLAN nach etwa 30 s wieder da – dann nochmal versuchen.</p></div>';
+    if (S.wifi && S.wifi.wait) return '<div class="live"><div class="ring2 pulse">' + icon('wifi', 40) + '</div><p class="hl2">Verbinde mit „' + esc(w.ssid) + '“ …</p>' +
+      '<p class="muted">Die Web-App verliert dabei die Verbindung. Im neuen WLAN bekommt der ESP meist eine andere IP-Adresse (siehe Router bzw. Home Assistant). ' +
+      'Klappt es nicht, ist er nach etwa einer Minute wieder im bisherigen WLAN.</p></div>';
+    if (!S.wifi) return '<div class="foot">' + btn('wf-open', icon('wifi', 18) + 'WLAN wechseln', 'b') + '</div>';
+    const bad = !w.ssid || w.ssid.length > 32 ? 'WLAN-Name fehlt' : (w.pass && (w.pass.length < 8 || w.pass.length > 63) ? 'WLAN-Passwort: 8–63 Zeichen (leer = offenes WLAN)' : '');
+    const nets = wifiNets();
+    let h = '';
+    if (nets.length) h += '<p class="muted small">Gefundene Netze' + (first ? '' : ' (Suche beim letzten Start)') + ' – antippen oder unten den Namen eingeben:</p><div class="chips">' +
+      nets.slice(0, 12).map(([n, r]) => '<button type="button" class="pick' + (w.ssid === n ? ' sel' : '') + '" data-a="wf-pick" data-x="' + esc(n) + '">' + esc(n) +
+        ' <small>' + (r == null ? 'verbunden' : r + ' dBm' + (n === txt('text_sensor/WLAN') ? ' · verbunden' : '')) + '</small></button>').join('') + '</div>';
+    else if (has('text_sensor/WLAN Netze')) h += '<p class="muted small">Keine Netzliste vorhanden (beim Start wurde nicht gesucht, z. B. mit <code>fast_connect</code>) – Namen bitte eingeben.</p>';
+    h += txInput('wf-ssid', 'WLAN-Name (SSID)', w.ssid, 32, 'off') + pwInput('wf-pass', 'WLAN-Passwort', w.pass, 'off') +
+      (w.err ? '<p class="note">' + esc(w.err) + '</p>' : '') +
+      (first ? '<p class="muted small">Groß-/Kleinschreibung beachten. Nach „Speichern“ startet der ESP neu und verbindet sich mit diesem WLAN.</p>'
+        : '<p class="muted small">Groß-/Kleinschreibung beachten. Bei eigenen Builds mit WLAN in der YAML gilt das neue WLAN bis zum nächsten Install mit geänderter Konfiguration – dauerhaft in der <code>secrets.yaml</code> ändern.</p>') +
+      '<div class="foot">' + (first ? '' : btn('wf-close', 'Abbrechen', 'b')) + btn('wf-save', first ? 'Speichern und verbinden' : 'Verbinden', 'b pri' + (bad ? ' dis' : ''), undefined, bad ? ' aria-disabled="true"' : '') + '</div>';
+    return h;
+  }
+  // Hardware (Fingerprint, Status-LED) – im fertigen Image ab Werk aus
+  const fpOff = () => has('switch/Fingerprint angeschlossen') && !on('switch/Fingerprint angeschlossen');
+  function hwRows() {
+    let h = '';
+    if (has('switch/Fingerprint angeschlossen')) h += toggle('switch/Fingerprint angeschlossen', 'Fingerprint (R503) angeschlossen') +
+      '<p class="muted small">Aus: Der Sensor wird nicht abgefragt, der Bereich Fingerprint ist ausgeblendet. War der Sensor beim Start nicht angeschlossen, startet der ESP beim Einschalten neu.</p>';
+    if (has('switch/Status-LED vorhanden')) h += toggle('switch/Status-LED vorhanden', 'Status-LED (WS2812) vorhanden') +
+      '<p class="muted small">Nur einschalten, wenn am LED-Pin eine WS2812 hängt – viele C3-Boards haben keine.</p>';
+    return h;
+  }
+  function viewHardware() { const h = hwRows(); return h ? card('<h3>Hardware</h3>' + h) : ''; }
+  // Home Assistant: Zustand der API-Verbindung, im fertigen Image mit Schalter
+  function haRows() {
+    let h = '';
+    if (has('text_sensor/Home Assistant')) h += row('Home Assistant', txt('text_sensor/Home Assistant', '–'));
+    if (has('switch/Home Assistant verwenden')) h += toggle('switch/Home Assistant verwenden', 'Home Assistant verwenden') +
+      '<p class="muted small">An: In Home Assistant unter Geräte &amp; Dienste → ESPHome hinzufügen (wird meist automatisch gefunden). HA übergibt dabei den Schlüssel, danach ist die Verbindung ' +
+      'verschlüsselt. Möglich in den ersten 30 Minuten nach dem Start, sonst ESP neu starten. Aus: Ohne Schlüssel nimmt die HA-Schnittstelle keine Verbindung an – Bedienung nur hier in der Web-App. ' +
+      'War HA schon hinzugefügt, kommt nur dieses HA mit seinem Schlüssel herein (zum Trennen in HA löschen).</p>';
+    return h;
+  }
+  function viewHa() { const h = haRows(); return h ? card('<h3>Home Assistant</h3>' + h) : ''; }
+  // Ersteinrichtung im Ersatz-WLAN (noch kein WLAN verbunden): Hardware, Home Assistant, dann WLAN (startet neu)
+  const apMode = () => has('text/WLAN setzen') && has('text_sensor/WLAN') && !txt('text_sensor/WLAN') && !S.setupSkip;
+  function viewFirstSetup() {
+    const hw = hwRows(), ha = haRows();
+    let h = '<div class="cards">' + card('<div class="live"><div class="ring2 rs-blue">' + icon('wifi', 44) + '</div><p class="hl2">Einrichtung</p>' +
+      '<p>Der ESP ist noch mit keinem WLAN verbunden. Stell zuerst die Hardware ein, dann verbinde ihn mit deinem WLAN.</p></div>', 'wiz');
+    if (hw) h += card('<h3>1. Hardware</h3>' + hw);
+    if (ha) h += card('<h3>' + (hw ? '2' : '1') + '. Home Assistant</h3>' + ha);
+    h += card('<h3>' + (1 + !!hw + !!ha) + '. WLAN</h3>' + wifiForm(true));
+    h += '<div class="links">' + btn('setup-skip', 'Später – erst die Web-App ansehen', 'b lnk') + '</div>';
+    return h + '</div>';
   }
   // Firmware-Update per Datei (.ota.bin), Weg über den Browser: Release herunterladen, hier hochladen
   function viewUpdate() {
@@ -1154,6 +1198,8 @@
     let h = '<h2>Einstellungen</h2><div class="cards">';
     h += viewSetup();
     h += viewAccess();
+    h += viewHardware();
+    h += viewHa();
     if (has('switch/Simulation: Schloss erreichbar')) h += grp('Testmodus (Simulation)', [toggle('switch/Simulation: Schloss erreichbar', 'Schloss erreichbar'),
       num('number/Simulation: Fahrzeit', 'Fahrzeit'), has('button/Simulation: von Hand drehen') ? '<div class="foot">' + btn('press', 'Von Hand drehen', 'b', 'button/Simulation: von Hand drehen') + '</div>' : '']);
     const EM = { 'Schnell': 'Dauerverbindung – das Schloss reagiert sofort. Höchster Batterieverbrauch im Schloss.',
@@ -1168,14 +1214,14 @@
       num('number/Sparsam: Status-Abfrage alle', 'Sparsam: Status alle')]);
     h += viewBattery();
     h += viewDisplay();
-    h += grp('Fingerprint', [choice('select/Standard-Aktion (Finger ohne Zuordnung)', 'Standard-Aktion'), toggle('switch/Klingel bei unbekanntem Finger', 'Klingel bei unbekanntem Finger'),
+    if (!fpOff()) h += grp('Fingerprint', [choice('select/Standard-Aktion (Finger ohne Zuordnung)', 'Standard-Aktion'), toggle('switch/Klingel bei unbekanntem Finger', 'Klingel bei unbekanntem Finger'),
       toggle('switch/Bei Berührung vorab verbinden', 'Bei Berührung vorab verbinden (Sparmodus)'),
       has('switch/Bei Berührung vorab verbinden') ? '<p class="muted small">Baut schon beim Auflegen die Verbindung zum Schloss auf – der Befehl geht dann schneller raus. Höchstens einmal pro Minute.</p>' : '',
       choice('select/Klingel-Anzeige', 'Klingel-Anzeige'), num('number/Klingel-Verzögerung', 'Klingel-Verzögerung'), num('number/Klingel-Pause', 'Klingel-Pause'),
       toggle('switch/Ring-Anzeige bei Bedienung ohne Finger', 'Ring bei Bedienung ohne Finger'), num('number/Max. Fehlversuche', 'Max. Fehlversuche'),
       num('number/Sperrzeit nach Fehlversuchen', 'Sperrzeit'), num('number/Min. Übereinstimmung', 'Min. Übereinstimmung'),
       num('number/Scan-Pause nach Aktion', 'Scan-Pause nach Aktion'), num('number/Anlern-Scans', 'Anlern-Scans')]);
-    h += grp('Sabotage-Erkennung', ['Sensor antwortet nicht', 'Belegung verändert', 'Fremder Sensor', 'Unmöglicher Treffer', 'Berührungsleitung dauerhaft',
+    if (!fpOff()) h += grp('Sabotage-Erkennung', ['Sensor antwortet nicht', 'Belegung verändert', 'Fremder Sensor', 'Unmöglicher Treffer', 'Berührungsleitung dauerhaft',
       'Alarm bei Fehlversuch-Sperre'].map((n) => toggle('switch/Sabotage: ' + n, n)).concat([toggle('switch/Bei Sabotage Fingerprint sperren', 'Bei Sabotage Fingerprint sperren'),
       num('number/Sabotage-Prüfintervall', 'Prüfintervall'), num('number/Max. Berührungsdauer', 'Max. Berührungsdauer')]));
     const diag = [];
@@ -1205,7 +1251,7 @@
   // ---------------------------------------------------------------- Gesamtseite
   function tabs() {
     const t = [['start', 'lock', 'Schloss']];
-    if (has('text_sensor/Fingerprint: Letzte Aktion')) t.push(['finger', 'finger', 'Fingerprint']);
+    if (has('text_sensor/Fingerprint: Letzte Aktion') && !fpOff()) t.push(['finger', 'finger', 'Fingerprint']);
     if (has('text/Zeitplan 1')) t.push(['plan', 'clock', 'Zeitplan']);
     t.push(['more', 'sliders', 'Einstellungen']);
     return t;
@@ -1247,7 +1293,8 @@
     return '<header><span class="hlock k' + sk + '" title="' + esc(LS.label) + '">' + icon(LS.icon, 25) + '</span>' +
       '<div class="brand"><h1>' + esc(S.title || 'Schloss') + '</h1><div class="hsub"><span class="hstate t' + sk + '">' + esc(LS.label) + '</span>' + verChip + '</div></div>' + sim +
       '<nav class="top" aria-label="Bereiche">' + nav + '</nav><div class="hright">' + seg + clock + '</div></header>' + conn + sab + ver + fl +
-      '<main>' + (accMode() === 'off' || (S.acc && S.acc.first && (S.acc.wait || S.acc.done)) ? viewAccessSetup() : views[S.tab]()) + '</main><nav class="bottom" aria-label="Bereiche">' + nav + '</nav>' +
+      '<main>' + (accMode() === 'off' || (S.acc && S.acc.first && (S.acc.wait || S.acc.done)) ? viewAccessSetup() :
+        apMode() || (S.wifi && S.wifi.first) ? viewFirstSetup() : views[S.tab]()) + '</main><nav class="bottom" aria-label="Bereiche">' + nav + '</nav>' +
       viewSheet() + (S.toast ? '<div class="toast" role="status">' + esc(S.toast) + '</div>' : '');
   }
 
@@ -1387,6 +1434,7 @@
       }
       case 'wf-open': S.wifi = { ssid: '', pass: '' }; break;
       case 'wf-close': S.wifi = null; break;
+      case 'setup-skip': S.setupSkip = true; S.wifi = null; break;
       case 'wf-pick': if (S.wifi && !S.wifi.wait) { S.wifi.ssid = x; S.wifi.err = ''; } break;
       case 'wf-save': {
         const w = S.wifi; if (!w || !w.ssid || w.wait) return;

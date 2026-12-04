@@ -17,10 +17,10 @@ The lock protocol and encryption are unchanged. Main changes:
 - **Additions to the component:** RSSI sensor, `on_paired` trigger, clear messages when pairing is missing or the lock is not in pairing mode
 - **One short device file** in the ESPHome Builder; the packages in [`packages/`](packages/) are loaded straight from GitHub: power modes, simulation mode without a lock, and optional packages for an R503 fingerprint sensor, a WS2812 status LED and up to 6 schedules (optionally randomised, offline via SNTP)
 
-**Last used in production with ESPHome 2026.10.2** (listed for every version in the [CHANGELOG](CHANGELOG.md); the running version is shown in the web app under Diagnostics).
+**Last used in production with ESPHome 2026.11.2** (listed for every version in the [CHANGELOG](CHANGELOG.md); the running version is shown in the web app under Diagnostics).
 
 > **Language:** the web app, entity names, messages and the user guide are currently **German only**.
-> An English version (switchable with `language: "en"` in the main YAML) is planned for the next release.
+> An English version is planned.
 
 All details: [FORK-CHANGES.md](FORK-CHANGES.md) (German) ·
 Versions and changes: [CHANGELOG.md](CHANGELOG.md) (German)
@@ -42,6 +42,15 @@ without Home Assistant and without internet. The standard ESPHome table remains 
 
 The screenshots show test data, no real people or events.
 
+## Ready-made image (ESP32-C3, no ESPHome needed)
+
+The easiest way: download **`eqiva-smart-lock-c3-v….factory.bin`** from the [latest release](https://github.com/2nice4u/esphome-components-eqiva/releases/latest)
+and flash it via USB with [web.esphome.io](https://web.esphome.io). Then join the open WiFi **`eqiva-smart-lock-xxxxxx`**, open
+`http://192.168.4.1/`, set a user name and password, configure the hardware (fingerprint, status LED) and Home Assistant, and pick
+your WiFi. Updates: upload the `.ota.bin` from the release in the web app. The image contains nothing personal (no WiFi, password
+or key); Home Assistant hands over its key when you add the device. Pins follow the default wiring.
+Step by step: [user guide, "Fertiges Image"](docs/ANLEITUNG.md#fertiges-image-ohne-esphome) (German).
+
 ## Installation (ESPHome Builder in Home Assistant)
 
 The builder only holds a short device file; ESPHome loads everything else straight from GitHub.
@@ -58,7 +67,7 @@ The builder only holds a short device file; ESPHome loads everything else straig
    packages:
      eqiva:
        url: https://github.com/2nice4u/esphome-components-eqiva
-       ref: main          # or pinned, e.g. v3.8.0
+       ref: main          # or pinned, e.g. v3.9.0
        refresh: 1d        # fetch from GitHub at most once a day (0s = on every install)
        files:
          - packages/eqiva-smart-lock-core.yaml
@@ -77,12 +86,12 @@ The builder only holds a short device file; ESPHome loads everything else straig
    web app, not in the YAML. Forgot the password: press "Web-Zugangsschutz zurücksetzen" in HA or hold the BOOT button for 10 s.
 
 **Larger flash layout** (package `eqiva-smart-lock-large-flash.yaml`): +192 KB for the firmware, **required from 3.9.0 on**
-(in 3.8.0 required for fingerprint + status LED). An existing device has to be flashed **once via USB** and
+(without it, compiling stops with a hint). An existing device has to be flashed **once via USB** and
 **paired again** – **export the backup first**. After that, OTA updates work as before.
 Step by step: [user guide, section 12a](docs/ANLEITUNG.md) (German).
 
-**Switch versions:** replace `ref: main` with a tag, e.g. `ref: v3.8.0`, and press **Install**. Pre-releases can be tested
-the same way (e.g. `ref: v3.8.0-test1`) – packages and component always come from the same state.
+**Switch versions:** replace `ref: main` with a tag, e.g. `ref: v3.9.0`, and press **Install**. Pre-releases can be tested
+the same way (e.g. `ref: v3.9.0-test1`) – packages and component always come from the same state.
 **Without loading from GitHub (offline builder):** copy [`examples/eqiva-smart-lock-1-lokal.yaml`](examples/eqiva-smart-lock-1-lokal.yaml) and the
 [`packages/`](packages/) and [`components/`](components/) folders into your ESPHome folder – step by step in the
 [user guide](docs/ANLEITUNG.md#offline-builder-alles-lokal) (German).

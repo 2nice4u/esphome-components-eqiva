@@ -1,6 +1,6 @@
 # ---------------------------------------------------------------
 # Status-LED (WS2812/RGB) – Paket zum Kernpaket eqiva-smart-lock-core.yaml
-# Version 3.8.0 (2026-12-03) – alle Dateien mit gleicher Version gehören zusammen (inkl. eqiva_components)
+# Version 3.9.0 (2026-12-05) – alle Dateien mit gleicher Version gehören zusammen (inkl. eqiva_components)
 # Einbinden: in der Gerätedatei unter files: - packages/eqiva-smart-lock-status-led.yaml
 # Nur für Boards mit (oder mit angeschlossener) WS2812-LED.
 #
@@ -13,6 +13,25 @@ substitutions:
   version_check: "true"     # Standard, wird vom Kernpaket gesetzt
   status_led_pin: GPIO8
   status_led_count: "1"     # mehrere WS2812 in Reihe: alle zeigen dieselbe Farbe
+  # Schalter "Status-LED vorhanden" beim allerersten Start (danach gilt die gespeicherte Einstellung).
+  # Das fertige Image setzt RESTORE_DEFAULT_OFF (viele C3-Boards haben keine WS2812).
+  led_present_default: RESTORE_DEFAULT_ON
+
+# Hardware: ist eine WS2812 vorhanden? Aus = keine Ausgabe am LED-Pin.
+switch:
+  - platform: template
+    name: "Status-LED vorhanden"
+    id: led_present
+    icon: "mdi:led-on"
+    optimistic: true
+    restore_mode: ${led_present_default}
+    entity_category: config
+    on_turn_on:
+      - lambda: 'id(lock_status_led).publish_state(id(lock_status).state);'   # aktuellen Zustand anzeigen
+    on_turn_off:
+      - light.turn_off: status_led
+    web_server:
+      sorting_group_id: sg_diag
 
 light:
   - platform: esp32_rmt_led_strip
@@ -40,49 +59,53 @@ text_sensor:
       then:
         - if:
             condition:
-              lambda: 'return x == "LOCKED";'
+              switch.is_on: led_present   # ohne LED nichts ausgeben
             then:
-              # grün = verriegelt (bei Zustandsfarben „Verriegelt rot“ getauscht)
-              - light.turn_on:
-                  id: status_led
-                  effect: "none"
-                  red: !lambda 'return id(key_ble)->state_colors_swapped() ? 1.0f : 0.0f;'
-                  green: !lambda 'return id(key_ble)->state_colors_swapped() ? 0.0f : 1.0f;'
-                  blue: 0%
-                  brightness: 30%
-        - if:
-            condition:
-              lambda: 'return x == "UNLOCKED";'
-            then:
-              # rot = aufgeschlossen (bei Zustandsfarben „Verriegelt rot“ getauscht)
-              - light.turn_on:
-                  id: status_led
-                  effect: "none"
-                  red: !lambda 'return id(key_ble)->state_colors_swapped() ? 0.0f : 1.0f;'
-                  green: !lambda 'return id(key_ble)->state_colors_swapped() ? 1.0f : 0.0f;'
-                  blue: 0%
-                  brightness: 30%
-        - if:
-            condition:
-              lambda: 'return x == "OPENED";'
-            then:
-              - light.turn_on: { id: status_led, effect: "none", red: 0%, green: 0%, blue: 100%, brightness: 30% }
-        - if:
-            condition:
-              lambda: 'return x == "MOVING";'
-            then:
-              - light.turn_on: { id: status_led, effect: "pulse", red: 100%, green: 50%, blue: 0% }
-        - if:
-            condition:
-              lambda: 'return x == "UNKNOWN";'
-            then:
-              - light.turn_on: { id: status_led, effect: "strobe", red: 60%, green: 0%, blue: 100% }   # lila blinken = unbekannt
+              - if:
+                  condition:
+                    lambda: 'return x == "LOCKED";'
+                  then:
+                    # grün = verriegelt (bei Zustandsfarben „Verriegelt rot“ getauscht)
+                    - light.turn_on:
+                        id: status_led
+                        effect: "none"
+                        red: !lambda 'return id(key_ble)->state_colors_swapped() ? 1.0f : 0.0f;'
+                        green: !lambda 'return id(key_ble)->state_colors_swapped() ? 0.0f : 1.0f;'
+                        blue: 0%
+                        brightness: 30%
+              - if:
+                  condition:
+                    lambda: 'return x == "UNLOCKED";'
+                  then:
+                    # rot = aufgeschlossen (bei Zustandsfarben „Verriegelt rot“ getauscht)
+                    - light.turn_on:
+                        id: status_led
+                        effect: "none"
+                        red: !lambda 'return id(key_ble)->state_colors_swapped() ? 0.0f : 1.0f;'
+                        green: !lambda 'return id(key_ble)->state_colors_swapped() ? 1.0f : 0.0f;'
+                        blue: 0%
+                        brightness: 30%
+              - if:
+                  condition:
+                    lambda: 'return x == "OPENED";'
+                  then:
+                    - light.turn_on: { id: status_led, effect: "none", red: 0%, green: 0%, blue: 100%, brightness: 30% }
+              - if:
+                  condition:
+                    lambda: 'return x == "MOVING";'
+                  then:
+                    - light.turn_on: { id: status_led, effect: "pulse", red: 100%, green: 50%, blue: 0% }
+              - if:
+                  condition:
+                    lambda: 'return x == "UNKNOWN";'
+                  then:
+                    - light.turn_on: { id: status_led, effect: "strobe", red: 60%, green: 0%, blue: 100% }   # lila blinken = unbekannt
 
 # Versionsprüfung (wird nie ausgeführt, nur beim Kompilieren geprüft)
 script:
   - id: ver_check_status_led
     then:
       - lambda: |-
-          static_assert(!(${version_check}) || __builtin_strcmp("${config_version}", "3.8.0") == 0,
-                        "Versionskonflikt: eqiva-smart-lock-status-led.yaml ist 3.8.0, Kernpaket ist ${config_version} "
+          static_assert(!(${version_check}) || __builtin_strcmp("${config_version}", "3.9.0") == 0,
+                        "Versionskonflikt: eqiva-smart-lock-status-led.yaml ist 3.9.0, Kernpaket ist ${config_version} "
                         "(alle Dateien gleicher Version verwenden oder version_check: false)");

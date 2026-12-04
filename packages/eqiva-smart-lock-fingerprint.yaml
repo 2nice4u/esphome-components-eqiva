@@ -1,11 +1,11 @@
 # ---------------------------------------------------------------
 # R503 Fingerprint – Paket zum Kernpaket eqiva-smart-lock-core.yaml
-# Version 3.8.0 (2026-12-03) – alle Dateien mit gleicher Version gehören zusammen (inkl. eqiva_components)
+# Version 3.9.0 (2026-12-05) – alle Dateien mit gleicher Version gehören zusammen (inkl. eqiva_components)
 # Einbinden: in der Gerätedatei unter files: - packages/eqiva-smart-lock-fingerprint.yaml
 # Pins: fp_tx_pin, fp_rx_pin, fp_sensing_pin, fp_power_pin (Standard im Kernpaket, in der Gerätedatei änderbar).
 # Nutzt ${name}, lock_status, ble_state, door_handle und ha_time aus dem Kernpaket.
-# Ab 3.8.0 zusammen mit der Status-LED nur noch mit der größeren Speicheraufteilung (Paket
-# eqiva-smart-lock-large-flash.yaml); allein passt der Fingerprint mit 98,9 % sehr knapp (Umstellen: Anleitung, Abschnitt 12a).
+# Ab 3.9.0 ist die größere Speicheraufteilung Pflicht (Paket eqiva-smart-lock-large-flash.yaml, Anleitung Abschnitt 12a).
+# Ohne angeschlossenen Sensor: Schalter "Fingerprint angeschlossen" aus (Web-App → Einstellungen → Hardware).
 #
 # Finger werden über Person + Hand + Finger angelernt, nicht über Speicherplatz-Nummern.
 # Jeder Finger hat eine eigene Aktion (Umschalten, Aufschließen, Zuschließen, Öffnen,
@@ -97,6 +97,9 @@ substitutions:
   # Braucht in HA die Freigabe "Dem Gerät erlauben, Home-Assistant-Aktionen auszuführen",
   # sonst nur Warnungen im Log. Für die Klingel reicht die Entität "Klingel".
   fp_ha_events: "false"
+  # Schalter "Fingerprint angeschlossen" beim allerersten Start (danach gilt die gespeicherte Einstellung).
+  # Das fertige Image setzt RESTORE_DEFAULT_OFF (Sensor wird erst in der Web-App eingeschaltet).
+  fp_present_default: RESTORE_DEFAULT_ON
 
 uart:
   id: uart_fp
@@ -495,8 +498,8 @@ script:
   - id: ver_check_fingerprint
     then:
       - lambda: |-
-          static_assert(!(${version_check}) || __builtin_strcmp("${config_version}", "3.8.0") == 0,
-                        "Versionskonflikt: eqiva-smart-lock-fingerprint.yaml ist 3.8.0, Kernpaket ist ${config_version} "
+          static_assert(!(${version_check}) || __builtin_strcmp("${config_version}", "3.9.0") == 0,
+                        "Versionskonflikt: eqiva-smart-lock-fingerprint.yaml ist 3.9.0, Kernpaket ist ${config_version} "
                         "(alle Dateien gleicher Version verwenden oder version_check: false)");
   # Meldung in "Fingerprint: Letzte Aktion" (mit Uhrzeit, wenn bekannt)
   - id: fp_msg
@@ -1027,6 +1030,7 @@ text_sensor:
           const std::string before = prev;
           prev = x;
           if (cmd == 0) {
+            if (!id(fp_present).state) return;   // kein Sensor angeschlossen
             if (!changed || first || !id(fp_ring_remote).state || id(fp_enrolling).state) return;
             if (id(fp_execute).is_running() || id(fp_bell_rainbow).is_running()) return;
             if (millis() - id(fp_last_finish) < 5000UL) return;     // gehört noch zur Finger-Aktion
@@ -1071,6 +1075,21 @@ interval:
   - interval: 1s
     then:
       - lambda: |-
+          // "Fingerprint angeschlossen" aus: Sensor nicht abfragen, keine Prüfungen (keine Fehler ohne Sensor)
+          static bool polling = true;
+          if (!id(fp_present).state) {
+            if (polling) {
+              polling = false;
+              id(fp).stop_poller();
+              ESP_LOGI("fp", "Fingerprint laut Einstellung nicht angeschlossen – Sensor wird nicht abgefragt");
+            }
+            return;
+          }
+          if (!polling) {   // wieder eingeschaltet (Sensor wurde beim Start gefunden)
+            polling = true;
+            id(fp).start_poller();
+            ESP_LOGI("fp", "Fingerprint eingeschaltet");
+          }
           static bool boot_done = false;   // einmal nach dem Start: Übersicht + Notizspeicher
           if (!boot_done) {
             boot_done = true;
@@ -1540,6 +1559,25 @@ switch:
     entity_category: config
     web_server:
       sorting_group_id: sg_fp_sab
+
+  # Hardware: ist überhaupt ein R503 angeschlossen? Aus = keine Abfrage, Web-App blendet den Fingerprint aus.
+  # Einschalten wirkt sofort, wenn der Sensor beim Start gefunden wurde – sonst startet der ESP neu
+  # (der Sensor wird nur beim Start eingerichtet).
+  - platform: template
+    name: "Fingerprint angeschlossen"
+    id: fp_present
+    icon: "mdi:fingerprint"
+    optimistic: true
+    restore_mode: ${fp_present_default}
+    entity_category: config
+    on_turn_on:
+      - if:
+          condition:
+            lambda: 'return id(fp).is_failed();'
+          then:
+            - script.execute: { id: hw_changed, what: "Fingerprint angeschlossen: an (Sensor wird beim Start eingerichtet)" }
+    web_server:
+      sorting_group_id: sg_fp_cfg
 
   - platform: template
     name: "Fingerprint aktiv"
@@ -2268,7 +2306,7 @@ binary_sensor:
     name: "Fingerprint Sabotage"
     id: fp_sab_bin
     device_class: tamper
-    lambda: 'return id(fp_sab);'
+    lambda: 'return id(fp_sab) && id(fp_present).state;'
     web_server:
       sorting_group_id: sg_fp
   # Berührungsleitung (WAKEUP) des R503: LOW = Finger aufgelegt (wie bei fingerprint_grow)
@@ -2286,11 +2324,11 @@ binary_sensor:
     on_press:
       # Beginn der Reaktionszeit-Messung (Auslöser = Berührung), unabhängig vom Ergebnis;
       # wird nur verwendet, wenn daraus wirklich ein Schließbefehl entsteht (sonst verfällt sie von selbst).
-      - lambda: 'id(key_ble)->note_touch();'
+      - lambda: 'if (id(fp_present).state) id(key_ble)->note_touch();'
       - if:
           condition:
             lambda: |-
-              return id(fp_preconnect).state && id(fp_enabled).state && id(power_mode).current_option() == "Sparsam" &&
+              return id(fp_present).state && id(fp_preconnect).state && id(fp_enabled).state && id(power_mode).current_option() == "Sparsam" &&
                      id(ble_state).state == "IDLE" && !id(fp_sab) && !id(fp_locked) && !id(fp_enrolling).state &&
                      (id(fp_pre_ms) == 0 || (millis() - id(fp_pre_ms)) >= 60000UL);
           then:

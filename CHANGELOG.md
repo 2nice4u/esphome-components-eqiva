@@ -24,9 +24,47 @@ Die Nummern bis 1.3.0 wurden nicht ganz nach diesen Regeln vergeben; der Handlun
 dort nur die unter „Handlungsbedarf“ genannten Stellen übernehmen. Pakete, `app.js` und `eqiva_components/`
 werden von allen Schlössern gemeinsam genutzt und einfach ersetzt.
 
+## 3.9.0 – 2026-12-05
+
+Zuletzt im Betrieb mit **ESPHome 2026.11.2** (das Image wird mit genau dieser Version gebaut).
+
+### Neu
+- **Fertiges Image für ESP32-C3 (4 MB):** Bei jedem Release baut eine GitHub Action `eqiva-smart-lock-c3-v….factory.bin`
+  (erstes Flashen per USB, z. B. über web.esphome.io) und `….ota.bin` (Update in der Web-App) und hängt sie ans Release.
+  Kein ESPHome nötig, nichts Persönliches im Image (kein WLAN, kein Passwort, kein Schlüssel). Quelle: `firmware/eqiva-smart-lock-c3.yaml`.
+- **Einrichtung in der Web-App:** Im Ersatz-WLAN (`http://192.168.4.1/`) nach dem Zugang die Seite **„Einrichtung“**: Hardware,
+  Home Assistant, WLAN aus der Liste. „Speichern und verbinden“ startet neu ins eigene WLAN, die App nennt die Adresse
+  (`http://eqiva-smart-lock-xxxxxx.local/`). WLAN auch direkt beim Flashen im Browser eintragbar (Improv).
+- **Ersatz-WLAN nur für die Einrichtung (Image):** offen, aber nach der ersten erfolgreichen WLAN-Verbindung nie mehr von selbst –
+  auch nicht bei WLAN-Ausfall. **Notfall: BOOT-Taste 3–8 s drücken** (wenn kein WLAN verbunden ist) → Neustart, 10 min Ersatz-WLAN.
+  Gilt auch bei eigenen Builds mit Ersatz-WLAN.
+- **Home Assistant ohne festen Schlüssel (Image):** HA übergibt den API-Schlüssel beim Hinzufügen, danach nur noch verschlüsselt.
+  Möglich in den ersten 30 min nach dem Start (ESPHome `provisioning`), sonst lehnt die API ab. Schalter **„Home Assistant
+  verwenden“**: aus = ohne Schlüssel keine API-Verbindung (für den Betrieb ohne HA). Zustand als Sensor „Home Assistant“.
+- **Hardware-Schalter** (Einstellungen → Hardware): **„Fingerprint angeschlossen“** und **„Status-LED vorhanden“**. Aus = keine Abfrage
+  bzw. keine Ausgabe, Fingerprint-Bereich ausgeblendet. Im Image ab Werk aus, bei eigenen Builds mit den Paketen an.
+- Sensoren „Gerätename“ und „Home Assistant“ (Gruppe „Zugang und WLAN“).
+
+### Geändert
+- **Große Speicheraufteilung ist Pflicht:** Ohne das Paket `eqiva-smart-lock-large-flash.yaml` bricht das Kompilieren mit einem
+  Hinweis ab (`large_flash_required: "false"` schaltet die Prüfung ab – nur wer weiß, dass es passt).
+- WLAN-Rückfall heißt im Verlauf jetzt „📶 WLAN-Wechsel fehlgeschlagen: … nicht erreichbar – altes WLAN“ (vorher „Nicht ausgeführt · …“).
+- Versionsangabe korrigiert: 3.8.0 lief im Betrieb mit ESPHome **2026.11.2** (2026.10.2 war nur die Version der Test-Builds).
+
+### Behoben
+- Eine ungültige Eingabe bei „WLAN setzen“ (z. B. Passwort zu kurz) startete trotzdem einen WLAN-Wechsel mit den alten Werten.
+
+### ⚠️ Handlungsbedarf
+- **Große Speicheraufteilung:** In der Gerätedatei muss `packages/eqiva-smart-lock-large-flash.yaml` eingebunden sein (in den
+  Beispielen seit 3.7.0 drin). Gerät noch mit Standard-Aufteilung (Web-App → Diagnose → „Speicheraufteilung“)? Vorher Sicherung
+  exportieren, einmal per USB flashen, Sicherung einspielen, neu pairen (Anleitung, Abschnitt 12a).
+- **Eigene Builds sonst nichts:** Die Hardware-Schalter stehen ab Werk auf „an“, Schlüssel und WLAN bleiben aus der Gerätedatei.
+- **Umstieg vom eigenen Build aufs Image:** Sicherung exportieren, `.factory.bin` per USB flashen, einrichten, Sicherung einspielen,
+  in HA das alte Gerät löschen und das neue hinzufügen, Schloss neu pairen.
+
 ## 3.8.0 – 2026-12-03
 
-Zuletzt im Betrieb mit **ESPHome 2026.10.2**.
+Zuletzt im Betrieb mit **ESPHome 2026.11.2**.
 
 ### Neu
 - **Web-Zugang zur Laufzeit, Pflicht:** Benutzer und Passwort werden in der Web-App festgelegt (Digest, im Flash gespeichert).

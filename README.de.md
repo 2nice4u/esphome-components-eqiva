@@ -15,7 +15,7 @@ Protokoll und Verschlüsselung sind unverändert. Die wichtigsten Änderungen:
 - **Neu in der Komponente:** RSSI-Sensor der Verbindung, `on_paired`-Auslöser, klare Meldungen bei fehlendem Pairing oder Pairing-Modus
 - **Eine kurze Gerätedatei** im ESPHome Builder, Pakete in [`packages/`](packages/) werden direkt von GitHub geladen: Energiemodi, Testmodus ohne Schloss und optionale Pakete für R503-Fingerprint, Status-LED und bis zu 6 Zeitpläne; Zähler für Motorläufe und Verbindungen mit Batteriewechsel-Verlauf (optional mit zufälliger Abweichung, offline per SNTP)
 
-**Zuletzt im Betrieb mit ESPHome 2026.10.2** (je Version im [CHANGELOG](CHANGELOG.md); die laufende Version zeigt die Web-App unter Diagnose).
+**Zuletzt im Betrieb mit ESPHome 2026.11.2** (je Version im [CHANGELOG](CHANGELOG.md); die laufende Version zeigt die Web-App unter Diagnose).
 
 Alle Details: [FORK-CHANGES.md](FORK-CHANGES.md)
 Versionen und Änderungen: [CHANGELOG.md](CHANGELOG.md)
@@ -37,6 +37,15 @@ auch ohne Home Assistant und ohne Internet. Die ESPHome-Tabelle bleibt als „Ex
 
 Die Bilder zeigen Testdaten, keine echten Personen oder Bedienungen.
 
+## Fertiges Image (ESP32-C3, ohne ESPHome)
+
+Der einfachste Weg: Im [neuesten Release](https://github.com/2nice4u/esphome-components-eqiva/releases/latest) die
+**`eqiva-smart-lock-c3-v….factory.bin`** laden und per USB über [web.esphome.io](https://web.esphome.io) flashen. Danach ins offene
+WLAN **`eqiva-smart-lock-xxxxxx`**, `http://192.168.4.1/` öffnen, Zugang festlegen, Hardware (Fingerprint, Status-LED) und
+Home Assistant einstellen, WLAN wählen. Updates: die `.ota.bin` aus dem Release in der Web-App hochladen.
+Im Image steht nichts Persönliches (kein WLAN, Passwort oder Schlüssel), HA übergibt seinen Schlüssel beim Hinzufügen.
+Pins fest nach Standardbelegung. Schritt für Schritt: [Anleitung, „Fertiges Image“](docs/ANLEITUNG.md#fertiges-image-ohne-esphome).
+
 ## Installation (ESPHome Builder in Home Assistant)
 
 Im Builder steht nur eine kurze Gerätedatei, alles andere lädt ESPHome direkt von GitHub.
@@ -53,7 +62,7 @@ Im Builder steht nur eine kurze Gerätedatei, alles andere lädt ESPHome direkt 
    packages:
      eqiva:
        url: https://github.com/2nice4u/esphome-components-eqiva
-       ref: main          # oder fest, z. B. v3.8.0
+       ref: main          # oder fest, z. B. v3.9.0
        refresh: 1d        # höchstens einmal am Tag neu holen (0s = bei jedem Install)
        files:
          - packages/eqiva-smart-lock-core.yaml
@@ -73,12 +82,12 @@ Im Builder steht nur eine kurze Gerätedatei, alles andere lädt ESPHome direkt 
    Web-App eingetragen, nicht in der YAML). Passwort vergessen: in HA „Web-Zugangsschutz zurücksetzen“ oder BOOT-Taste 10 s.
 
 **Größere Speicheraufteilung** (Paket `eqiva-smart-lock-large-flash.yaml`): +192 KB Platz für die Firmware,
-**ab 3.9.0 Pflicht** (in 3.8.0 nötig für Fingerprint + Status-LED). Ein bestehendes Gerät muss dafür **einmal per USB**
+**ab 3.9.0 Pflicht** (ohne das Paket bricht das Kompilieren mit einem Hinweis ab). Ein bestehendes Gerät muss dafür **einmal per USB**
 geflasht und danach **neu gepairt** werden – **vorher die Sicherung exportieren**. Danach geht wieder alles per OTA.
 Schritt für Schritt: [Anleitung, Abschnitt 12a](docs/ANLEITUNG.md).
 
-**Version wechseln:** statt `ref: main` einen Tag eintragen, z. B. `ref: v3.8.0`, und **Install**. Genauso lässt sich ein
-Pre-Release testen (z. B. `ref: v3.8.0-test1`) – Pakete und Komponente kommen immer aus demselben Stand.
+**Version wechseln:** statt `ref: main` einen Tag eintragen, z. B. `ref: v3.9.0`, und **Install**. Genauso lässt sich ein
+Pre-Release testen (z. B. `ref: v3.9.0-test1`) – Pakete und Komponente kommen immer aus demselben Stand.
 **Ohne Laden von GitHub (Offline-Builder):** [`examples/eqiva-smart-lock-1-lokal.yaml`](examples/eqiva-smart-lock-1-lokal.yaml) und die
 Ordner [`packages/`](packages/) und [`components/`](components/) in den ESPHome-Ordner kopieren – Schritt für Schritt in der
 [Anleitung](docs/ANLEITUNG.md#offline-builder-alles-lokal).

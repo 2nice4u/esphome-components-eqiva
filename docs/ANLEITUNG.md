@@ -1,14 +1,55 @@
 # Eqiva Smart Lock – Anleitung & Hilfe
 
-Gilt für Version 3.8.0 (Komponente, Pakete und Web-App mit gleicher Versionsnummer).
+Gilt für Version 3.9.0 (Komponente, Pakete und Web-App mit gleicher Versionsnummer).
+
+Zwei Wege: **fertiges Image** für den ESP32-C3 (ohne ESPHome, alles in der Web-App einstellen) oder **eigener Build** im
+ESPHome Builder (Gerätedatei, Pins und Pakete frei wählbar).
 
 **Einrichten und Aktualisieren:** Im ESPHome Builder von Home Assistant reicht eine kurze Gerätedatei
 ([`examples/eqiva-smart-lock-1.yaml`](../examples/eqiva-smart-lock-1.yaml)). Darin stehen Name, abweichende Pins,
 die gewünschten Pakete und die Zugangsdaten aus der `secrets.yaml` (API, OTA, WLAN). Benutzer und Passwort der Web-App
 legst du nach dem ersten Start in der Web-App fest (Abschnitt 0). Pakete, Web-App und Komponente lädt ESPHome
 selbst von GitHub. Aktualisieren = **Install** drücken (mit `refresh: 1d` höchstens einmal am Tag neu geholt,
-für sofort `refresh: 0s`). Auf eine feste Version wechseln: `ref: v3.8.0` statt `ref: main`, ein Pre-Release testen: z. B. `ref: v3.8.0-test1`.
+für sofort `refresh: 0s`). Auf eine feste Version wechseln: `ref: v3.9.0` statt `ref: main`, ein Pre-Release testen: z. B. `ref: v3.9.0-test1`.
 Änderungen: [CHANGELOG.md](../CHANGELOG.md)
+
+### Fertiges Image (ohne ESPHome)
+
+Für einen **ESP32-C3 mit 4 MB Flash**. Im Image steht nichts Persönliches (kein WLAN, kein Passwort, kein Schlüssel) –
+alles wird nach dem Flashen in der Web-App eingestellt. Pins fest nach der Standardbelegung (Abschnitt 8 und Status-LED GPIO8).
+
+1. **Datei laden:** im [neuesten Release](https://github.com/2nice4u/esphome-components-eqiva/releases/latest) unter „Assets“
+   **`eqiva-smart-lock-c3-v….factory.bin`**.
+2. **Flashen per USB:** ESP per USB-Kabel an den PC, in Chrome oder Edge **[web.esphome.io](https://web.esphome.io)** öffnen →
+   „Connect“ → Port wählen → „Install“ → die `.factory.bin` wählen. (Bootet der ESP nicht in den Flash-Modus: BOOT-Taste
+   gedrückt halten, kurz RESET drücken, BOOT loslassen.) Das WLAN kann man dort gleich mit eintragen – dann weiter bei Schritt 4.
+3. **Ersatz-WLAN:** Etwa 30 s nach dem Start öffnet der ESP das offene WLAN **`eqiva-smart-lock-xxxxxx`**. Mit dem Handy
+   verbinden und **`http://192.168.4.1/`** öffnen.
+4. **Einrichten in der Web-App:**
+   - **Zugang:** Benutzername und Passwort festlegen (Pflicht, gleich als Erstes – bis dahin kann jeder in Funkreichweite die Seite öffnen).
+   - **Hardware:** „Fingerprint (R503) angeschlossen“ und „Status-LED (WS2812) vorhanden“ nur einschalten, wenn sie dran sind (ab Werk aus).
+   - **Home Assistant:** „Home Assistant verwenden“ an (Standard) oder aus, wenn das Schloss ohne HA laufen soll (z. B. nur per Web-App/WireGuard).
+   - **WLAN:** Netz aus der Liste antippen, Passwort, „Speichern und verbinden“. Der ESP startet neu und verbindet sich.
+     Das Handy wieder ins eigene WLAN, dann **`http://eqiva-smart-lock-xxxxxx.local/`** öffnen (oder die IP aus dem Router).
+     Falsches Passwort? Nach etwa 30 s ist das Ersatz-WLAN wieder da.
+5. **Home Assistant:** Unter Einstellungen → Geräte & Dienste wird das Gerät meist automatisch gefunden („ESPHome“ → Hinzufügen).
+   HA übergibt dabei einen eigenen Schlüssel, danach ist die Verbindung verschlüsselt. Das geht in den **ersten 30 Minuten nach dem
+   Start** – sonst ESP einmal neu starten (Strom aus/an oder Web-App → Einstellungen → ESP neu starten). Stand: Einstellungen →
+   **Home Assistant** („bereit zum Hinzufügen (noch … min)“, „verbunden (verschlüsselt)“, „aus“).
+6. **Schloss koppeln:** Abschnitt 2.
+
+**Updates:** im neuesten Release die **`.ota.bin`** laden und in der Web-App unter Einstellungen → Firmware-Update hochladen
+(die App verlinkt sie direkt, sobald es eine neue Version gibt). Einstellungen, Kopplung und Finger bleiben. Eine ESPHome-OTA gibt
+es im Image nicht – Updates gehen nur über die Web-App, geschützt durch den Web-Zugang.
+
+**Ersatz-WLAN später:** Nach der ersten erfolgreichen WLAN-Verbindung geht es **nie mehr von selbst** an, auch nicht bei einem
+WLAN-Ausfall (Schloss, Fingerprint und Zeitplan laufen ohne WLAN weiter). Neues WLAN nötig (z. B. Router getauscht)? **BOOT-Taste
+3–8 s drücken** und loslassen: Ist kein WLAN verbunden, startet der ESP neu und öffnet das Ersatz-WLAN für **10 Minuten**
+(Web-App unter `http://192.168.4.1/`, Zugang wie gewohnt). Danach wieder normaler Betrieb.
+
+> Warum so? Ein offenes Ersatz-WLAN vor der Haustür wäre bei längerem WLAN-Ausfall für jeden erreichbar. Die Web-App ist zwar durch
+> den Zugang geschützt – trotzdem bleibt das Ersatz-WLAN nach der Einrichtung aus, und die HA-Schnittstelle nimmt ohne Schlüssel
+> keine Verbindung an.
 
 ### Offline-Builder (alles lokal)
 
@@ -82,7 +123,8 @@ ohne Umlaute, Anführungszeichen und Backslash) festlegen. Die Seite lädt danac
 Vorher geht nichts anderes – auch kein Pairing (Einrichtungsstatus/Ereignis „✗ Pairing gesperrt – zuerst Web-Zugang einrichten“).
 
 - **Ändern:** Einstellungen → **Zugang und WLAN** → „Benutzer/Passwort ändern“.
-- **Passwort vergessen?** In Home Assistant **„Web-Zugangsschutz zurücksetzen“** drücken oder am ESP die **BOOT-Taste 10 s halten**.
+- **Passwort vergessen?** In Home Assistant **„Web-Zugangsschutz zurücksetzen“** drücken oder am ESP die **BOOT-Taste 10 s halten**
+  (3–8 s drücken und loslassen = Notfall-Ersatz-WLAN, siehe „Fertiges Image“).
   Danach zeigt die Web-App wieder „Zugang einrichten“. Kopplung und Einstellungen bleiben. Ohne HA und ohne Zugang zur Taste: per USB neu flashen.
 - **Zugang fest in der YAML:** Steht in der Gerätedatei `web_server: auth:` mit eigenem Passwort (so war es bis 3.7.0), gilt weiter die YAML.
   Die Web-App zeigt dann „aus der Gerätedatei (YAML)“, Ändern und Zurücksetzen gehen nur dort.
@@ -95,16 +137,28 @@ Einstellungen → **Zugang und WLAN** → „WLAN wechseln“: Netz aus der List
 verstecktes Netz), Passwort eingeben, „Verbinden“. Die Liste zeigt die Netze, die der ESP beim letzten Start gefunden hat – ohne Neustart
 wird nicht neu gesucht. Mit `wifi: fast_connect: true` sucht der ESP beim Start nicht, dann bleibt die Liste leer. Die Web-App verliert dabei die
 Verbindung; im neuen WLAN bekommt der ESP meist eine andere IP-Adresse (siehe Router bzw. Home Assistant). Klappt die Verbindung nicht
-binnen 30 s, geht der ESP von selbst zurück ins bisherige WLAN (Ereignis „✗ WLAN … nicht erreichbar – altes WLAN“).
+binnen 30 s, geht der ESP von selbst zurück ins bisherige WLAN (Ereignis „📶 WLAN-Wechsel fehlgeschlagen: … nicht erreichbar – altes WLAN“).
+Im Ersatz-WLAN ohne gespeichertes WLAN (Ersteinrichtung) speichert „Speichern und verbinden“ das WLAN und startet neu.
 
 > Bei eigenen Builds mit WLAN in der YAML gilt das neue WLAN nur bis zum nächsten **Install mit geänderter Konfiguration** – dann
 > nimmt der ESP wieder das WLAN aus der YAML. Dauerhaft also in der `secrets.yaml` ändern. Findet der ESP kein WLAN, öffnet er
 > sein Ersatz-WLAN (Hotspot aus der Gerätedatei), die Web-App ist dann unter `http://192.168.4.1/` erreichbar.
 
+### Hardware und Home Assistant
+
+- **Hardware** (Einstellungen): „Fingerprint (R503) angeschlossen“ und „Status-LED (WS2812) vorhanden“. Aus = der Sensor wird nicht
+  abgefragt bzw. am LED-Pin kommt nichts an; der Bereich Fingerprint ist dann ausgeblendet. Im fertigen Image ab Werk aus, bei eigenen
+  Builds mit den Paketen an. War der Sensor beim Start nicht angeschlossen, startet der ESP beim Einschalten neu (der Sensor wird nur
+  beim Start eingerichtet). Ohne Sensor steht beim Start einmal „fingerprint_grow … failed“ im Log – das ist dann normal.
+- **Home Assistant** (Einstellungen): Zustand der Verbindung. Im fertigen Image dazu der Schalter **„Home Assistant verwenden“** –
+  aus: Ohne Schlüssel nimmt die HA-Schnittstelle keine Verbindung an (sinnvoll ohne HA, z. B. nur Web-App per WireGuard). War HA
+  schon hinzugefügt, kommt weiterhin nur dieses HA mit seinem Schlüssel herein – zum Trennen das Gerät in HA löschen.
+  Wieder an: Zeitfenster von 30 min zum Hinzufügen (ist es schon abgelaufen, startet der ESP dafür neu).
+
 ### Firmware-Update in der Web-App
 
 Einstellungen → **Firmware-Update** zeigt die installierte und die neueste Version. Bei eigenen Builds aktualisiert man wie gewohnt im
-ESPHome Builder („Install“). Wer eine fertige Firmware-Datei hat (z. B. das spätere fertige Image, Datei **`.ota.bin`**):
+ESPHome Builder („Install“). Mit dem fertigen Image (Datei **`.ota.bin`** aus dem Release):
 „Datei wählen“ → „Hochladen und installieren“. Der ESP startet danach neu, Einstellungen, Kopplung und Finger bleiben.
 Gibt es im neuesten Release eine `.ota.bin`, verlinkt die Web-App sie direkt. Die App prüft, dass es eine ESP32-Firmware ist,
 und lehnt die `.factory.bin` (nur für das erste Flashen per USB) ab. Das Hochladen ist durch den Web-Zugang geschützt.
@@ -234,7 +288,7 @@ Der Motorlauf bis zum Endzustand (ca. 3–4 s) ist Mechanik und nicht enthalten.
 
 ## 8. Fingerprint (nur mit R503)
 
-> Ab 3.8.0 passen Fingerprint und Status-LED zusammen nur noch mit der **größeren Speicheraufteilung** (Paket `eqiva-smart-lock-large-flash.yaml`) in einen ESP32 mit 4 MB; Fingerprint allein passt mit 98,9 % sehr knapp, die große Aufteilung ist dringend empfohlen. Umstellen per USB, danach neu pairen – vorher die Sicherung exportieren: Schritt für Schritt in Abschnitt 12a.
+> Ab 3.9.0 ist die **größere Speicheraufteilung** Pflicht (Paket `eqiva-smart-lock-large-flash.yaml`, im fertigen Image schon drin). Ein älteres Gerät mit Standard-Aufteilung einmal per USB umstellen, danach neu pairen – vorher die Sicherung exportieren: Schritt für Schritt in Abschnitt 12a.
 
 **In der Web-App:** Fingerprint → **„+ Anlernen“** führt Schritt für Schritt (Person, Finger, Aktion, dann Auflegen mit Fortschrittsanzeige).
 
@@ -348,6 +402,11 @@ lässt sich nicht über die Web-Oberfläche abrufen, auch nicht mit dem Web-Pass
 per Bluetooth öffnen, ohne über Ihren ESP zu gehen. Den Card Key (QR-Text der Keycard) behält der ESP nur bis zum bestätigten
 Pairing im Arbeitsspeicher. Einen Schlüssel von Hand übernehmen (z. B. aus keyble): bei **BLE Settings User Key eingeben**
 (Expertenansicht) die 32 Hex-Zeichen eintragen, dann **BLE Settings _Save_**. Das Feld zeigt den Schlüssel nie an.
+
+**Fertiges Image:** Kein WLAN, Passwort oder Schlüssel im Image. Offen ist es nur bis zur Einrichtung: Den Web-Zugang gleich nach
+dem Flashen setzen, das Gerät zeitnah in Home Assistant hinzufügen (oder „Home Assistant verwenden“ aus). Danach: Ersatz-WLAN nur
+noch per BOOT-Taste am Gerät, HA-Schnittstelle nur verschlüsselt mit dem Schlüssel von HA, keine ESPHome-OTA, Update per Datei nur
+mit Web-Zugang. Ein Sensor-Passwort (unten) lässt sich im Image nicht setzen – dafür braucht es einen eigenen Build.
 
 **Speicheraufteilung:** Unter Einstellungen → Diagnose steht, welche Aufteilung tatsächlich auf dem ESP liegt: „groß (1984 KB)“
 oder „Standard (1792 KB)“. Steht dahinter „für große Aufteilung gebaut: einmal per USB flashen“, ist das Paket
