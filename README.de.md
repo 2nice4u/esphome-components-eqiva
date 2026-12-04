@@ -60,7 +60,7 @@ Im Builder steht nur eine kurze Gerätedatei, alles andere lädt ESPHome direkt 
          - packages/eqiva-smart-lock-fingerprint.yaml   # R503 Fingerprint
          - packages/eqiva-smart-lock-status-led.yaml    # WS2812 Status-LED
          - packages/eqiva-smart-lock-schedule.yaml      # Zeitplan
-         - packages/eqiva-smart-lock-large-flash.yaml   # größere Speicheraufteilung (nötig mit Fingerprint + LED, siehe unten)
+         - packages/eqiva-smart-lock-large-flash.yaml   # größere Speicheraufteilung (ab 3.9.0 Pflicht, siehe unten)
    # dazu api/ota/wifi mit deinen Secrets – siehe Beispieldatei
    ```
 
