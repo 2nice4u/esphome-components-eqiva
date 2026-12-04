@@ -44,6 +44,9 @@ Zuletzt im Betrieb mit **ESPHome 2026.10.2**.
   bestehende Verbindung fragt der ESP vorher den Zustand ab. Ereignis z. B. „🔓 Zeitplan 4 – war schon auf“. „Öffnen“ immer.
 - **Pairing-Assistent mit Auswahl:** „Schloss behalten (ohne Reset)“ mit Hinweis auf die Benutzerplätze (8, User 0–7; bisheriger
   Platz bleibt belegt) oder „Schloss zurücksetzen (Werksreset)“ mit Schritt-für-Schritt-Anleitung und Hinweis auf Schlossantrieb/Kalibrierung.
+- **Vorwarnung große Speicheraufteilung:** Läuft ein Gerät noch mit der Standard-Aufteilung, zeigt die Web-App oben einen Hinweis
+  (ausblendbar) und in der Update-Karte die Schritte: Sicherung herunterladen, einmal per USB flashen, Sicherung einspielen, neu anlernen.
+  Eine `.ota.bin`, die nicht in die laufende Partition passt, lehnt die App gleich ab.
 - Diagnose: Text-Sensoren „Web-Zugang“, „WLAN“ und „WLAN Netze“ (in HA standardmäßig deaktiviert).
 
 ### Behoben
@@ -63,6 +66,9 @@ Zuletzt im Betrieb mit **ESPHome 2026.10.2**.
   Zugang einrichten (bis dahin ist sie ohne Passwort erreichbar).
 - **Fingerprint + Status-LED ohne große Speicheraufteilung:** Das passt nicht mehr – vorher auf die große Aufteilung umstellen
   (Anleitung, Abschnitt 12a). Fingerprint allein passt mit 98,9 % noch knapp.
+- **Vorschau 3.9.0:** Ab v3.9.0 ist die **große Speicheraufteilung Pflicht** (auch für die fertigen Images). Geräte mit
+  Standard-Aufteilung jetzt schon umstellen: Sicherung exportieren, einmal per USB flashen, Sicherung einspielen, neu pairen
+  (Anleitung, Abschnitt 12a). Danach laufen alle Updates wieder per OTA.
 - GPIO9 (BOOT-Taste) ist jetzt belegt. Wer dort etwas anderes angeschlossen hat: `boot_pin` in der Gerätedatei auf einen freien Pin setzen.
 
 ## 3.7.0 – 2026-12-03

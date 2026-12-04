@@ -17,6 +17,7 @@
   const S = {
     tab: 'start', title: '', conn: 'connecting', expert: false,
     theme: load('eqa-theme', 'auto'),
+    flashHide: load('eqa-flashhide', '') === '1',
     anim: load('eqa-anim', 'auto'),  // Animationen auf diesem Gerät: auto / on / slow / off
     sc: load('eqa-sc', ''),          // zuletzt gesehene Zustandsfarben (gegen Farbsprung beim Neuladen)
     bedit: null,                     // Batteriesatz bearbeiten (Formular)
@@ -1012,6 +1013,17 @@
     '" data-c="' + c + '" data-k="' + c + '" value="' + esc(v || '') + '"></label>';
   const txInput = (c, label, v, max, ac) => '<label class="fld"><span class="lbl">' + esc(label) + '</span><input type="text" maxlength="' + max + '" autocomplete="' + ac +
     '" autocapitalize="none" spellcheck="false" data-c="' + c + '" data-k="' + c + '" value="' + esc(v || '') + '"></label>';
+  // Laufende App-Partition in KB (aus "Speicheraufteilung"); 0 = unbekannt. Ab v3.9.0 ist die große Aufteilung (1984 KB) Pflicht.
+  const LARGE_FROM = '3.9.0', LARGE_KB = 1984, FLASH_GUIDE = GUIDE_URL + '#12a-auf-die-große-speicheraufteilung-umstellen-usb';
+  function layoutKb() {
+    const t = txt('text_sensor/Speicheraufteilung');
+    if (/^groß/.test(t)) return LARGE_KB;
+    const m = t.match(/(\d+) KB/); return m ? +m[1] : 0;
+  }
+  const smallFlash = () => { const kb = layoutKb(); return kb > 0 && kb < LARGE_KB; };
+  const flashSteps = () => '<ol class="steps"><li><b>Sicherung herunterladen</b> (Einstellungen → Sicherung → Exportieren).</li>' +
+    '<li><b>Einmal per USB flashen</b> mit großer Speicheraufteilung – dabei wird der Speicher des ESP gelöscht.</li>' +
+    '<li><b>Sicherung einspielen</b> und das Schloss <b>neu anlernen</b> (ohne Werksreset). Den Schlüssel zum Schloss enthält die Sicherung nicht.</li></ol>';
   // Netzliste aus der Suche beim Start ("SSID: -54dB" je Zeile): doppelte Namen nur einmal (stärkstes Signal), stärkstes oben
   function wifiNets() {
     const m = new Map(), cur = txt('text_sensor/WLAN');
@@ -1094,6 +1106,9 @@
     const fw = txt('text_sensor/Konfiguration Version'), u = S.upd || {};
     const newer = !!(fw && S.latest && /^\d+\.\d+\.\d+$/.test(fw) && vcmp(S.latest, fw) > 0);
     let h = '<h3>Firmware-Update</h3>' + row('Installiert', fw ? 'v' + fw : '–') + row('Neueste Version', S.latest ? 'v' + S.latest : 'unbekannt (kein Internet?)');
+    if (smallFlash()) h += '<div class="knauf sm">' + icon('alert', 18) + '<span>Standard-Speicheraufteilung (' + layoutKb() + ' KB): Ab v' + LARGE_FROM +
+      ' passt die Firmware nicht mehr – Update per Datei geht dann nicht. Einmalig per USB umstellen:</span></div>' + flashSteps() +
+      '<div class="foot"><a class="b lnk" href="' + FLASH_GUIDE + '" target="_blank" rel="noopener">' + icon('book', 18) + 'Anleitung: per USB umstellen</a></div>';
     if (newer) h += S.latestOta
       ? '<p class="note">Neue Version v' + esc(S.latest) + ': Datei herunterladen und unten hochladen.</p><div class="foot"><a class="b lnk" href="' + esc(S.latestOta) + '" rel="noopener">' + icon('download', 18) + 'v' + esc(S.latest) + ' herunterladen (.ota.bin)</a></div>'
       : '<p class="muted small">Neue Version v' + esc(S.latest) + ' – bei eigenem Build im ESPHome Builder „Install“ drücken.</p>';
@@ -1112,7 +1127,9 @@
   async function upPick(f) {
     const u = S.upd = { name: f.name, file: null, msg: '' };
     if (/factory/i.test(f.name)) u.msg = 'Das ist eine .factory.bin – für das Update die .ota.bin nehmen.';
-    else if (!/\.bin$/i.test(f.name) || f.size < 100000 || f.size > 2031616) u.msg = 'Das ist keine passende Firmware-Datei (.ota.bin, höchstens 1984 KB).';
+    else if (!/\.bin$/i.test(f.name) || f.size < 100000 || f.size > LARGE_KB * 1024) u.msg = 'Das ist keine passende Firmware-Datei (.ota.bin, höchstens ' + LARGE_KB + ' KB).';
+    else if (layoutKb() && f.size > layoutKb() * 1024) u.msg = 'Die Datei (' + Math.ceil(f.size / 1024) + ' KB) ist zu groß für die Speicheraufteilung dieses Geräts (' + layoutKb() +
+      ' KB). Erst einmalig per USB auf die große Aufteilung umstellen – vorher Sicherung herunterladen, danach neu anlernen (Anleitung Abschnitt 12a).';
     else {
       const b = new Uint8Array(await f.slice(0, 1).arrayBuffer());
       if (b[0] !== 0xE9) u.msg = 'Die Datei ist keine ESP32-Firmware.'; else u.file = f;
@@ -1204,6 +1221,10 @@
     const sab = on('binary_sensor/Fingerprint Sabotage') ? '<div class="ban sab">' + icon('alert', 22) + '<div><b>Sabotage-Alarm</b><span>' +
       esc(stripTime(txt('text_sensor/Fingerprint: Letzte Aktion')).replace(/^⚠️ /, '')) + '</span></div>' + btn('press', 'Quittieren', 'b ghost', 'button/Sabotage quittieren') + '</div>' : '';
     const ver = fw && fw !== APP_VERSION ? '<div class="ban warn">Firmware v' + esc(fw) + ' – App v' + APP_VERSION + ': Dateien passen nicht zusammen.</div>' : '';
+    const fl = smallFlash() && accMode() !== 'off' && !S.flashHide ? '<div class="ban info">' + icon('alert', 22) + '<div><b>Ab v' + LARGE_FROM +
+      ' ist die große Speicheraufteilung nötig</b><span>Dieses Gerät hat noch die Standard-Aufteilung (' + layoutKb() + ' KB). Einmalig per USB umstellen – vorher Sicherung herunterladen, danach neu anlernen.</span>' +
+      '<span class="bbtn">' + btn('bk-export', icon('download', 16) + 'Sicherung', 'b ghost') + '<a class="b ghost" href="' + FLASH_GUIDE + '" target="_blank" rel="noopener">' + icon('book', 16) + 'Anleitung</a>' +
+      btn('flash-hide', 'Ausblenden', 'b ghost') + '</span></div></div>' : '';
     const sim = has('switch/Simulation: Schloss erreichbar') ? '<span class="pill sim">Testmodus</span>' : '';
     const views = { start: viewStart, finger: viewFinger, plan: viewPlan, more: viewMore };
     // Kopfzeile: Schloss-Symbol und Zustand links, Darstellung und Uhrzeit des ESP rechts
@@ -1225,7 +1246,7 @@
     }
     return '<header><span class="hlock k' + sk + '" title="' + esc(LS.label) + '">' + icon(LS.icon, 25) + '</span>' +
       '<div class="brand"><h1>' + esc(S.title || 'Schloss') + '</h1><div class="hsub"><span class="hstate t' + sk + '">' + esc(LS.label) + '</span>' + verChip + '</div></div>' + sim +
-      '<nav class="top" aria-label="Bereiche">' + nav + '</nav><div class="hright">' + seg + clock + '</div></header>' + conn + sab + ver +
+      '<nav class="top" aria-label="Bereiche">' + nav + '</nav><div class="hright">' + seg + clock + '</div></header>' + conn + sab + ver + fl +
       '<main>' + (accMode() === 'off' || (S.acc && S.acc.first && (S.acc.wait || S.acc.done)) ? viewAccessSetup() : views[S.tab]()) + '</main><nav class="bottom" aria-label="Bereiche">' + nav + '</nav>' +
       viewSheet() + (S.toast ? '<div class="toast" role="status">' + esc(S.toast) + '</div>' : '');
   }
@@ -1331,6 +1352,7 @@
       }
       case 'anim': S.anim = x; save('eqa-anim', x); break;
       case 'bk-export': bkExport(); return;
+      case 'flash-hide': S.flashHide = 1; save('eqa-flashhide', '1'); break;
       case 'imp-pick': { const f = root.querySelector('input[data-c="imp-file"]'); if (f) f.click(); return; }
       case 'imp-cancel': S.imp = null; break;
       case 'imp-batt': if (S.imp) S.imp.batt = !S.imp.batt; break;
@@ -1596,7 +1618,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
 #eqa .dot{width:10px;height:10px;border-radius:50%;flex:none;background:var(--muted)}
 #eqa .k-locked{background:var(--sl)}#eqa .k-unlocked{background:var(--su)}#eqa .k-opened{background:var(--op)}#eqa .k-bell{background:#D97706}#eqa .k-deny{background:var(--pu)}#eqa .k-alert{background:var(--ul);box-shadow:0 0 0 3px var(--ulb)}#eqa .k-ok{background:var(--lk)}
 #eqa .ban{display:flex;align-items:center;gap:12px;padding:12px 16px;font-size:14px}#eqa .ban.warn{background:var(--wrb);color:var(--wr)}
-#eqa .ban.sab{background:#B91C1C;color:#fff}#eqa .ban.sab div{flex:1;display:flex;flex-direction:column}#eqa .ban.sab span{font-size:12px}
+#eqa .ban.info{background:var(--wrb);color:var(--wr);align-items:flex-start}#eqa .ban.info>div{flex:1;display:flex;flex-direction:column;gap:3px}#eqa .ban.info>div>span{font-size:13px}#eqa .ban .bbtn{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}#eqa .ban .bbtn .b{min-height:34px;padding:0 12px;font-size:13px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;border:1px solid currentColor;border-radius:10px;background:transparent;color:var(--wr);font-weight:600;cursor:pointer}#eqa .ban.sab{background:#B91C1C;color:#fff}#eqa .ban.sab div{flex:1;display:flex;flex-direction:column}#eqa .ban.sab span{font-size:12px}
 #eqa .b{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);font:600 14px system-ui,sans-serif;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
 #eqa .b.pri{background:#1D4ED8;border-color:#1D4ED8;color:#fff}#eqa .b.pri.dis{opacity:.5}#eqa .b.danger{background:#B91C1C;border-color:#B91C1C;color:#fff}
 #eqa .b.ghost{background:transparent;border-color:#fff;color:#fff}#eqa .b.sm{min-height:40px;padding:0 12px}

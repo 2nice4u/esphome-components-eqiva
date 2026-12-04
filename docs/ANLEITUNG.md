@@ -401,8 +401,8 @@ Einstellungen → **Sicherung**:
 
 ## 12a. Auf die große Speicheraufteilung umstellen (USB)
 
-Das Paket `eqiva-smart-lock-large-flash.yaml` gibt der Firmware 192 KB mehr Platz (nötig für Fingerprint + Status-LED, empfohlen
-für alle neuen Geräte). Die neue Aufteilung lässt sich **nur per USB** schreiben, und dabei wird der Speicher gelöscht:
+Das Paket `eqiva-smart-lock-large-flash.yaml` gibt der Firmware 192 KB mehr Platz. **Ab v3.9.0 ist es Pflicht** (bis dahin nötig
+für Fingerprint + Status-LED). Läuft ein Gerät noch mit der Standard-Aufteilung, weist die Web-App oben darauf hin. Die neue Aufteilung lässt sich **nur per USB** schreiben, und dabei wird der Speicher gelöscht:
 **Danach muss das Schloss neu gepairt werden – vorher die Sicherung exportieren!**
 
 1. **Sicherung exportieren** (Einstellungen → Sicherung → Exportieren).

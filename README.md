@@ -76,8 +76,8 @@ The builder only holds a short device file; ESPHome loads everything else straig
    first (mandatory) and follow the [user guide](docs/ANLEITUNG.md) (German). The MAC address and keys are entered in the
    web app, not in the YAML. Forgot the password: press "Web-Zugangsschutz zurücksetzen" in HA or hold the BOOT button for 10 s.
 
-**Larger flash layout** (package `eqiva-smart-lock-large-flash.yaml`): +192 KB for the firmware, recommended for
-new devices and required for fingerprint + status LED since 3.8.0. An existing device has to be flashed **once via USB** and
+**Larger flash layout** (package `eqiva-smart-lock-large-flash.yaml`): +192 KB for the firmware, **required from 3.9.0 on**
+(in 3.8.0 required for fingerprint + status LED). An existing device has to be flashed **once via USB** and
 **paired again** – **export the backup first**. After that, OTA updates work as before.
 Step by step: [user guide, section 12a](docs/ANLEITUNG.md) (German).
 

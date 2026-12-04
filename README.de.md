@@ -73,7 +73,7 @@ Im Builder steht nur eine kurze Gerätedatei, alles andere lädt ESPHome direkt 
    Web-App eingetragen, nicht in der YAML). Passwort vergessen: in HA „Web-Zugangsschutz zurücksetzen“ oder BOOT-Taste 10 s.
 
 **Größere Speicheraufteilung** (Paket `eqiva-smart-lock-large-flash.yaml`): +192 KB Platz für die Firmware,
-empfohlen für neue Geräte und ab 3.8.0 nötig für Fingerprint + Status-LED. Ein bestehendes Gerät muss dafür **einmal per USB**
+**ab 3.9.0 Pflicht** (in 3.8.0 nötig für Fingerprint + Status-LED). Ein bestehendes Gerät muss dafür **einmal per USB**
 geflasht und danach **neu gepairt** werden – **vorher die Sicherung exportieren**. Danach geht wieder alles per OTA.
 Schritt für Schritt: [Anleitung, Abschnitt 12a](docs/ANLEITUNG.md).
 

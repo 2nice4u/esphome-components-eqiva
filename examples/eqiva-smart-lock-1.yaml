@@ -37,7 +37,7 @@ packages:
       - packages/eqiva-smart-lock-status-led.yaml     # WS2812 Status-LED
       - packages/eqiva-smart-lock-schedule.yaml       # Zeitplan (bis zu 6)
       # - packages/eqiva-smart-lock-simulation.yaml   # Testmodus (zusammen mit use_simulation: "true")
-      # Größere Speicheraufteilung (+192 KB, empfohlen, nötig mit Fingerprint + LED). Ein bestehendes Gerät ohne
+      # Größere Speicheraufteilung (+192 KB, ab 3.9.0 Pflicht, jetzt schon nötig mit Fingerprint + LED). Ein bestehendes Gerät ohne
       # diese Aufteilung: Zeile auskommentieren oder umstellen –
       # VORHER Sicherung exportieren, einmal per USB flashen, danach neu pairen
       # (Anleitung, Abschnitt 12a).
