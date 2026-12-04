@@ -91,7 +91,9 @@ Vorher geht nichts anderes – auch kein Pairing (Einrichtungsstatus/Ereignis �
 
 ### WLAN wechseln
 
-Einstellungen → **Zugang und WLAN** → „WLAN wechseln“: WLAN-Name und Passwort eintragen, „Verbinden“. Die Web-App verliert dabei die
+Einstellungen → **Zugang und WLAN** → „WLAN wechseln“: Netz aus der Liste antippen oder den WLAN-Namen eintragen (z. B. für ein
+verstecktes Netz), Passwort eingeben, „Verbinden“. Die Liste zeigt die Netze, die der ESP beim letzten Start gefunden hat – ohne Neustart
+wird nicht neu gesucht. Mit `wifi: fast_connect: true` sucht der ESP beim Start nicht, dann bleibt die Liste leer. Die Web-App verliert dabei die
 Verbindung; im neuen WLAN bekommt der ESP meist eine andere IP-Adresse (siehe Router bzw. Home Assistant). Klappt die Verbindung nicht
 binnen 30 s, geht der ESP von selbst zurück ins bisherige WLAN (Ereignis „✗ WLAN … nicht erreichbar – altes WLAN“).
 

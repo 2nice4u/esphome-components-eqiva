@@ -809,6 +809,14 @@ text_sensor:
       entity_category: diagnostic
       web_server:
         sorting_group_id: sg_access
+    # Netze von der Suche beim letzten Start ("SSID: -54dB" je Zeile) – Auswahlliste beim WLAN-Wechsel
+    scan_results:
+      name: "WLAN Netze"
+      id: wifi_scan_txt
+      entity_category: diagnostic
+      disabled_by_default: true
+      web_server:
+        sorting_group_id: sg_access
   # ESPHome-Version, mit der die Firmware gebaut wurde (Web-App: Einstellungen → Diagnose)
   - platform: version
     name: "ESPHome Version"

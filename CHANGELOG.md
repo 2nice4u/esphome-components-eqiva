@@ -36,14 +36,15 @@ Zuletzt im Betrieb mit **ESPHome 2026.10.2**.
 - **Rettung ohne Aussperren:** Knopf **„Web-Zugangsschutz zurücksetzen“** in Home Assistant oder **BOOT-Taste 10 s halten**
   (GPIO9, `boot_pin`). Danach wieder „Zugang einrichten“, Kopplung und Einstellungen bleiben.
 - **Pairing-Sperre:** Koppeln geht erst mit eingerichtetem Web-Zugang (Ereignis „✗ Pairing gesperrt – zuerst Web-Zugang einrichten“).
-- **WLAN wechseln** in der Web-App (WLAN-Name + Passwort). Klappt das neue WLAN nicht binnen 30 s, geht der ESP zurück ins alte.
+- **WLAN wechseln** in der Web-App: Netz aus der Liste antippen (Netze von der Suche beim letzten Start, stärkstes oben) oder den Namen
+  eingeben, dazu das Passwort. Klappt das neue WLAN nicht binnen 30 s, geht der ESP zurück ins alte.
 - **Firmware-Update in der Web-App:** `.ota.bin` hochladen (OTA über den Webserver, geschützt durch den Web-Zugang), mit Fortschritt
   und Prüfung der Datei (keine `.factory.bin`). Enthält das neueste Release eine `.ota.bin`, verlinkt die App sie.
 - **Zu/Auf im Zielzustand werden übersprungen:** Ist das Schloss schon zu bzw. auf, fährt der Motor nicht (spart Batterie). Ohne
   bestehende Verbindung fragt der ESP vorher den Zustand ab. Ereignis z. B. „🔓 Zeitplan 4 – war schon auf“. „Öffnen“ immer.
 - **Pairing-Assistent mit Auswahl:** „Schloss behalten (ohne Reset)“ mit Hinweis auf die Benutzerplätze (8, User 0–7; bisheriger
   Platz bleibt belegt) oder „Schloss zurücksetzen (Werksreset)“ mit Schritt-für-Schritt-Anleitung und Hinweis auf Schlossantrieb/Kalibrierung.
-- Diagnose: Text-Sensoren „Web-Zugang“ und „WLAN“.
+- Diagnose: Text-Sensoren „Web-Zugang“, „WLAN“ und „WLAN Netze“ (in HA standardmäßig deaktiviert).
 
 ### Behoben
 - **Beim Neuladen der Seite (F5/Strg+R) blitzte kurz die ESPHome-Tabelle auf:** Eine kleine CSS-Datei (`eqiva-smart-lock-app.css`,

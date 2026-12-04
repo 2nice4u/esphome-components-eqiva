@@ -1012,6 +1012,16 @@
     '" data-c="' + c + '" data-k="' + c + '" value="' + esc(v || '') + '"></label>';
   const txInput = (c, label, v, max, ac) => '<label class="fld"><span class="lbl">' + esc(label) + '</span><input type="text" maxlength="' + max + '" autocomplete="' + ac +
     '" autocapitalize="none" spellcheck="false" data-c="' + c + '" data-k="' + c + '" value="' + esc(v || '') + '"></label>';
+  // Netzliste aus der Suche beim Start ("SSID: -54dB" je Zeile): doppelte Namen nur einmal (stärkstes Signal), stärkstes oben
+  function wifiNets() {
+    const m = new Map(), cur = txt('text_sensor/WLAN');
+    txt('text_sensor/WLAN Netze').split('\n').forEach((z) => {
+      const r = z.match(/^(.*): (-?\d+) ?dB/);
+      if (r && r[1] && (!m.has(r[1]) || m.get(r[1]) < +r[2])) m.set(r[1], +r[2]);
+    });
+    if (m.size && cur && cur !== '–' && !m.has(cur)) m.set(cur, null);
+    return [...m.entries()].sort((a, b) => (b[1] ?? -200) - (a[1] ?? -200));
+  }
   function accCheck(a) {
     if (!/^[A-Za-z0-9._-]{1,32}$/.test(a.user || '')) return 'Benutzername: 1–32 Zeichen, nur Buchstaben, Ziffern, Punkt, Unterstrich, Minus.';
     if ((a.pass || '').length < 8 || a.pass.length > 64 || /["\\]|[^\x20-\x7E]/.test(a.pass)) return 'Passwort: 8–64 Zeichen, ohne Umlaute, Anführungszeichen und Backslash.';
@@ -1066,6 +1076,11 @@
         'Klappt es nicht, ist er nach etwa einer Minute wieder im bisherigen WLAN.</p></div>';
       else if (S.wifi) {
         const bad = !w.ssid || w.ssid.length > 32 ? 'WLAN-Name fehlt' : (w.pass && (w.pass.length < 8 || w.pass.length > 63) ? 'WLAN-Passwort: 8–63 Zeichen (leer = offenes WLAN)' : '');
+        const nets = wifiNets();
+        if (nets.length) h += '<p class="muted small">Gefundene Netze (Suche beim letzten Start) – antippen oder unten den Namen eingeben:</p><div class="chips">' +
+          nets.slice(0, 12).map(([n, r]) => '<button type="button" class="pick' + (w.ssid === n ? ' sel' : '') + '" data-a="wf-pick" data-x="' + esc(n) + '">' + esc(n) +
+            ' <small>' + (r == null ? 'verbunden' : r + ' dBm' + (n === txt('text_sensor/WLAN') ? ' · verbunden' : '')) + '</small></button>').join('') + '</div>';
+        else if (has('text_sensor/WLAN Netze')) h += '<p class="muted small">Keine Netzliste vorhanden (beim Start wurde nicht gesucht, z. B. mit <code>fast_connect</code>) – Namen bitte eingeben.</p>';
         h += txInput('wf-ssid', 'WLAN-Name (SSID)', w.ssid, 32, 'off') + pwInput('wf-pass', 'WLAN-Passwort', w.pass, 'off') +
           (w.err ? '<p class="note">' + esc(w.err) + '</p>' : '') +
           '<p class="muted small">Groß-/Kleinschreibung beachten. Bei eigenen Builds mit WLAN in der YAML gilt das neue WLAN bis zum nächsten Install mit geänderter Konfiguration – dauerhaft in der <code>secrets.yaml</code> ändern.</p>' +
@@ -1350,6 +1365,7 @@
       }
       case 'wf-open': S.wifi = { ssid: '', pass: '' }; break;
       case 'wf-close': S.wifi = null; break;
+      case 'wf-pick': if (S.wifi && !S.wifi.wait) { S.wifi.ssid = x; S.wifi.err = ''; } break;
       case 'wf-save': {
         const w = S.wifi; if (!w || !w.ssid || w.wait) return;
         w.err = ''; w.wait = Date.now(); w.seq = seq('text_sensor/Zugang Rückmeldung');
