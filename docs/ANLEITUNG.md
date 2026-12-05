@@ -29,7 +29,8 @@ alles wird nach dem Flashen in der Web-App eingestellt. Pins fest nach der Stand
    - **Zugang:** Benutzername und Passwort festlegen (Pflicht, gleich als Erstes – bis dahin kann jeder in Funkreichweite die Seite öffnen).
    - **Hardware:** „Fingerprint (R503) angeschlossen“ und „Status-LED (WS2812) vorhanden“ nur einschalten, wenn sie dran sind (ab Werk aus).
    - **Home Assistant:** „Home Assistant verwenden“ an (Standard) oder aus, wenn das Schloss ohne HA laufen soll (z. B. nur per Web-App/WireGuard).
-   - **WLAN:** Netz aus der Liste antippen, Passwort, „Speichern und verbinden“. Der ESP startet neu und verbindet sich.
+   - **WLAN:** Netz aus der Liste antippen (leer? „Netze suchen“ – die Verbindung zum Handy kann dabei ein paar Sekunden hängen),
+     Passwort, „Speichern und verbinden“. Der ESP startet neu und verbindet sich.
      Das Handy wieder ins eigene WLAN, dann **`http://eqiva-smart-lock-xxxxxx.local/`** öffnen (oder die IP aus dem Router).
      Falsches Passwort? Nach etwa 30 s ist das Ersatz-WLAN wieder da.
 5. **Home Assistant:** Unter Einstellungen → Geräte & Dienste wird das Gerät meist automatisch gefunden („ESPHome“ → Hinzufügen).

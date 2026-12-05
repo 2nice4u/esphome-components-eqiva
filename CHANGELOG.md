@@ -35,6 +35,8 @@ Zuletzt im Betrieb mit **ESPHome 2026.11.2** (das Image wird mit genau dieser Ve
 - **Einrichtung in der Web-App:** Im Ersatz-WLAN (`http://192.168.4.1/`) nach dem Zugang die Seite **„Einrichtung“**: Hardware,
   Home Assistant, WLAN aus der Liste. „Speichern und verbinden“ startet neu ins eigene WLAN, die App nennt die Adresse
   (`http://eqiva-smart-lock-xxxxxx.local/`). WLAN auch direkt beim Flashen im Browser eintragbar (Improv).
+  Ohne gespeichertes WLAN sucht der ESP nach dem Start einmal nach Netzen (ESPHome selbst sucht dann nicht), dazu Knopf
+  **„Netze suchen“** auf der Einrichtungsseite.
 - **Ersatz-WLAN nur für die Einrichtung (Image):** offen, aber nach der ersten erfolgreichen WLAN-Verbindung nie mehr von selbst –
   auch nicht bei WLAN-Ausfall. **Notfall: BOOT-Taste 3–8 s drücken** (wenn kein WLAN verbunden ist) → Neustart, 10 min Ersatz-WLAN.
   Gilt auch bei eigenen Builds mit Ersatz-WLAN.

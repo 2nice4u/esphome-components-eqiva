@@ -83,6 +83,15 @@ esphome:
             else if (!id(ha_use) && id(wifi_ok_once)) provisioning::global_provisioning_manager->set_timeout(1);
             #endif
             if (notfall) id(notfall_end).execute();
+    # Ersteinrichtung (noch kein WLAN gespeichert): einmal nach Netzen suchen, damit die Web-App eine Liste hat.
+    # ESPHome sucht nur, wenn ein WLAN gespeichert ist; das Ersatz-WLAN geht erst nach ap_timeout auf (Suche stört niemanden).
+    - priority: 200
+      then:
+        - lambda: |-
+            if (!wifi::global_wifi_component->has_sta()) {
+              ESP_LOGI("main", "Kein WLAN gespeichert – suche Netze für die Einrichtung");
+              wifi::global_wifi_component->start_scanning();
+            }
     # Fallback: Kommt nach 60 s kein WLAN, BLE trotzdem starten,
     # damit das Schloss (und der Fingerprint) auch ohne WLAN/HA funktioniert.
     - priority: -100
@@ -442,6 +451,23 @@ button:
       sorting_group_id: sg_access
     on_press:
       - script.execute: web_access_reset
+  # Netze suchen (Einrichtungsseite der Web-App, nur ohne WLAN-Verbindung; die Verbindung zum Ersatz-WLAN kann kurz hängen)
+  - platform: template
+    name: "WLAN-Netze suchen"
+    id: wifi_scan_btn
+    icon: "mdi:wifi-refresh"
+    entity_category: config
+    disabled_by_default: true
+    on_press:
+      - lambda: |-
+          if (wifi::global_wifi_component->is_connected()) {
+            ESP_LOGI("main", "WLAN verbunden – Netzliste kommt von der Suche beim Start");
+          } else {
+            ESP_LOGI("main", "Suche Netze (Web-App)");
+            wifi::global_wifi_component->start_scanning();
+          }
+    web_server:
+      sorting_group_id: sg_access
   - platform: restart
     name: "ESP Restart"
     icon: "mdi:restart"

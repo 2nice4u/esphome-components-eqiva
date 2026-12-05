@@ -1140,7 +1140,10 @@
     if (nets.length) h += '<p class="muted small">Gefundene Netze' + (first ? '' : ' (Suche beim letzten Start)') + ' – antippen oder unten den Namen eingeben:</p><div class="chips">' +
       nets.slice(0, 12).map(([n, r]) => '<button type="button" class="pick' + (w.ssid === n ? ' sel' : '') + '" data-a="wf-pick" data-x="' + esc(n) + '">' + esc(n) +
         ' <small>' + (r == null ? 'verbunden' : r + ' dBm' + (n === txt('text_sensor/WLAN') ? ' · verbunden' : '')) + '</small></button>').join('') + '</div>';
+    else if (has('text_sensor/WLAN Netze') && first) h += '<p class="muted small">Noch keine Netze gefunden – „Netze suchen“ tippen oder den Namen unten eingeben.</p>';
     else if (has('text_sensor/WLAN Netze')) h += '<p class="muted small">Keine Netzliste vorhanden (beim Start wurde nicht gesucht, z. B. mit <code>fast_connect</code>) – Namen bitte eingeben.</p>';
+    if (first && has('button/WLAN-Netze suchen')) h += '<div class="foot">' + btn('wf-scan', icon('wifi', 18) + (S.scanAt && Date.now() - S.scanAt < 8000 ? 'Suche …' : 'Netze suchen'), 'b' + (S.scanAt && Date.now() - S.scanAt < 8000 ? ' dis' : '')) + '</div>' +
+      '<p class="muted small">Während der Suche (einige Sekunden) kann die Verbindung zum Handy kurz hängen.</p>';
     h += txInput('wf-ssid', 'WLAN-Name (SSID)', w.ssid, 32, 'off') + pwInput('wf-pass', 'WLAN-Passwort', w.pass, 'off') +
       (w.err ? '<p class="note">' + esc(w.err) + '</p>' : '') +
       (first ? '<p class="muted small">Groß-/Kleinschreibung beachten. Nach „Speichern“ startet der ESP neu und verbindet sich mit diesem WLAN.</p>'
@@ -1493,6 +1496,10 @@
       case 'wf-open': S.wifi = { ssid: '', pass: '' }; break;
       case 'wf-close': S.wifi = null; break;
       case 'setup-skip': S.setupSkip = true; S.wifi = null; break;
+      case 'wf-scan':
+        if (S.scanAt && Date.now() - S.scanAt < 8000) return;
+        S.scanAt = Date.now(); setTimeout(draw, 8100);
+        return run([['button/WLAN-Netze suchen', 'press']]);
       case 'wf-pick': if (S.wifi && !S.wifi.wait) { S.wifi.ssid = x; S.wifi.err = ''; } break;
       case 'wf-save': {
         const w = S.wifi; if (!w || !w.ssid || w.wait) return;
