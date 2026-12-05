@@ -51,9 +51,11 @@ wifi:
 # WLAN auch direkt beim Flashen im Browser eintragen (ESPHome Web / Improv)
 improv_serial:
 
-# Schalter in der Web-App: Home Assistant verwenden. Aus schließt das Zeitfenster sofort (ohne Schlüssel
-# nimmt die API dann keine Verbindung mehr an); an öffnet es wieder – ist es schon zu, mit Neustart.
-# Vor der ersten WLAN-Verbindung wird nur gespeichert (gilt ab dem nächsten Start).
+# Schalter in der Web-App: Home Assistant verwenden.
+#   aus: Schlüssel von HA löschen (falls gekoppelt) und neu starten -> ohne Schlüssel nimmt die API keine Verbindung an
+#   an:  neu starten -> 30 min Zeitfenster zum (erneuten) Hinzufügen in HA
+# Vor der ersten WLAN-Verbindung (Ersteinrichtung) wird nur gespeichert, ohne Neustart. Neustart hier immer
+# (nicht über hw_changed, das kurz nach dem Start nichts tut): ohne Schlüssel wäre die API sonst bis dahin offen.
 switch:
   - platform: template
     name: "Home Assistant verwenden"
@@ -69,15 +71,31 @@ switch:
           id(key_ble)->log_event("⚙️ Home Assistant verwenden: an");
       - if:
           condition:
-            lambda: 'return id(wifi_ok_once) && provisioning::global_provisioning_manager->closed();'
+            lambda: 'return id(wifi_ok_once);'
           then:
-            - script.execute: { id: hw_changed, what: "Zeitfenster für Home Assistant öffnen" }
+            - lambda: |-
+                id(key_ble)->log_event("⚙️ Zeitfenster für Home Assistant öffnen – ESP startet neu");
+                id(web_access_msg) = to_string(millis()) + "|restart";
+            - delay: 2s
+            - lambda: 'App.safe_reboot();'
     turn_off_action:
       - lambda: |-
           id(ha_use) = false;
           global_preferences->sync();
-          id(key_ble)->log_event("⚙️ Home Assistant verwenden: aus");
-          if (id(wifi_ok_once)) provisioning::global_provisioning_manager->set_timeout(1);
-      - component.update: ha_state_txt
+          if (api::global_api_server->get_noise_ctx().has_psk()) {
+            api::global_api_server->clear_noise_psk(true);
+            id(key_ble)->log_event("⚙️ Home Assistant verwenden: aus – Kopplung gelöscht");
+          } else {
+            id(key_ble)->log_event("⚙️ Home Assistant verwenden: aus");
+          }
+      - if:
+          condition:
+            lambda: 'return id(wifi_ok_once);'
+          then:
+            - lambda: |-
+                id(key_ble)->log_event("⚙️ Home Assistant aus – ESP startet neu");
+                id(web_access_msg) = to_string(millis()) + "|restart";
+            - delay: 2s
+            - lambda: 'App.safe_reboot();'
     web_server:
       sorting_group_id: sg_access

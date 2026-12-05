@@ -106,6 +106,9 @@ Sie läuft direkt auf dem ESP, auch ohne Internet, am Handy und am PC.
 - **Update-Hinweis:** Die Web-App fragt bei jedem Laden der Seite sofort bei GitHub nach der neuesten veröffentlichten Release (das macht der Browser, nicht der ESP – der ESP braucht kein Internet). Ohne Internet bleibt der Versions-Chip einfach beim zuletzt bekannten Stand.
 - **Kachel „Bluetooth“** (Startseite): **Verbunden** (grün) · **Verbindungsaufbau** (blau, Symbol pulsiert) · **Idle** (grau; im Sparmodus mit „verbindet bei Bedarf“ – das ist dort der Normalzustand) · **Schloss nicht gefunden** (gelb: ein Befehl kam bis zum Zeitlimit nicht zum Schloss durch) · **Verbindungsfehler** (rot: der Verbindungsaufbau ist gescheitert). Ein Fehler bleibt stehen, bis eine Verbindung klappt oder ein neuer Befehl kommt; läuft schon der nächste Versuch, steht darunter „neuer Versuch …“ (in Home Assistant: „Verbindungsfehler – neuer Versuch …“). In Home Assistant heißt der Sensor „Bluetooth“.
 - **„Stand: vor … min“** (Startseite, über dem Schloss): wie alt die letzte Statusmeldung des Schlosses ist („gerade eben“, „vor 6 min“ …), daneben **Aktualisieren** (fragt den Zustand sofort ab). Gelb, wenn keine Verbindung besteht und der Stand älter als 5 Minuten ist – der Zustand könnte dann veraltet sein (z. B. von Hand aufgeschlossen). Grundlage: Sensor „Letzte Statusmeldung“, Knopf „Status abfragen“.
+- **Beim Laden:** Die Web-App zeigt sofort den zuletzt gesehenen Stand (im Browser gemerkt), abgedunkelt mit „Stand von vorhin ·
+  aktualisiere …“ – die Knöpfe gehen erst, wenn nach 1–2 s die echten Werte vom ESP da sind. Ohne gemerkten Stand (erster Aufruf,
+  anderer Browser) erscheint kurz „Verbinde mit dem ESP …“.
 - **Auf dem Handy wie eine App:** in Chrome die Seite öffnen, Menü ⋮ → „Zum Startbildschirm hinzufügen“.
 - **Einrichtung** (Einstellungen): Schloss koppeln (Pairing-Assistent), Kopplung entfernen, Schlossantrieb einstellen, ESP neu starten.
 - **Expertenansicht** (Einstellungen, ganz unten): die bisherige ESPHome-Tabelle mit allen Entitäten –
@@ -150,10 +153,11 @@ Im Ersatz-WLAN ohne gespeichertes WLAN (Ersteinrichtung) speichert „Speichern 
   abgefragt bzw. am LED-Pin kommt nichts an; der Bereich Fingerprint ist dann ausgeblendet. Im fertigen Image ab Werk aus, bei eigenen
   Builds mit den Paketen an. War der Sensor beim Start nicht angeschlossen, startet der ESP beim Einschalten neu (der Sensor wird nur
   beim Start eingerichtet). Ohne Sensor steht beim Start einmal „fingerprint_grow … failed“ im Log – das ist dann normal.
-- **Home Assistant** (Einstellungen): Zustand der Verbindung. Im fertigen Image dazu der Schalter **„Home Assistant verwenden“** –
-  aus: Ohne Schlüssel nimmt die HA-Schnittstelle keine Verbindung an (sinnvoll ohne HA, z. B. nur Web-App per WireGuard). War HA
-  schon hinzugefügt, kommt weiterhin nur dieses HA mit seinem Schlüssel herein – zum Trennen das Gerät in HA löschen.
-  Wieder an: Zeitfenster von 30 min zum Hinzufügen (ist es schon abgelaufen, startet der ESP dafür neu).
+- **Home Assistant** (Einstellungen): Zustand der Verbindung. Im fertigen Image dazu der Schalter **„Home Assistant verwenden“**:
+  - **aus:** War HA schon hinzugefügt, fragt die App nach („Kopplung mit Home Assistant löschen?“). Der ESP löscht den Schlüssel von HA
+    und startet neu. Danach nimmt die HA-Schnittstelle keine Verbindung mehr an (sinnvoll ohne HA, z. B. nur Web-App per WireGuard);
+    in HA erscheint das Gerät als „nicht verfügbar“ und kann dort gelöscht werden.
+  - **wieder an:** Neustart, danach 30 min zum erneuten Hinzufügen in HA (das alte Gerät in HA vorher löschen).
 
 ### Firmware-Update in der Web-App
 

@@ -40,9 +40,15 @@ Zuletzt im Betrieb mit **ESPHome 2026.11.2** (das Image wird mit genau dieser Ve
   Gilt auch bei eigenen Builds mit Ersatz-WLAN.
 - **Home Assistant ohne festen Schlüssel (Image):** HA übergibt den API-Schlüssel beim Hinzufügen, danach nur noch verschlüsselt.
   Möglich in den ersten 30 min nach dem Start (ESPHome `provisioning`), sonst lehnt die API ab. Schalter **„Home Assistant
-  verwenden“**: aus = ohne Schlüssel keine API-Verbindung (für den Betrieb ohne HA). Zustand als Sensor „Home Assistant“.
+  verwenden“**: aus = Kopplung löschen (Schlüssel von HA wird gelöscht, mit Rückfrage) und Neustart – danach keine
+  API-Verbindung mehr (für den Betrieb ohne HA); wieder an = Neustart und 30 min zum erneuten Hinzufügen. Zustand als Sensor
+  „Home Assistant“.
 - **Hardware-Schalter** (Einstellungen → Hardware): **„Fingerprint angeschlossen“** und **„Status-LED vorhanden“**. Aus = keine Abfrage
   bzw. keine Ausgabe, Fingerprint-Bereich ausgeblendet. Im Image ab Werk aus, bei eigenen Builds mit den Paketen an.
+- **Seite sofort da:** Die Web-App merkt sich im Browser den zuletzt gesehenen Stand und zeigt ihn beim Laden sofort an –
+  abgedunkelt mit „Stand von vorhin · aktualisiere …“ und gesperrter Bedienung, bis die echten Werte da sind (1–2 s). Ohne
+  gemerkten Stand (erster Aufruf, Einrichtung, anderer Browser) erscheint nach 0,5 s die Karte „Verbinde mit dem ESP …“
+  (nach 10 s mit Hinweis auf die Erreichbarkeit). Das graue Schloss beim Laden entfällt. Gemerkt werden nur angezeigte Werte.
 - Sensoren „Gerätename“ und „Home Assistant“ (Gruppe „Zugang und WLAN“).
 
 ### Geändert

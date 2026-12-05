@@ -31,6 +31,9 @@
     upd: null,                       // Firmware-Upload: { file, name, pct, state, msg }
     latestOta: '',                   // Download-Link der .ota.bin im neuesten Release (falls vorhanden)
     busy: false, toast: '',
+    live: false,                     // echte Werte vom ESP da (Startpaket nach dem Verbinden durch)
+    cached: false,                   // gemerkter Stand aus dem Browser angezeigt (bis live)
+    t0: Date.now(),                  // Seitenstart (Hinweis "Verbinde …" erst nach 0,5 s)
     latest: ''                       // neueste Release auf GitHub (Browser fragt höchstens alle 12 h)
   };
   function load(k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } }
@@ -88,6 +91,7 @@
   }
   async function run(steps, okText) {
     if (S.busy) return;
+    if (!S.live) { toast('Einen Moment – der Stand wird noch aktualisiert'); return; }
     S.busy = true; draw();
     try {
       for (const st of steps) await post(st[0], st[1], st[2]);
@@ -104,6 +108,34 @@
     toast.t = setTimeout(() => { S.toast = ''; draw(); }, 3500);
   }
 
+  // Gemerkter Stand: Beim Laden sofort die zuletzt gesehenen Werte zeigen (abgedunkelt, Bedienung gesperrt), bis das
+  // Startpaket des ESP durch ist (1–2 s). Nur im eigenen Browser, je Gerät (Adresse); ohne Setz-Felder und Rückmeldungen.
+  const CACHE_KEY = 'eqa-cache:' + location.host;
+  const cacheable = (id) => !/^(text|button)\//.test(id) && id !== 'text_sensor/Zugang Rückmeldung';
+  function cacheLoad() {
+    try {
+      const c = JSON.parse(load(CACHE_KEY, 'null'));
+      if (!c || !c.e || Date.now() - (c.t || 0) > 30 * 86400000) return;
+      for (const id in c.e) if (cacheable(id) && !has(id)) E[id] = { id, value: c.e[id][0], state: c.e[id][1], _seq: 0, _cached: true };
+      if (Object.keys(c.e).length) { S.cached = true; if (c.title) S.title = c.title; }
+    } catch (e) { /* kaputt oder gesperrt */ }
+  }
+  function cacheSave() {
+    if (!S.live) return;
+    const e = {};
+    for (const id in E) if (cacheable(id) && !E[id]._cached) e[id] = [E[id].value, E[id].state];
+    save(CACHE_KEY, JSON.stringify({ t: Date.now(), title: S.title, e }));
+  }
+  // Startpaket durch = 350 ms lang keine neue Meldung (spätestens nach 4 s ab der ersten Meldung)
+  function markLive() {
+    clearTimeout(markLive.t);
+    if (!markLive.first) markLive.first = Date.now();
+    const go = () => { if (S.live) return; S.live = true; S.cached = false;
+      for (const id in E) if (E[id]._cached) delete E[id];   // nicht mehr gemeldete Werte nicht stehen lassen
+      cacheSave(); draw(); };
+    if (Date.now() - markLive.first > 4000) go(); else markLive.t = setTimeout(go, 350);
+  }
+
   function connect() {
     const es = new EventSource('/events');
     es.addEventListener('open', () => { S.conn = 'ok'; draw(); });
@@ -116,8 +148,10 @@
       let j;
       try { j = JSON.parse(ev.data); } catch (e) { return; }
       if (!j || !j.id) return;
-      E[j.id] = Object.assign(E[j.id] || {}, j);
+      const prev = E[j.id] && !E[j.id]._cached ? E[j.id] : {};
+      E[j.id] = Object.assign(prev, j);
       E[j.id]._seq = (E[j.id]._seq || 0) + 1;   // jede Meldung zählt, auch mit gleichem Text
+      if (!S.live) markLive();
       draw();
     });
   }
@@ -1126,7 +1160,10 @@
   function haRows() {
     let h = '';
     if (has('text_sensor/Home Assistant')) h += row('Home Assistant', txt('text_sensor/Home Assistant', '–'));
-    if (has('switch/Home Assistant verwenden')) h += toggle('switch/Home Assistant verwenden', 'Home Assistant verwenden') +
+    if (has('switch/Home Assistant verwenden') && S.confirm === 'ha-off') h += '<div class="knauf sm">' + icon('alert', 18) + '<span><b>Kopplung mit Home Assistant löschen?</b> ' +
+      'Der ESP löscht den Schlüssel von Home Assistant und startet neu. Danach nimmt er keine HA-Verbindung mehr an – in HA erscheint das Gerät als „nicht verfügbar“ (dort löschen). ' +
+      'Später wieder einschalten: neu in HA hinzufügen.</span></div><div class="foot">' + btn('ha-cancel', 'Abbrechen', 'b') + btn('ha-off', 'Kopplung löschen', 'b danger') + '</div>';
+    else if (has('switch/Home Assistant verwenden')) h += toggle('switch/Home Assistant verwenden', 'Home Assistant verwenden') +
       '<p class="muted small">An: In Home Assistant unter Geräte &amp; Dienste → ESPHome hinzufügen (wird meist automatisch gefunden). HA übergibt dabei den Schlüssel, danach ist die Verbindung ' +
       'verschlüsselt. Möglich in den ersten 30 Minuten nach dem Start, sonst ESP neu starten. Aus: Ohne Schlüssel nimmt die HA-Schnittstelle keine Verbindung an – Bedienung nur hier in der Web-App. ' +
       'War HA schon hinzugefügt, kommt nur dieses HA mit seinem Schlüssel herein (zum Trennen in HA löschen).</p>';
@@ -1263,7 +1300,10 @@
     const nav = T.map((x) => '<button type="button" class="' + (S.tab === x[0] ? 'act' : '') + '" data-a="tab" data-x="' + x[0] + '"' + (S.tab === x[0] ? ' aria-current="page"' : '') + '>' +
       icon(x[1], 22) + '<span>' + x[2] + '</span></button>').join('');
     const fw = txt('text_sensor/Konfiguration Version');
-    const conn = S.conn === 'ok' ? '' : '<div class="ban warn">' + (S.conn === 'lost' ? 'Verbindung zum ESP unterbrochen – verbinde neu …' : 'Verbinde …') + '</div>';
+    // Noch keine echten Werte: mit gemerktem Stand abgedunkelt + Hinweis, sonst (nach 0,5 s) die Karte "Verbinde mit dem ESP"
+    const waiting = !S.live && !S.cached;
+    const conn = S.conn === 'lost' ? '<div class="ban warn">Verbindung zum ESP unterbrochen – verbinde neu …</div>' : '';
+    const stale = !S.live && S.cached ? '<div class="stale-chip"><span>' + icon('spin', 13) + 'Stand von vorhin · aktualisiere …</span></div>' : '';
     const sab = on('binary_sensor/Fingerprint Sabotage') ? '<div class="ban sab">' + icon('alert', 22) + '<div><b>Sabotage-Alarm</b><span>' +
       esc(stripTime(txt('text_sensor/Fingerprint: Letzte Aktion')).replace(/^⚠️ /, '')) + '</span></div>' + btn('press', 'Quittieren', 'b ghost', 'button/Sabotage quittieren') + '</div>' : '';
     const ver = fw && fw !== APP_VERSION ? '<div class="ban warn">Firmware v' + esc(fw) + ' – App v' + APP_VERSION + ': Dateien passen nicht zusammen.</div>' : '';
@@ -1275,8 +1315,8 @@
     const views = { start: viewStart, finger: viewFinger, plan: viewPlan, more: viewMore };
     // Kopfzeile: Schloss-Symbol und Zustand links, Darstellung und Uhrzeit des ESP rechts
     const lst = txt('text_sensor/Lock Status', ''), unp = /^[①②]/.test(txt('text_sensor/Einrichtungsstatus'));
-    const LS = unp ? { label: 'Nicht gekoppelt', icon: 'unlock' } : (LOCK[lst] || (lst ? LOCK.UNKNOWN : { label: 'Lade …', icon: 'spin' }));
-    const sk = unp ? 'wr' : ({ LOCKED: 'lk', UNLOCKED: 'ul', OPENED: 'op', MOVING: 'mv' }[lst] || (lst ? 'wr' : 'mv'));
+    const LS = waiting ? { label: 'Verbinde …', icon: 'spin' } : unp ? { label: 'Nicht gekoppelt', icon: 'unlock' } : (LOCK[lst] || (lst ? LOCK.UNKNOWN : { label: 'Lade …', icon: 'spin' }));
+    const sk = waiting ? 'nt' : unp ? 'wr' : ({ LOCKED: 'lk', UNLOCKED: 'ul', OPENED: 'op', MOVING: 'mv' }[lst] || (lst ? 'wr' : 'mv'));
     // Versions-Chip: Firmware-Version, Link zur Release-Übersicht; leuchtet, wenn es eine neuere Release gibt
     const newer = !!(fw && S.latest && /^\d+\.\d+\.\d+$/.test(fw) && vcmp(S.latest, fw) > 0);
     const verChip = fw ? '<a class="hver' + (newer ? ' new' : '') + '" href="' + RELEASES_URL + '" target="_blank" rel="noopener" title="' +
@@ -1292,10 +1332,21 @@
     }
     return '<header><span class="hlock k' + sk + '" title="' + esc(LS.label) + '">' + icon(LS.icon, 25) + '</span>' +
       '<div class="brand"><h1>' + esc(S.title || 'Schloss') + '</h1><div class="hsub"><span class="hstate t' + sk + '">' + esc(LS.label) + '</span>' + verChip + '</div></div>' + sim +
-      '<nav class="top" aria-label="Bereiche">' + nav + '</nav><div class="hright">' + seg + clock + '</div></header>' + conn + sab + ver + fl +
-      '<main>' + (accMode() === 'off' || (S.acc && S.acc.first && (S.acc.wait || S.acc.done)) ? viewAccessSetup() :
+      '<nav class="top" aria-label="Bereiche">' + nav + '</nav><div class="hright">' + seg + clock + '</div></header>' + conn + (waiting ? '' : sab + ver + fl) + stale +
+      '<main' + (stale ? ' class="stale"' : '') + '>' + (waiting ? viewConnecting() : accMode() === 'off' || (S.acc && S.acc.first && (S.acc.wait || S.acc.done)) ? viewAccessSetup() :
         apMode() || (S.wifi && S.wifi.first) ? viewFirstSetup() : views[S.tab]()) + '</main><nav class="bottom" aria-label="Bereiche">' + nav + '</nav>' +
       viewSheet() + (S.toast ? '<div class="toast" role="status">' + esc(S.toast) + '</div>' : '');
+  }
+
+  // Ohne gemerkten Stand: erst nach 0,5 s etwas zeigen (meist sind die Werte vorher da), nach 10 s Hinweis auf Erreichbarkeit
+  function viewConnecting() {
+    const t = Date.now() - S.t0;
+    const later = (ms) => { if (!viewConnecting.t) viewConnecting.t = setTimeout(() => { viewConnecting.t = 0; draw(); }, ms); };
+    if (t < 500) { later(520 - t); return ''; }
+    if (t < 10000) later(10050 - t);
+    return '<div class="cards">' + card('<div class="live"><div class="ring2 conn-ring">' + icon('wifi', 40) + '</div><p class="hl2">Verbinde mit dem ESP …</p>' +
+      (S.title ? '<p class="muted">' + esc(S.title) + '</p>' : '') +
+      (t >= 10000 ? '<p class="muted small">Das dauert länger als üblich – ist der ESP eingeschaltet und im selben Netz erreichbar?</p>' : '') + '</div>') + '</div>';
   }
 
   let root, pending = false, held = false;
@@ -1349,7 +1400,11 @@
       case 'press':
         if (x === 'button/Lock Settings _Apply_') S.lsApply = (S.lsApply || []).filter((t) => Date.now() - t < 15 * 60e3).concat(Date.now());
         return run([[x, 'press']]);
-      case 'sw': return run([[x, 'toggle']]);
+      case 'sw':
+        if (x === 'switch/Home Assistant verwenden' && on(x) && /^(verbunden|eingerichtet)/.test(txt('text_sensor/Home Assistant'))) { S.confirm = 'ha-off'; break; }
+        return run([[x, 'toggle']]);
+      case 'ha-cancel': S.confirm = ''; break;
+      case 'ha-off': S.confirm = ''; return run([['switch/Home Assistant verwenden', 'turn_off']], 'Kopplung wird gelöscht – ESP startet neu');
       case 'opt': return run([[x, 'set', { option: b.dataset.v }]]);
       case 'sched-edit': case 'sched-new': {
         const n = +x, p = parseSched(txt(schedId(n))), isNew = a === 'sched-new' || p.empty;
@@ -1758,6 +1813,11 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
 #eqa .sheet{position:fixed;left:0;right:0;bottom:0;z-index:31;max-height:88vh;overflow-y:auto;background:var(--card);border-radius:20px 20px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom))}
 @media (min-width:640px){#eqa .sheet{left:50%;right:auto;bottom:auto;top:50%;transform:translate(-50%,-50%);width:520px;border-radius:20px}}
 #eqa .sheet .close{position:absolute;right:12px;top:12px}#eqa .sheet h2{padding-right:48px}
+#eqa main.stale{opacity:.5;filter:saturate(.6);pointer-events:none;transition:opacity .25s}#eqa main{transition:opacity .25s}
+#eqa .stale-chip{display:flex;justify-content:center;padding:8px 0 0}#eqa .stale-chip span{display:inline-flex;align-items:center;gap:5px;font:600 11.5px system-ui,sans-serif;color:var(--muted);background:var(--soft);border:1px solid var(--line);border-radius:99px;padding:2px 9px}
+#eqa .stale-chip svg{animation:eqspin 1s linear infinite}@keyframes eqspin{to{transform:rotate(360deg)}}
+#eqa .hlock.knt{background:var(--soft);color:var(--muted)}#eqa .hstate.tnt{color:var(--muted)}
+#eqa .ring2.conn-ring{border-color:var(--acc);color:var(--acc);background:var(--accs);animation:eqconn 1.6s ease-in-out infinite}@keyframes eqconn{0%,100%{box-shadow:0 0 0 0 var(--accs)}50%{box-shadow:0 0 0 14px transparent}}
 #eqa .toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:40;max-width:calc(100% - 32px);padding:10px 16px;border-radius:12px;background:#111827;color:#fff;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.3)}
 #eqa button:focus-visible,#eqa a:focus-visible,#eqa input:focus-visible,#eqa select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 `;
@@ -1781,8 +1841,11 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
     if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
     applyTheme();
     setExpert(load('eqa-expert', '') === '1');
+    cacheLoad();
     draw();
     connect();
+    setInterval(cacheSave, 15e3);
+    window.addEventListener('pagehide', cacheSave);
     checkUpdate(); setInterval(checkUpdate, 3600e3);
     setInterval(() => { if (S.tab === 'start' && !S.sheet) draw(); }, 30e3);   // „Stand: vor … min“ weiterzählen
     setInterval(() => { if (S.pair && S.pair.step === 3 && !S.pair.result) draw(); }, 1000);
