@@ -109,21 +109,24 @@
   }
 
   // Gemerkter Stand: Beim Laden sofort die zuletzt gesehenen Werte zeigen (abgedunkelt, Bedienung gesperrt), bis das
-  // Startpaket des ESP durch ist (1–2 s). Nur im eigenen Browser, je Gerät (Adresse); ohne Setz-Felder und Rückmeldungen.
+  // Startpaket des ESP durch ist (1–2 s). Nur im eigenen Browser, je Gerät (Adresse). Eingabefelder und Knöpfe nur als
+  // "vorhanden" (immer leer) – die Seitenwahl (z. B. Einrichtung) hängt an ihnen; Rückmeldungen gar nicht.
   const CACHE_KEY = 'eqa-cache:' + location.host;
-  const cacheable = (id) => !/^(text|button)\//.test(id) && id !== 'text_sensor/Zugang Rückmeldung';
+  const cacheable = (id) => id !== 'text_sensor/Zugang Rückmeldung';
+  const emptyOnly = (id) => /^(text|button)\//.test(id);
   function cacheLoad() {
     try {
       const c = JSON.parse(load(CACHE_KEY, 'null'));
       if (!c || !c.e || Date.now() - (c.t || 0) > 30 * 86400000) return;
-      for (const id in c.e) if (cacheable(id) && !has(id)) E[id] = { id, value: c.e[id][0], state: c.e[id][1], _seq: 0, _cached: true };
+      for (const id in c.e) if (cacheable(id) && !has(id)) E[id] = emptyOnly(id) ? { id, value: '', state: '', _seq: 0, _cached: true }
+        : { id, value: c.e[id][0], state: c.e[id][1], _seq: 0, _cached: true };
       if (Object.keys(c.e).length) { S.cached = true; if (c.title) S.title = c.title; }
     } catch (e) { /* kaputt oder gesperrt */ }
   }
   function cacheSave() {
     if (!S.live) return;
     const e = {};
-    for (const id in E) if (cacheable(id) && !E[id]._cached) e[id] = [E[id].value, E[id].state];
+    for (const id in E) if (cacheable(id) && !E[id]._cached) e[id] = emptyOnly(id) ? ['', ''] : [E[id].value, E[id].state];
     save(CACHE_KEY, JSON.stringify({ t: Date.now(), title: S.title, e }));
   }
   // Startpaket durch = 350 ms lang keine neue Meldung (spätestens nach 4 s ab der ersten Meldung)
