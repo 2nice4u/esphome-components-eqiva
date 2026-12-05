@@ -110,7 +110,7 @@ Sie läuft direkt auf dem ESP, auch ohne Internet, am Handy und am PC.
 - **Einrichtung** (Einstellungen): Schloss koppeln (Pairing-Assistent), Kopplung entfernen, Schlossantrieb einstellen, ESP neu starten.
 - **Expertenansicht** (Einstellungen, ganz unten): die bisherige ESPHome-Tabelle mit allen Entitäten –
   für BLE-Einstellungen von Hand und die Log-Stufe.
-  Sie wird aus dem Internet geladen. Zurück mit „← Zur App“.
+  Sie wird erst beim Öffnen aus dem Internet geladen (ohne Internet erscheint ein Hinweis). Zurück mit „← Zur App“.
 - Die Bezeichnungen in dieser Anleitung („BLE Pair Card Key“, „Anlern-Scans“ …) sind die Namen der
   Entitäten in der Expertenansicht und in Home Assistant.
 

@@ -441,6 +441,11 @@ class EqivaConnect : public Action<Ts...>, public Parented<EqivaKeyBle> {
             auto user_key = this->user_key_.value(x...);
             this->parent_->set_user_id(user_id);
             this->parent_->set_user_key(user_key);
+            if (string_to_mac(mac_address) == 0) {   // Patch: noch kein Schloss eingetragen -> nicht verbinden (sonst Fehler 133)
+                this->parent_->set_address(1);
+                ESP_LOGI("ESP Eqiva", "Kein Schloss eingetragen – keine Verbindung (zuerst koppeln)");
+                return;
+            }
             this->parent_->set_address(string_to_mac(mac_address));
             this->parent_->set_auto_connect(true);   // Patch: ggf. nach "nicht angelernt" wieder aktivieren
             this->parent_->connect();

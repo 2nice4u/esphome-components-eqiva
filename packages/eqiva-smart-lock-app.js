@@ -1549,14 +1549,22 @@
     if (!m) { m = document.createElement('meta'); m.name = 'theme-color'; document.head.appendChild(m); }
     m.content = dark ? '#171A21' : '#FFFFFF';
   }
-  // Die ESPHome-Tabelle (<esp-app>) bleibt immer eingehängt und wird nur ausgeblendet: Sie baut ihre
-  // Zeilen aus dem Startpaket, das der ESP einmal nach dem Verbinden schickt. Neu eingehängt
-  // hätte sie dieses Paket verpasst und bliebe bis zum Neuladen leer.
+  // Die ESPHome-Tabelle (<esp-app>) bleibt immer eingehängt und wird nur ausgeblendet. Ab 3.9.0 lädt die
+  // Seite ihr Skript nicht mehr beim Aufruf (js_url leer) – sonst wartet der Browser ohne Internet (Ersatz-WLAN)
+  // rund eine Minute, bevor die Web-App startet. Es wird erst beim Öffnen der Expertenansicht geholt
+  // (braucht Internet); die Tabelle baut dann ihre eigene Verbindung zum ESP auf.
+  const ESPHOME_JS = 'https://oi.esphome.io/v3/www.js';
   function setExpert(v) {
     S.expert = v;
     document.documentElement.classList.toggle('eqa-expert', v);
     save('eqa-expert', v ? '1' : '');
     if (v && !document.querySelector('esp-app')) document.body.insertBefore(document.createElement('esp-app'), document.body.firstChild);
+    if (v && !window.customElements.get('esp-app') && !document.getElementById('eqa-esphome-js')) {
+      const sc = document.createElement('script');
+      sc.id = 'eqa-esphome-js'; sc.src = ESPHOME_JS;
+      sc.onerror = () => { sc.remove(); setExpert(false); toast('Expertenansicht braucht Internet (ESPHome-Oberfläche nicht erreichbar)'); };
+      document.body.appendChild(sc);
+    }
   }
 
   const CSS_TEXT = `

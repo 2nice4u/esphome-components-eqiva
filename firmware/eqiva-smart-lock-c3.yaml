@@ -60,6 +60,7 @@ switch:
     id: ha_use_sw
     icon: "mdi:home-assistant"
     entity_category: config
+    restore_mode: DISABLED        # beim Start nichts setzen (sonst liefe die Aus-Aktion bei jedem Start)
     lambda: 'return id(ha_use);'
     turn_on_action:
       - lambda: |-

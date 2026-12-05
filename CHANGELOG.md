@@ -51,7 +51,13 @@ Zuletzt im Betrieb mit **ESPHome 2026.11.2** (das Image wird mit genau dieser Ve
 - WLAN-Rückfall heißt im Verlauf jetzt „📶 WLAN-Wechsel fehlgeschlagen: … nicht erreichbar – altes WLAN“ (vorher „Nicht ausgeführt · …“).
 - Versionsangabe korrigiert: 3.8.0 lief im Betrieb mit ESPHome **2026.11.2** (2026.10.2 war nur die Version der Test-Builds).
 
+- **Web-App startet sofort, auch ohne Internet:** Die Startseite lädt die ESPHome-Oberfläche nicht mehr mit (`js_url: ""`); sie
+  wird erst beim Öffnen der Expertenansicht aus dem Internet geholt. Vorher wartete der Browser im Ersatz-WLAN rund eine Minute
+  (graues Schloss), und das Aufblitzen der ESPHome-Tabelle beim Neuladen ist damit ganz weg.
+- Ohne eingetragenes Schloss versucht der ESP keine Bluetooth-Verbindung mehr (vorher Fehler „status=133“ im Log).
+
 ### Behoben
+- (gegenüber v3.9.0-test1) „Home Assistant verwenden“ schaltete sich bei jedem Start selbst aus – HA konnte sich nicht verbinden.
 - Eine ungültige Eingabe bei „WLAN setzen“ (z. B. Passwort zu kurz) startete trotzdem einen WLAN-Wechsel mit den alten Werten.
 
 ### ⚠️ Handlungsbedarf

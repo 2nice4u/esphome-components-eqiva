@@ -21,15 +21,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Quellen holen (Stand des Release-Tags)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.13"
 
       - name: Cache (ESP-IDF, Toolchain)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/esphome
           key: esphome-${{ env.ESPHOME_VERSION }}-c3
@@ -63,7 +63,7 @@ jobs:
 
       - name: Als Artefakt ablegen (Start von Hand)
         if: github.event_name != 'release'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: eqiva-smart-lock-c3-${{ steps.files.outputs.tag }}
           path: out/*

@@ -137,7 +137,10 @@ web_server:
   # Datei liegt neben diesem Paket und wird gzip-komprimiert in die Firmware eingebettet. Der Pfad
   # über ../packages/ sorgt dafür, dass eine alte gleichnamige Datei im ESPHome-Ordner (bis 3.6.3)
   # nicht statt der Datei aus dem Paket genommen wird – klappt lokal und von GitHub.
-  # Läuft auch ohne Internet. Die ESPHome-Tabelle bleibt als "Expertenansicht" erreichbar.
+  # Läuft auch ohne Internet. Die ESPHome-Tabelle bleibt als "Expertenansicht" erreichbar: Ihr Skript lädt die
+  # Web-App erst beim Öffnen der Expertenansicht aus dem Internet (js_url leer). Sonst wartet der Browser ohne
+  # Internet (Ersatz-WLAN) rund eine Minute auf oi.esphome.io, bevor die Web-App startet.
+  js_url: ""
   # Anleitung: https://github.com/2nice4u/esphome-components-eqiva/blob/main/docs/ANLEITUNG.md
   js_include: ../packages/eqiva-smart-lock-app.js
   # Lädt vor dem ersten Zeichnen und blendet die ESPHome-Tabelle aus, bis die Web-App übernimmt (kein Aufblitzen).
