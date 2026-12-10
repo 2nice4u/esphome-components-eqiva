@@ -94,8 +94,8 @@ esphome:
             if (id(notfall_boot)) {
               ESP_LOGW("main", "Notfall: WLAN-Versuche ausgesetzt – Ersatz-WLAN bleibt bis zum Ende der 10 min oben");
               wifi::global_wifi_component->clear_sta();
-            }
-            if (!wifi::global_wifi_component->has_sta()) {
+              // Keine Netzsuche im Notfall: die laufende Suche blockiert den Ersatz-WLAN-Start. "Netze suchen" geht danach.
+            } else if (!wifi::global_wifi_component->has_sta()) {
               ESP_LOGI("main", "Kein WLAN gespeichert – suche Netze für die Einrichtung");
               wifi::global_wifi_component->start_scanning();
             }
