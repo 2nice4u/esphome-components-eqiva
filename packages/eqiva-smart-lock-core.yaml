@@ -82,12 +82,19 @@ esphome:
             if (notfall) provisioning::global_provisioning_manager->set_timeout(600000UL);
             else if (!id(ha_use) && id(wifi_ok_once)) provisioning::global_provisioning_manager->set_timeout(1);
             #endif
+            id(notfall_boot) = notfall;
             if (notfall) id(notfall_end).execute();
     # Ersteinrichtung (noch kein WLAN gespeichert): einmal nach Netzen suchen, damit die Web-App eine Liste hat.
     # ESPHome sucht nur, wenn ein WLAN gespeichert ist; das Ersatz-WLAN geht erst nach ap_timeout auf (Suche stört niemanden).
     - priority: 200
       then:
         - lambda: |-
+            // Notfall: gespeichertes WLAN für diesen Start vergessen (Flash bleibt unverändert). Ohne Station
+            // gibt es keine WLAN-Versuche mehr, die das Ersatz-WLAN jedes Mal abbauen.
+            if (id(notfall_boot)) {
+              ESP_LOGW("main", "Notfall: WLAN-Versuche ausgesetzt – Ersatz-WLAN bleibt bis zum Ende der 10 min oben");
+              wifi::global_wifi_component->clear_sta();
+            }
             if (!wifi::global_wifi_component->has_sta()) {
               ESP_LOGI("main", "Kein WLAN gespeichert – suche Netze für die Einrichtung");
               wifi::global_wifi_component->start_scanning();
@@ -387,6 +394,11 @@ globals:
   - id: notfall_ap
     type: bool
     restore_value: true
+    initial_value: 'false'
+  # Merker nur für diesen Start: Notfall-Ersatz-WLAN aktiv (WLAN-Versuche ruhen, siehe priority 200)
+  - id: notfall_boot
+    type: bool
+    restore_value: false
     initial_value: 'false'
   # Home Assistant verwenden (fertiges Image, Schalter in der Web-App); aus = API-Fenster sofort zu
   - id: ha_use

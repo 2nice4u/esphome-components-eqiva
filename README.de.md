@@ -81,6 +81,12 @@ Im Builder steht nur eine kurze Gerätedatei, alles andere lädt ESPHome direkt 
    Passwort festlegen** (Pflicht) und der [Anleitung](docs/ANLEITUNG.md) folgen (MAC-Adresse und Schlüssel werden in der
    Web-App eingetragen, nicht in der YAML). Passwort vergessen: in HA „Web-Zugangsschutz zurücksetzen“ oder BOOT-Taste 10 s.
 
+**BOOT-Taste am ESP** (die Taste, die beim Flashen für den Flash-Modus gebraucht wird):
+- **3–8 s** halten und loslassen, wenn **kein WLAN verbunden** ist: Notfall. Der ESP startet neu und öffnet das Ersatz-WLAN für **10 Minuten**.
+  Bei bestehender WLAN-Verbindung passiert nichts.
+- **10 s** halten: Web-Zugangsschutz zurücksetzen (Benutzer und Passwort). Kopplung und Einstellungen bleiben.
+- Andere Dauern haben keine Wirkung.
+
 **Größere Speicheraufteilung** (Paket `eqiva-smart-lock-large-flash.yaml`): +192 KB Platz für die Firmware,
 **ab 3.9.0 Pflicht** (ohne das Paket bricht das Kompilieren mit einem Hinweis ab). Ein bestehendes Gerät muss dafür **einmal per USB**
 geflasht und danach **neu gepairt** werden – **vorher die Sicherung exportieren**. Danach geht wieder alles per OTA.
