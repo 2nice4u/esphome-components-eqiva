@@ -963,7 +963,7 @@
     const b = battInfo() || { since: 0, motor: 0, conn: 0, hist: [] };
     const now = Date.now() / 1000, low = on('binary_sensor/Batterie schwach');
     const m = has('sensor/Motorläufe') ? val('sensor/Motorläufe', b.motor) : b.motor, c = has('sensor/Verbindungsaufbauten') ? val('sensor/Verbindungsaufbauten', b.conn) : b.conn;
-    let h = '<div class="headrow"><h3>' + T('Batterie') + '</h3></div>' +
+    let h = '<h3>' + T('Batterie') + '</h3>' +
       '<p class="since">' + (b.since ? T('Aktuelle Batterien seit <b>{0}</b> · {1} im Gerät', fmtDate(b.since, true), days(b.since, now)) : T('Gezählt ab dem ersten Start mit Uhrzeit')) +
       (has('binary_sensor/Batterie schwach') ? T(' · Zustand ') + '<b class="' + (low ? 'bad' : 'ok') + '">' + (low ? T('schwach') : 'OK') + '</b>' : '') + '</p>';
     if (S.bedit) {
@@ -981,7 +981,7 @@
       h += S.confirm === 'batt' ?
         '<div class="bconf"><b>' + T('Batterien gewechselt?') + '</b><span>' + T('Die Zähler werden auf 0 gesetzt, der jetzige Satz kommt in den Verlauf ({0}{1} Motorläufe · {2} Verbindungen).',
           b.since ? fmtDate(b.since) + '–' + fmtDate(now, true) + ' · ' : '', fmtInt(m), fmtInt(c)) + '</span><div class="foot">' + btn('no-batt', T('Abbrechen'), 'b') + btn('batt', T('Ja, gewechselt'), 'b pri') + '</div></div>' :
-        '<div class="bfoot">' + btn('ask-batt', icon('battery', 18) + T('Batterien gewechselt'), 'b bwide') + btn('be-open', icon('edit', 16) + T('Bearbeiten'), 'b') + '</div>';
+        '<div class="bfoot">' + btn('ask-batt', icon('battery', 18) + T('Batterien wechseln'), 'b bwide') + btn('be-open', icon('edit', 16) + T('Bearbeiten'), 'b') + '</div>';
     }
     if (b.hist.length) {
       const span = (x) => (x.start ? fmtDate(x.start, x.end && new Date(x.start * 1000).getFullYear() !== new Date(x.end * 1000).getFullYear()) : '?') + ' – ' + fmtDate(x.end, true);
@@ -1865,7 +1865,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
 #eqa .since{font-size:13px;color:var(--muted);margin:0 0 8px}#eqa .since b.ok{color:var(--lk)}#eqa .since b.bad{color:var(--ul)}
 #eqa .bcur{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}#eqa .bcur div{background:var(--soft);border-radius:12px;padding:8px 10px}
 #eqa .bcur span{display:block;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;color:var(--muted)}#eqa .bcur b{font-size:20px;font-variant-numeric:tabular-nums}
-#eqa .bfoot{display:flex;gap:8px}#eqa .bfoot .b{flex:1 1 0;justify-content:center;padding-left:8px;padding-right:8px;white-space:nowrap;gap:6px}#eqa .bfoot .bwide{width:auto;flex:2.2 1 0}#eqa .bwide{width:100%;justify-content:center;border-color:var(--acc);background:var(--accs);color:var(--acci)}#eqa .bconf{background:var(--wrb);border:1.5px solid #F59E0B;border-radius:12px;padding:10px 12px;color:var(--wr);font-size:13.5px}#eqa .bconf b{display:block}
+#eqa .bfoot{display:flex;gap:8px}#eqa .bfoot .b{flex:1 1 0;justify-content:center;padding-left:8px;padding-right:8px;white-space:nowrap;gap:6px}#eqa .bfoot .bwide{width:auto;flex:2.2 1 0}#eqa .bwide{width:100%;justify-content:center}#eqa .bconf{background:var(--wrb);border:1.5px solid #F59E0B;border-radius:12px;padding:10px 12px;color:var(--wr);font-size:13.5px}#eqa .bconf b{display:block}
 #eqa .bh{font-size:14px;margin:16px 0 8px;color:var(--acci)}#eqa .bhist{display:flex;flex-direction:column;gap:8px}
 #eqa .bhist>div{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:8px 10px}#eqa .bhist .bht{flex:1;min-width:0}
 #eqa .bhist>div.ask{background:var(--ulb);border-color:var(--ul)}#eqa .bhist .sq{flex:1;font-weight:700;color:var(--ul);font-size:13.5px}
@@ -2023,6 +2023,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Batterien gewechselt": "Batteries changed",
       "Batterien gewechselt – Zähler auf 0": "Batteries changed – counters reset to 0",
       "Batterien gewechselt?": "Batteries changed?",
+      "Batterien wechseln": "Change batteries",
       "Batteriesatz bearbeitet": "Battery set edited",
       "Batteriesatz gespeichert": "Battery set saved",
       "Batteriewechsel gelöscht": "Battery change deleted",
