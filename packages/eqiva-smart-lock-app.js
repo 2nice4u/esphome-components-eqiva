@@ -1060,6 +1060,13 @@
     }
     return card(h);
   }
+  // Kleine Flaggen für die Sprachwahl (gezeichnet: Flaggen-Emoji zeigt Windows nicht an)
+  const FLAG = {
+    de: '<svg class="flag" viewBox="0 0 5 3" aria-hidden="true"><rect width="5" height="1" fill="#000"/><rect y="1" width="5" height="1" fill="#D00"/><rect y="2" width="5" height="1" fill="#FFCE00"/></svg>',
+    en: '<svg class="flag" viewBox="0 0 60 30" aria-hidden="true"><clipPath id="eqaUK"><rect width="60" height="30"/></clipPath><g clip-path="url(#eqaUK)"><rect width="60" height="30" fill="#012169"/>' +
+      '<path d="M0 0L60 30M60 0L0 30" stroke="#fff" stroke-width="6"/><path d="M0 0L60 30M60 0L0 30" stroke="#C8102E" stroke-width="2"/>' +
+      '<path d="M30 0V30M0 15H60" stroke="#fff" stroke-width="10"/><path d="M30 0V30M0 15H60" stroke="#C8102E" stroke-width="6"/></g></svg>'
+  };
   // Darstellung auf diesem Gerät (im Browser gespeichert)
   function viewDisplay() {
     const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1067,7 +1074,7 @@
       on: 'Immer normale Geschwindigkeit, auch wenn das Gerät weniger Bewegung wünscht.', slow: 'Etwa ein Drittel der normalen Geschwindigkeit.', off: 'Keine Lichtimpulse und kein Leuchten, der Bügel springt ohne Fahrt.' }[S.anim] || '');
     return card('<h3>' + T('Darstellung auf diesem Gerät') + '</h3>' +
       '<div class="fld"><span class="lbl">' + T('Sprache') + '</span><div class="seg">' +
-      [['de', 'Deutsch'], ['en', 'English']].map((o) => '<button type="button" class="' + (LANG === o[0] ? 'sel' : '') + '" data-a="lang" data-x="' + o[0] + '" aria-pressed="' + (LANG === o[0]) + '">' + o[1] + '</button>').join('') +
+      [['de', 'Deutsch'], ['en', 'English']].map((o) => '<button type="button" class="' + (LANG === o[0] ? 'sel' : '') + '" data-a="lang" data-x="' + o[0] + '" aria-pressed="' + (LANG === o[0]) + '">' + FLAG[o[0]] + o[1] + '</button>').join('') +
       '</div></div>' +
       '<div class="fld"><span class="lbl">' + T('Animationen (Schloss)') + '</span><div class="seg seg4">' +
       ANIM.map((o) => '<button type="button" class="' + (S.anim === o[0] ? 'sel' : '') + '" data-a="anim" data-x="' + o[0] + '" aria-pressed="' + (S.anim === o[0]) + '">' + o[1] + '</button>').join('') +
@@ -1689,7 +1696,7 @@ html[data-eqa-theme=dark] #eqa{--hpon:#0B0D12;--nedge:#E8FBFF;--npulse:#E8FBFF;-
 html:not(.eqa-expert) esp-app{display:none}html.eqa-expert #eqa{display:none}
 #eqa-back{position:fixed;right:16px;bottom:16px;z-index:20;display:none;min-height:44px;padding:0 16px;border:0;border-radius:12px;background:#1D4ED8;color:#fff;font:600 14px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer}
 html.eqa-expert #eqa-back{display:block}
-#eqa *{box-sizing:border-box}#eqa h1{margin:0;font-size:20px;font-weight:700}#eqa h2{margin:0 0 8px;font-size:17px;font-weight:700}#eqa h3{margin:0 0 10px;padding-bottom:8px;border-bottom:2px solid var(--accs);font-size:16px;font-weight:700;color:var(--acci)}
+#eqa *{box-sizing:border-box}#eqa .flag{width:22px;height:14px;margin-right:8px;vertical-align:-2px;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.15)}#eqa h1{margin:0;font-size:20px;font-weight:700}#eqa h2{margin:0 0 8px;font-size:17px;font-weight:700}#eqa h3{margin:0 0 10px;padding-bottom:8px;border-bottom:2px solid var(--accs);font-size:16px;font-weight:700;color:var(--acci)}
 #eqa p{margin:6px 0}#eqa .muted{color:var(--muted)}#eqa .small{font-size:12px}#eqa .note{font-size:13px;color:var(--wr)}#eqa .card .pick{display:flex;flex-direction:column;gap:6px;margin:12px 0;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}#eqa .pick b{font-size:15px}#eqa .pick span{font-size:14px;line-height:1.4;color:var(--muted)}#eqa .pick .foot{margin-top:4px}#eqa code{font:13px ui-monospace,monospace;background:var(--soft);padding:1px 4px;border-radius:4px}
 #eqa .knauf{display:flex;gap:10px;align-items:flex-start;margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--wrb);color:var(--wr);border:1.5px solid var(--wr)}#eqa .knauf b{display:block;font-size:15px;margin-bottom:2px}#eqa .knauf span{font-size:14px;line-height:1.35}#eqa .knauf svg{flex:none;margin-top:1px}#eqa .knauf.sm{margin-top:8px;padding:10px 12px}#eqa .knauf.sm span{font-size:13px}
 #eqa header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:14px 16px;background:var(--card);border-bottom:1px solid var(--line)}
