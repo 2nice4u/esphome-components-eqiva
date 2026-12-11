@@ -59,7 +59,8 @@ esphome:
             id(key_ble)->set_idle_timeout((uint32_t) id(eco_idle_timeout).state * 1000UL);
             id(key_ble)->set_eco_poll_interval((uint32_t) id(eco_poll_interval).state * 60000UL);
     # Ersatz-WLAN und HA-Zeitfenster (vor dem Start von WLAN und API, Werte aus dem Flash):
-    #  - Notfall (BOOT-Taste 3 s, Merker im Flash): Ersatz-WLAN sofort, wenn kein WLAN da ist, 10 min lang
+    #  - Notfall (BOOT-Taste 3–8 s, Merker im Flash): fertiges Image = WLAN löschen, Einrichtung wie neu (30 min);
+    #    eigener Build = Ersatz-WLAN sofort, wenn kein WLAN da ist, 10 min lang
     #  - fertiges Image nach der ersten WLAN-Verbindung: Ersatz-WLAN nie mehr von selbst
     #  - "Home Assistant verwenden" aus: Fenster zum Übergeben des API-Schlüssels sofort schließen
     - priority: 300
@@ -70,8 +71,21 @@ esphome:
               id(notfall_ap) = false;
               global_preferences->sync();
             }
+            // Fertiges Image: Notfall löscht das gespeicherte WLAN, bevor die WLAN-Komponente startet
+            // (priority 250). Ohne WLAN geht ESPHome wie bei der Ersteinrichtung sofort ins Ersatz-WLAN.
+            // Schlüssel = Speicherplatz von wifi.save_wifi_sta ohne WLAN in der YAML (ESPHome 2026.11:
+            // wifi_component.cpp, start(): hash 88491487). Ein 1-Byte-Eintrag passt nicht zur Länge der
+            // WLAN-Daten, das Laden schlägt dann fehl = kein WLAN. Kopplung und Einstellungen bleiben.
+            if (notfall && ${ap_only_setup}) {
+              uint8_t leer = 0;
+              auto wlan_pref = global_preferences->make_preference<uint8_t>(88491487UL, true);
+              wlan_pref.save(&leer);
+              id(wifi_ok_once) = false;   // zurück in den Einrichtungszustand
+              global_preferences->sync();
+              ESP_LOGW("main", "Notfall: gespeichertes WLAN gelöscht – Einrichtung im Ersatz-WLAN");
+            }
             #ifdef USE_WIFI_AP
-            if (notfall) {
+            if (notfall && !${ap_only_setup}) {
               wifi::global_wifi_component->set_ap_timeout(1000);
               ESP_LOGW("main", "Notfall: Ersatz-WLAN für 10 min (nur solange kein WLAN verbunden ist)");
             } else if (${ap_only_setup} && id(wifi_ok_once)) {
@@ -79,23 +93,16 @@ esphome:
             }
             #endif
             #ifdef USE_PROVISIONING
-            if (notfall) provisioning::global_provisioning_manager->set_timeout(600000UL);
+            if (notfall && !${ap_only_setup}) provisioning::global_provisioning_manager->set_timeout(600000UL);
             else if (!id(ha_use) && id(wifi_ok_once)) provisioning::global_provisioning_manager->set_timeout(1);
             #endif
-            id(notfall_boot) = notfall;
-            if (notfall) id(notfall_end).execute();
+            if (notfall && !${ap_only_setup}) id(notfall_end).execute();
     # Ersteinrichtung (noch kein WLAN gespeichert): einmal nach Netzen suchen, damit die Web-App eine Liste hat.
     # ESPHome sucht nur, wenn ein WLAN gespeichert ist; das Ersatz-WLAN geht erst nach ap_timeout auf (Suche stört niemanden).
     - priority: 200
       then:
         - lambda: |-
-            // Notfall: gespeichertes WLAN für diesen Start vergessen (Flash bleibt unverändert). Ohne Station
-            // gibt es keine WLAN-Versuche mehr, die das Ersatz-WLAN jedes Mal abbauen.
-            if (id(notfall_boot)) {
-              ESP_LOGW("main", "Notfall: WLAN-Versuche ausgesetzt – Ersatz-WLAN bleibt bis zum Ende der 10 min oben");
-              wifi::global_wifi_component->clear_sta();
-              // Keine Netzsuche im Notfall: die laufende Suche blockiert den Ersatz-WLAN-Start. "Netze suchen" geht danach.
-            } else if (!wifi::global_wifi_component->has_sta()) {
+            if (!wifi::global_wifi_component->has_sta()) {
               ESP_LOGI("main", "Kein WLAN gespeichert – suche Netze für die Einrichtung");
               wifi::global_wifi_component->start_scanning();
             }
@@ -313,14 +320,17 @@ script:
   - id: notfall_start
     mode: single
     then:
+      # Fertiges Image: immer (WLAN wird gelöscht). Eigener Build: nur ohne WLAN-Verbindung.
       - if:
           condition:
-            wifi.connected:
+            lambda: 'return !${ap_only_setup} && wifi::global_wifi_component->is_connected();'
           then:
             - lambda: 'id(key_ble)->log_event("📶 BOOT-Taste: WLAN ist verbunden – kein Notfall-WLAN nötig");'
           else:
             - lambda: |-
-                id(key_ble)->log_event("📶 BOOT-Taste: Notfall-WLAN – ESP startet neu, Ersatz-WLAN 10 min");
+                id(key_ble)->log_event(${ap_only_setup}
+                  ? "📶 BOOT-Taste: WLAN wird gelöscht – ESP startet neu ins Ersatz-WLAN (Einrichtung)"
+                  : "📶 BOOT-Taste: Notfall-WLAN – ESP startet neu, Ersatz-WLAN 10 min");
                 id(notfall_ap) = true;
                 global_preferences->sync();
             - delay: 1s
@@ -394,11 +404,6 @@ globals:
   - id: notfall_ap
     type: bool
     restore_value: true
-    initial_value: 'false'
-  # Merker nur für diesen Start: Notfall-Ersatz-WLAN aktiv (WLAN-Versuche ruhen, siehe priority 200)
-  - id: notfall_boot
-    type: bool
-    restore_value: false
     initial_value: 'false'
   # Home Assistant verwenden (fertiges Image, Schalter in der Web-App); aus = API-Fenster sofort zu
   - id: ha_use

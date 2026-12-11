@@ -86,8 +86,9 @@ The builder only holds a short device file; ESPHome loads everything else straig
    web app, not in the YAML. Forgot the password: press "Web-Zugangsschutz zurücksetzen" in HA or hold the BOOT button for 10 s.
 
 **BOOT button on the ESP** (the button used for flash mode when flashing):
-- **Hold 3–8 s and release** while **no WiFi is connected**: emergency mode. The ESP restarts and opens the fallback WiFi for **10 minutes**.
-  Nothing happens while a WiFi connection exists.
+- **Hold 3–8 s and release**: **set up a new WiFi.** Ready-made image: the stored WiFi is deleted (even while connected), the ESP restarts
+  into the fallback WiFi `http://192.168.4.1/` and shows the setup page (open for 30 minutes, then power-cycle). Pairing, fingers,
+  schedules and settings stay. Own build: only without a WiFi connection, fallback WiFi for 10 minutes.
 - **Hold 10 s**: reset web access protection (user and password). Pairing and settings stay.
 - Other durations have no effect.
 

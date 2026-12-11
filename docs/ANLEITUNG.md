@@ -45,8 +45,9 @@ es im Image nicht – Updates gehen nur über die Web-App, geschützt durch den 
 
 **Ersatz-WLAN später:** Nach der ersten erfolgreichen WLAN-Verbindung geht es **nie mehr von selbst** an, auch nicht bei einem
 WLAN-Ausfall (Schloss, Fingerprint und Zeitplan laufen ohne WLAN weiter). Neues WLAN nötig (z. B. Router getauscht)? **BOOT-Taste
-3–8 s drücken** und loslassen: Ist kein WLAN verbunden, startet der ESP neu und öffnet das Ersatz-WLAN für **10 Minuten**
-(Web-App unter `http://192.168.4.1/`, Zugang wie gewohnt). Danach wieder normaler Betrieb.
+3–8 s drücken** und loslassen: Der ESP **löscht das gespeicherte WLAN** (auch wenn es gerade verbunden ist), startet neu und öffnet das
+Ersatz-WLAN mit der Einrichtung (Web-App unter `http://192.168.4.1/`, Zugang wie gewohnt). Kopplung, Finger, Zeitpläne und Einstellungen
+bleiben. Das Ersatz-WLAN ist 30 Minuten offen; danach Strom aus und wieder ein (oder erneut BOOT 3–8 s).
 
 > Warum so? Ein offenes Ersatz-WLAN vor der Haustür wäre bei längerem WLAN-Ausfall für jeden erreichbar. Die Web-App ist zwar durch
 > den Zugang geschützt – trotzdem bleibt das Ersatz-WLAN nach der Einrichtung aus, und die HA-Schnittstelle nimmt ohne Schlüssel
@@ -128,7 +129,7 @@ Vorher geht nichts anderes – auch kein Pairing (Einrichtungsstatus/Ereignis �
 
 - **Ändern:** Einstellungen → **Zugang und WLAN** → „Benutzer/Passwort ändern“.
 - **Passwort vergessen?** In Home Assistant **„Web-Zugangsschutz zurücksetzen“** drücken oder am ESP die **BOOT-Taste 10 s halten**
-  (3–8 s drücken und loslassen = Notfall-Ersatz-WLAN, siehe „Fertiges Image“).
+  (3–8 s drücken und loslassen = WLAN neu einrichten, siehe „Fertiges Image“).
   Danach zeigt die Web-App wieder „Zugang einrichten“. Kopplung und Einstellungen bleiben. Ohne HA und ohne Zugang zur Taste: per USB neu flashen.
 - **Zugang fest in der YAML:** Steht in der Gerätedatei `web_server: auth:` mit eigenem Passwort (so war es bis 3.7.0), gilt weiter die YAML.
   Die Web-App zeigt dann „aus der Gerätedatei (YAML)“, Ändern und Zurücksetzen gehen nur dort.
