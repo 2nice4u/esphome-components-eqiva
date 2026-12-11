@@ -377,6 +377,19 @@
     gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
     link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
     trash: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>',
+    cog: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+    wifiLock: '<path d="M2 9a15 15 0 0 1 20 0"/><path d="M5 12.5a10 10 0 0 1 14 0"/><rect x="9" y="15" width="6" height="5" rx="1"/><path d="M10.5 15v-1.5a1.5 1.5 0 0 1 3 0V15"/>',
+    homeWifi: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M9 15a4 4 0 0 1 6 0"/><path d="M12 18h.01"/>',
+    cloudUp: '<path d="M7 18a4 4 0 0 1-.6-8A6 6 0 0 1 18 9a4 4 0 0 1 0 9"/><path d="M12 12v8M9 15l3-3 3 3"/>',
+    save: '<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h8V3"/><rect x="8" y="13" width="8" height="6"/>',
+    keyhole: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="2"/><path d="M11 12l-1 5h4l-1-5"/>',
+    fingerDot: '<path d="M6.5 6.5A8 8 0 0 1 20 12v2"/><path d="M4 12a8 8 0 0 1 .5-2.8"/><path d="M8 12a4 4 0 0 1 8 0v2a10 10 0 0 1-1 4.3"/><path d="M12 12v2a14 14 0 0 1-2 7"/><path d="M8 16a17 17 0 0 1-2 4"/>',
+    shieldAlert: '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M12 8v5M12 16h.01"/>',
+    stetho: '<path d="M6 3v6a5 5 0 0 0 10 0V3"/><path d="M11 14v2a5 5 0 0 0 10 0v-1"/><circle cx="21" cy="13" r="2"/>',
+    chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+    power: '<path d="M12 2v10"/><path d="M5.6 6.6a9 9 0 1 0 12.8 0"/>',
+    palette: '<path d="M12 3a9 9 0 0 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.9-.6-1.3-.6-2.1 0-.9.7-1.5 1.6-1.5H17a4 4 0 0 0 4-4c0-4.9-4-8.8-9-8.8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/>',
+    flask: '<path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/><path d="M7.5 15h9"/>',
     battery: '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10v4"/><path d="M6 10v4M9 10v4"/>',
     shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
     wifi: '<path d="M2 9a15 15 0 0 1 20 0"/><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M12 19.5h.01"/>'
@@ -1326,7 +1339,16 @@
     if (has('button/ESP Restart')) h += card('<h3>ESP</h3><p class="muted">' + T('Startet den ESP neu (ca. 15 s). Einstellungen und Finger bleiben erhalten.') + '</p><div class="foot">' +
       (S.confirm === 'restart' ? btn('restart', T('Wirklich neu starten'), 'b danger') : btn('ask-restart', T('ESP neu starten'), 'b')) + '</div>');
     h += '<p class="muted small">' + T('BLE-Einstellungen von Hand und Log-Stufe: Expertenansicht (ESPHome-Tabelle, braucht Internet).') + '</p>';
-    return h + '</div>';
+    return headIcons(h) + '</div>';
+  }
+
+  // Symbole vor den Kartenüberschriften im Einstellungs-Tab (Zuordnung über den deutschen Titel)
+  const HEAD_IC = { 'Einrichtung': 'link', 'Schlossantrieb einstellen': 'cog', 'Batterie': 'battery', 'Zugang und WLAN': 'wifiLock', 'Hardware': 'chip',
+    'Home Assistant': 'homeWifi', 'Firmware-Update': 'cloudUp', 'Sicherung': 'save', 'Darstellung auf diesem Gerät': 'palette', 'Testmodus (Simulation)': 'flask',
+    'Schloss': 'keyhole', 'Fingerprint': 'fingerDot', 'Sabotage-Erkennung': 'shieldAlert', 'Diagnose': 'stetho', 'ESP': 'power', 'Schloss koppeln': 'bt' };
+  const HEAD_MAP = {}; Object.keys(HEAD_IC).forEach((k) => { HEAD_MAP[T(k)] = HEAD_IC[k]; });
+  function headIcons(h) {
+    return h.replace(/<h3>([^<]+)<\/h3>/g, (m, t) => HEAD_MAP[t] ? '<h3 class="hic"><span class="hi">' + icon(HEAD_MAP[t], 20) + '</span>' + t + '</h3>' : m);
   }
 
   // ---------------------------------------------------------------- Gesamtseite
@@ -1803,7 +1825,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
 #eqa .badge{padding:1px 7px;border-radius:999px;font-size:11px;font-weight:600;background:var(--mvb);color:var(--mv)}
 #eqa .a1{background:var(--accs);color:var(--acci)}#eqa .a2{background:var(--sub);color:var(--su)}#eqa .a3{background:var(--slb);color:var(--sl)}#eqa .a4{background:var(--opb);color:var(--op)}#eqa .a5{background:var(--wrb);color:var(--wr)}
 #eqa .lbl{display:block;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--acci);margin-bottom:8px}#eqa .la{font-size:14px;margin:0}
-#eqa .row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:50px;border-top:1px solid var(--line)}#eqa h3+.row,#eqa .sum .row:first-child{border-top:0}
+#eqa .row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:50px;border-top:1px solid var(--line)}#eqa h3.hic{display:flex;align-items:center;gap:10px}#eqa h3 .hi{display:inline-flex;align-items:center;justify-content:center;flex:none;width:22px;height:22px;color:var(--acc)}#eqa h3 .hi svg{width:20px;height:20px}#eqa h3+.row,#eqa .sum .row:first-child{border-top:0}
 #eqa .row>span:first-child{font-weight:600}#eqa .row .v{font-weight:400;color:var(--muted);text-align:right;overflow-wrap:anywhere}
 #eqa .fld{display:block;padding:8px 0}
 #eqa input[type=text],#eqa input[type=password],#eqa input[type=number],#eqa input[type=date],#eqa select{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif;width:100%}
