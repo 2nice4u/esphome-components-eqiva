@@ -1056,8 +1056,7 @@
         (imp.missing.length ? '<span class="muted small">' + T('{0} Einträge gibt es auf diesem Gerät nicht (z. B. Paket nicht aktiv) – werden übersprungen.', imp.missing.length) + '</span>' : '') +
         '<div class="foot">' + btn('imp-cancel', T('Abbrechen'), 'b') + btn('imp-apply', T('Einspielen'), 'b pri', undefined, (imp.changes.length || (b && imp.batt)) ? '' : ' disabled') + '</div></div>';
     } else {
-      h += '<div class="foot">' + btn('bk-export', icon('download', 18) + T('Exportieren'), 'b') + btn('imp-pick', icon('upload', 18) + T('Einspielen'), 'b') + '</div>' +
-        '<input type="file" accept=".json,application/json" data-c="imp-file" hidden>';
+      h += '<div class="foot">' + btn('bk-export', icon('download', 18) + T('Exportieren'), 'b') + btn('imp-pick', icon('upload', 18) + T('Einspielen'), 'b') + '</div>';
     }
     return card(h);
   }
@@ -1239,7 +1238,6 @@
       h += (u.msg ? '<p class="note">' + esc(u.msg) + '</p>' : '') +
         (u.name ? row(T('Datei'), u.name) : '') +
         '<div class="foot">' + btn('up-pick', icon('upload', 18) + T('Datei wählen'), 'b') + (u.file ? btn('up-go', T('Hochladen und installieren'), 'b pri') : '') + '</div>' +
-        '<input type="file" accept=".bin,application/octet-stream" data-c="up-file" hidden>' +
         '<p class="muted small">' + T('Nur die <b>.ota.bin</b> für dieses Gerät verwenden (nicht die .factory.bin). Einstellungen, Kopplung und Finger bleiben erhalten.') + '</p>';
     }
     return card(h);
@@ -1388,12 +1386,14 @@
       (t >= 10000 ? '<p class="muted small">' + T('Das dauert länger als üblich – ist der ESP eingeschaltet und im selben Netz erreichbar?') + '</p>' : '') + '</div>') + '</div>';
   }
 
-  let root, pending = false, held = false;
+  let root, pending = false, held = false, pressed = false;
   function draw() {
     if (!root || pending) return;
     // Offene Auswahlliste / Zeitwähler nicht durch Neuzeichnen schließen – nach dem Verlassen nachholen
     const ae = document.activeElement;
     if (ae && root.contains(ae) && (ae.tagName === 'SELECT' || ae.type === 'time' || ae.type === 'date')) { held = true; return; }
+    // Finger/Maus gedrückt: nicht neu zeichnen, sonst liegt beim Loslassen ein neues Element darunter und der Klick geht verloren
+    if (pressed) { held = true; return; }
     pending = true;
     requestAnimationFrame(() => {
       pending = false;
@@ -1495,7 +1495,7 @@
       case 'lang': if (x !== LANG) { save('eqa-lang', x); location.reload(); } return;
       case 'bk-export': bkExport(); return;
       case 'flash-hide': S.flashHide = 1; save('eqa-flashhide', '1'); break;
-      case 'imp-pick': { const f = root.querySelector('input[data-c="imp-file"]'); if (f) f.click(); return; }
+      case 'imp-pick': pickFile('.json,application/json', impFile); return;
       case 'imp-cancel': S.imp = null; break;
       case 'imp-batt': if (S.imp) S.imp.batt = !S.imp.batt; break;
       case 'imp-apply': {
@@ -1540,7 +1540,7 @@
         w.err = ''; w.wait = Date.now(); w.seq = seq('text_sensor/Zugang Rückmeldung');
         return run([['text/WLAN setzen', 'set', { value: w.ssid + '\n' + (w.pass || '') }]]);
       }
-      case 'up-pick': { const f = root.querySelector('input[data-c="up-file"]'); if (f) f.click(); return; }
+      case 'up-pick': pickFile('.bin,application/octet-stream', upPick); return;
       case 'up-go': upGo(); return;
       case 'expert': setExpert(true); return;
       // Pairing
@@ -1632,12 +1632,20 @@
     else if (c === 'num' && n.value !== '') run([[n.dataset.x, 'set', { value: n.value }]]);
     else if (c === 'time' && n.value) run([[n.dataset.x, 'set', { value: n.value.length === 5 ? n.value + ':00' : n.value }]]);
     else if (c === 'w-newperson') { n.blur(); draw(); }
-    else if (c === 'up-file' && n.files && n.files[0]) upPick(n.files[0]);
-    else if (c === 'imp-file' && n.files && n.files[0]) {
-      const f = n.files[0];
-      if (f.size > 200000) { S.imp = { err: T('Die Datei ist zu groß für eine Sicherung.') }; draw(); return; }
-      f.text().then((t) => { S.imp = bkPrepare(t); draw(); }, () => { S.imp = { err: T('Die Datei konnte nicht gelesen werden.') }; draw(); });
-    }
+  }
+  // Dateiauswahl außerhalb der App (wird nicht neu gezeichnet): sonst ersetzt eine Meldung vom ESP während des offenen
+  // Dialogs das Feld, und die gewählte Datei kommt nie an
+  function pickFile(accept, done) {
+    const old = document.getElementById('eqa-file'); if (old) old.remove();
+    const f = document.createElement('input');
+    f.type = 'file'; f.accept = accept; f.id = 'eqa-file'; f.hidden = true;
+    f.addEventListener('change', () => { const x = f.files && f.files[0]; f.remove(); if (x) done(x); });
+    document.body.appendChild(f);
+    f.click();
+  }
+  function impFile(f) {
+    if (f.size > 200000) { S.imp = { err: T('Die Datei ist zu groß für eine Sicherung.') }; draw(); return; }
+    f.text().then((t) => { S.imp = bkPrepare(t); draw(); }, () => { S.imp = { err: T('Die Datei konnte nicht gelesen werden.') }; draw(); });
   }
 
   // ---------------------------------------------------------------- Darstellung, Expertenansicht
@@ -1881,6 +1889,11 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
     root.addEventListener('input', onInput);
     root.addEventListener('change', onChange);
     root.addEventListener('focusout', () => { if (held) { held = false; setTimeout(draw, 0); } });
+    // Gedrückt halten: Neuzeichnen bis zum Loslassen aufschieben (Sicherheitsnetz: nach 3 s trotzdem)
+    const release = () => { if (!pressed) return; pressed = false; clearTimeout(release.t); if (held) { held = false; setTimeout(draw, 0); } };
+    root.addEventListener('pointerdown', () => { pressed = true; clearTimeout(release.t); release.t = setTimeout(release, 3000); });
+    window.addEventListener('pointerup', () => setTimeout(release, 0));
+    window.addEventListener('pointercancel', release);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.sheet) { S.sheet = null; draw(); } });
     if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
     applyTheme();

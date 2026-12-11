@@ -69,6 +69,9 @@ Zuletzt im Betrieb mit **ESPHome 2026.11.2** (das Image wird mit genau dieser Ve
 - Ohne eingetragenes Schloss versucht der ESP keine Bluetooth-Verbindung mehr (vorher Fehler „status=133“ im Log).
 
 ### Behoben
+- **Web-App: Knöpfe und Dateiauswahl gingen manchmal verloren:** Kam während eines Klicks oder des offenen Dateidialogs eine
+  Meldung vom ESP, zeichnete die App neu – der Klick zählte nicht bzw. die gewählte Datei (Update, Sicherung) kam nicht an.
+  Jetzt wartet das Neuzeichnen, solange gedrückt wird; die Dateiauswahl liegt außerhalb des neu gezeichneten Bereichs.
 - (gegenüber v3.9.0-test1) „Home Assistant verwenden“ schaltete sich bei jedem Start selbst aus – HA konnte sich nicht verbinden.
 - Eine ungültige Eingabe bei „WLAN setzen“ (z. B. Passwort zu kurz) startete trotzdem einen WLAN-Wechsel mit den alten Werten.
 
