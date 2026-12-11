@@ -19,8 +19,8 @@ The lock protocol and encryption are unchanged. Main changes:
 
 **Last used in production with ESPHome 2026.11.2** (listed for every version in the [CHANGELOG](CHANGELOG.md); the running version is shown in the web app under Diagnostics).
 
-> **Language:** the web app, entity names, messages and the user guide are currently **German only**.
-> An English version is planned.
+> **Language:** the web app is available in **English and German** from 3.9.0 (Settings → Display on this device → Language;
+> by default it follows the browser language). Entity names in Home Assistant, the log and the user guide are German only.
 
 All details: [FORK-CHANGES.md](FORK-CHANGES.md) (German) ·
 Versions and changes: [CHANGELOG.md](CHANGELOG.md) (German)

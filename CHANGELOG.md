@@ -38,8 +38,12 @@ Zuletzt im Betrieb mit **ESPHome 2026.11.2** (das Image wird mit genau dieser Ve
   Ohne gespeichertes WLAN sucht der ESP nach dem Start einmal nach Netzen (ESPHome selbst sucht dann nicht), dazu Knopf
   **„Netze suchen“** auf der Einrichtungsseite.
 - **Ersatz-WLAN nur für die Einrichtung (Image):** offen, aber nach der ersten erfolgreichen WLAN-Verbindung nie mehr von selbst –
-  auch nicht bei WLAN-Ausfall. **Notfall: BOOT-Taste 3–8 s drücken** (wenn kein WLAN verbunden ist) → Neustart, 10 min Ersatz-WLAN.
-  Gilt auch bei eigenen Builds mit Ersatz-WLAN.
+  auch nicht bei WLAN-Ausfall. **Neues WLAN: BOOT-Taste 3–8 s drücken** → das gespeicherte WLAN wird gelöscht (auch wenn es
+  gerade verbunden ist), Neustart ins Ersatz-WLAN mit der Einrichtung; Kopplung, Finger und Einstellungen bleiben.
+  Eigene Builds (WLAN in der YAML): nur ohne WLAN-Verbindung, 10 min Ersatz-WLAN.
+- **Web-App auf Deutsch und Englisch:** Einstellungen → Darstellung auf diesem Gerät → **Sprache**. Voreinstellung nach der
+  Sprache des Browsers (Deutsch nur bei deutschem Browser), gemerkt im Browser. Die Firmware bleibt deutsch: Meldungen,
+  Ereignisse und Auswahlwerte übersetzt die App; Home Assistant und das Log bleiben deutsch. Kostet rund 20 KB Flash.
 - **Home Assistant ohne festen Schlüssel (Image):** HA übergibt den API-Schlüssel beim Hinzufügen, danach nur noch verschlüsselt.
   Möglich in den ersten 30 min nach dem Start (ESPHome `provisioning`), sonst lehnt die API ab. Schalter **„Home Assistant
   verwenden“**: aus = Kopplung löschen (Schlüssel von HA wird gelöscht, mit Rückfrage) und Neustart – danach keine

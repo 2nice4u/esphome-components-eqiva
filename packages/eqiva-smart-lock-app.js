@@ -39,6 +39,32 @@
   function load(k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } }
   function save(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* privat/gesperrt */ } }
 
+  // ---------------------------------------------------------------- Sprache (de/en)
+  // Nur im Browser gespeichert (eqa-lang), sonst nach der Browsersprache. Die Firmware bleibt deutsch: Werte, die an
+  // den ESP gehen (Optionen, Namen), bleiben deutsch, übersetzt wird nur die Anzeige. Schlüssel = deutscher Text,
+  // fehlt eine Übersetzung, erscheint der deutsche Text. Platzhalter {0}, {1}, … für Werte.
+  const LANG = (() => { const l = load('eqa-lang', ''); return l === 'de' || l === 'en' ? l : (/^de/i.test(navigator.language || 'de') ? 'de' : 'en'); })();
+  const EN = LANG === 'en' ? enDict() : null;
+  const LOC = LANG === 'en' ? 'en-GB' : 'de-DE';
+  const DEC = LANG === 'en' ? '.' : ',';
+  function T(s) {
+    let r = EN && EN[s] !== undefined ? EN[s] : s;
+    for (let i = 1; i < arguments.length; i++) r = r.split('{' + (i - 1) + '}').join(arguments[i]);
+    return r;
+  }
+  // Texte aus der Firmware (Zustände, Rückmeldungen, Ereignisse): erst genau, dann nach Muster (enFw() unten)
+  const FWRE = EN ? enFw() : [];
+  function TF(s) {
+    s = String(s === undefined || s === null ? '' : s);
+    if (!EN || !s) return s;
+    if (EN[s] !== undefined) return EN[s];
+    const tm = s.match(/^(\d\d:\d\d )([\s\S]+)$/);   // Uhrzeit vorn (z. B. "Letzte Aktion") stehen lassen
+    if (tm) return tm[1] + TF(tm[2]);
+    let r = s;
+    for (const [re, to] of FWRE) r = r.replace(re, to);
+    return r;
+  }
+
   const has = (id) => Object.prototype.hasOwnProperty.call(E, id);
   const val = (id, d) => (has(id) && E[id].value !== undefined && E[id].value !== null ? E[id].value : d);
   const txt = (id, d) => { const v = val(id, null); return v === null || v === '' ? (d === undefined ? '' : d) : String(v); };
@@ -83,7 +109,7 @@
       const r = await fetch(url, { method: 'POST', credentials: 'same-origin', signal: ctl.signal });
       if (!r.ok) throw new Error(id + ' ' + action + ': HTTP ' + r.status);
     } catch (e) {
-      if (e.name === 'AbortError') throw new Error('Keine Antwort vom ESP – bitte nochmal versuchen');
+      if (e.name === 'AbortError') throw new Error(T('Keine Antwort vom ESP – bitte nochmal versuchen'));
       throw e;
     } finally {
       clearTimeout(t);
@@ -91,13 +117,13 @@
   }
   async function run(steps, okText) {
     if (S.busy) return;
-    if (!S.live) { toast('Einen Moment – der Stand wird noch aktualisiert'); return; }
+    if (!S.live) { toast(T('Einen Moment – der Stand wird noch aktualisiert')); return; }
     S.busy = true; draw();
     try {
       for (const st of steps) await post(st[0], st[1], st[2]);
       if (okText) toast(okText);
     } catch (e) {
-      toast(/^Keine Antwort/.test(e.message) ? e.message : 'Fehler: ' + e.message);
+      toast(e.message === T('Keine Antwort vom ESP – bitte nochmal versuchen') ? e.message : T('Fehler: ') + e.message);
     } finally {
       S.busy = false; draw();
     }
@@ -161,11 +187,11 @@
 
   // ---------------------------------------------------------------- Daten aufbereiten
   const LOCK = {
-    LOCKED: { label: 'Verriegelt', cls: 'st-locked', icon: 'lock' },
-    UNLOCKED: { label: 'Aufgeschlossen', cls: 'st-unlocked', icon: 'unlock' },
-    OPENED: { label: 'Geöffnet', cls: 'st-opened', icon: 'door' },
-    MOVING: { label: 'Motor läuft …', cls: 'st-moving', icon: 'spin' },
-    UNKNOWN: { label: 'Unbekannt / blockiert', cls: 'st-unknown', icon: 'alert' }
+    LOCKED: { label: T('Verriegelt'), cls: 'st-locked', icon: 'lock' },
+    UNLOCKED: { label: T('Aufgeschlossen'), cls: 'st-unlocked', icon: 'unlock' },
+    OPENED: { label: T('Geöffnet'), cls: 'st-opened', icon: 'door' },
+    MOVING: { label: T('Motor läuft …'), cls: 'st-moving', icon: 'spin' },
+    UNKNOWN: { label: T('Unbekannt / blockiert'), cls: 'st-unknown', icon: 'alert' }
   };
   // Neon-Glasschloss im Platinen-Stil (Startseite). Geometrie einmal berechnen; Lichtimpulse, Leuchten und
   // Bügelfahrt laufen per CSS. Damit das ständige Neuzeichnen der App die Animationen nicht neu startet, hängen
@@ -213,7 +239,7 @@
       '<path class="nkey" d="M150 186 a10 10 0 0 1 6 18 l4 20 h-20 l4 -20 a10 10 0 0 1 6 -18 Z"/>';
   })();
   // Animationen: Einstellung pro Gerät. "Automatisch" läuft normal, bei "weniger Bewegung" im System langsam statt aus.
-  const ANIM = [['auto', 'Automatisch'], ['on', 'An'], ['slow', 'Langsam'], ['off', 'Aus']];
+  const ANIM = [['auto', T('Automatisch')], ['on', T('An')], ['slow', T('Langsam')], ['off', T('Aus')]];
   const animMode = () => S.anim !== 'auto' ? S.anim : (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'slow' : 'on');
   // Bügel: zu 0, halb -15 (unbekannt), offen -30 px; Wechsel als kurze Fahrt (700 ms), auch über Neuzeichnen hinweg
   const SHK_Y = { closed: 0, half: -15, open: -30 };
@@ -229,15 +255,17 @@
   }
   const ACTIONS = ['Standard', 'Umschalten', 'Aufschließen', 'Zuschließen', 'Öffnen', 'Nur Klingel', 'Gesperrt'];
   const ACTION_HINT = ['nutzt die Standard-Aktion', 'zu → öffnen, offen → zuschließen', 'nur aufschließen',
-    'nur zuschließen', 'aufschließen und Falle ziehen', 'keine Schlossaktion, nur Klingel', 'vorübergehend deaktiviert'];
+    'nur zuschließen', 'aufschließen und Falle ziehen', 'keine Schlossaktion, nur Klingel', 'vorübergehend deaktiviert'].map((x) => T(x));
   // Beschreibung passend zu "Türgriff außen": bei Türklinke schließen Umschalten/Öffnen nur auf
   const knauf = () => txt('select/Türgriff außen') !== 'Türklinke';
-  const actionHint = (i) => i === 1 ? (knauf() ? 'zu → öffnen (Falle ziehen), offen → zuschließen' : 'zu → aufschließen, offen → zuschließen') :
-    i === 4 ? (knauf() ? 'aufschließen und Falle ziehen' : 'nur aufschließen (Türgriff außen = Türklinke)') : ACTION_HINT[i];
+  const actionHint = (i) => i === 1 ? T(knauf() ? 'zu → öffnen (Falle ziehen), offen → zuschließen' : 'zu → aufschließen, offen → zuschließen') :
+    i === 4 ? T(knauf() ? 'aufschließen und Falle ziehen' : 'nur aufschließen (Türgriff außen = Türklinke)') : ACTION_HINT[i];
   const FINGERS = ['Daumen', 'Zeigefinger', 'Mittelfinger', 'Ringfinger', 'Kleiner Finger'];
   const FSHORT = ['Daumen', 'Zeige', 'Mittel', 'Ring', 'Klein'];
   const HANDS = ['Links', 'Rechts'];
-  const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+  const DAYS_DE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'], DAYS_L = DAYS_DE.map((x) => T(x));
+  // Anzeige (übersetzt); die Listen oben gehen so an den ESP und bleiben deutsch
+  const ACT_L = ACTIONS.map((x) => T(x)), FING_L = FINGERS.map((x) => T(x)), FSHORT_L = FSHORT.map((x) => T(x)), HANDS_L = HANDS.map((x) => T(x));
 
   function events() {
     const raw = txt('text_sensor/Ereignisse');
@@ -247,7 +275,7 @@
       let t = m[3] || e, kind = 'info', rt = NaN;
       const d = t.match(/^(.*) \((\d+),(\d) s\)$/);    // Reaktionszeit am Ende, z. B. "🔒 HA/Web (2,4 s)"
       if (d) { t = d[1]; rt = +(d[2] + '.' + d[3]); }
-      let label = t;
+      let label = t, show = TF(t);
       const rules = [
         [/^🖐\s*🔒/, 'locked', 'Zu · von Hand'], [/^🖐\s*🔓/, 'unlocked', 'Auf · von Hand'], [/^🖐\s*🚪/, 'opened', 'Geöffnet · von Hand'],
         [/^🔒\s*/, 'locked', 'Zu · '], [/^🔓\s*/, 'unlocked', 'Auf · '], [/^🚪\s*/, 'opened', 'Geöffnet · '],
@@ -259,10 +287,11 @@
           kind = k;
           const rest = t.replace(re, '');
           label = /von Hand|Unbekannter/.test(pre) ? pre : pre + rest;
+          show = /von Hand|Unbekannter/.test(pre) ? T(pre) : T(pre) + TF(rest);
           break;
         }
       }
-      return { day: m[1] || '', time: m[2] || '', kind, label, rt };
+      return { day: m[1] || '', time: m[2] || '', kind, label, show, rt };
     });
   }
 
@@ -304,8 +333,9 @@
     }
     return mask;
   }
-  function daysText(mask) {
-    if (mask === 0x7F) return 'Mo-So';
+  function daysText(mask, names) {
+    const DAYS = names || DAYS_DE;
+    if (mask === 0x7F) return DAYS[0] + '-' + DAYS[6];
     const out = [];
     for (let i = 0; i < 7;) {
       if (!(mask & (1 << i))) { i++; continue; }
@@ -358,9 +388,9 @@
     const parts = raw.split(';'), h = parts[0].split('|').map(Number);
     return { since: h[1], motor: h[2], conn: h[3], hist: parts.slice(1).map((x) => { const v = x.split('|').map(Number); return { start: v[0], end: v[1], motor: v[2], conn: v[3] }; }) };
   }
-  const fmtInt = (v) => Math.round(Number(v) || 0).toLocaleString('de-DE');
-  const days = (a, b) => { if (!a || !b || b < a) return '–'; const d = Math.floor((b - a) / 86400); return d === 1 ? '1 Tag' : d + ' Tage'; };
-  const fmtDate = (t, y) => t ? new Date(t * 1000).toLocaleDateString('de-DE', y ? { day: '2-digit', month: '2-digit', year: 'numeric' } : { day: '2-digit', month: '2-digit' }) : '?';
+  const fmtInt = (v) => Math.round(Number(v) || 0).toLocaleString(LOC);
+  const days = (a, b) => { if (!a || !b || b < a) return '–'; const d = Math.floor((b - a) / 86400); return d === 1 ? T('1 Tag') : T('{0} Tage', d); };
+  const fmtDate = (t, y) => t ? new Date(t * 1000).toLocaleDateString(LOC, y ? { day: '2-digit', month: '2-digit', year: 'numeric' } : { day: '2-digit', month: '2-digit' }) : '?';
   const icon = (n, size, label) => '<svg width="' + (size || 22) + '" height="' + (size || 22) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"' +
     (label ? ' role="img" aria-label="' + esc(label) + '"' : ' aria-hidden="true"') + '>' + P[n] + '</svg>';
 
@@ -373,7 +403,7 @@
   function toggle(id, label) {
     if (!has(id)) return '';
     const v = on(id);
-    return '<div class="row"><span>' + esc(label || E[id].name || id) + '</span>' +
+    return '<div class="row"><span>' + esc(label || TF(E[id].name) || id) + '</span>' +
       '<button type="button" class="sw' + (v ? ' on' : '') + '" role="switch" aria-checked="' + v + '" aria-label="' + esc(label || id) +
       '" data-a="sw" data-x="' + esc(id) + '"' + (S.busy ? ' disabled' : '') + '><span></span></button></div>';
   }
@@ -382,17 +412,17 @@
     const opts = E[id].option || [];
     const cur = txt(id);
     if (opts.length && opts.length <= 3) {
-      return '<div class="fld"><span class="lbl">' + esc(label || E[id].name) + '</span><div class="seg">' +
-        opts.map((o) => '<button type="button" class="' + (o === cur ? 'sel' : '') + '" data-a="opt" data-x="' + esc(id) + '" data-v="' + esc(o) + '">' + esc(o) + '</button>').join('') +
+      return '<div class="fld"><span class="lbl">' + esc(label || TF(E[id].name)) + '</span><div class="seg">' +
+        opts.map((o) => '<button type="button" class="' + (o === cur ? 'sel' : '') + '" data-a="opt" data-x="' + esc(id) + '" data-v="' + esc(o) + '">' + esc(TF(o)) + '</button>').join('') +
         '</div></div>';
     }
-    return '<label class="fld"><span class="lbl">' + esc(label || E[id].name) + '</span><select data-c="opt" data-x="' + esc(id) + '">' +
-      (opts.length ? opts : [cur]).map((o) => '<option' + (o === cur ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + '</select></label>';
+    return '<label class="fld"><span class="lbl">' + esc(label || TF(E[id].name)) + '</span><select data-c="opt" data-x="' + esc(id) + '">' +
+      (opts.length ? opts : [cur]).map((o) => '<option value="' + esc(o) + '"' + (o === cur ? ' selected' : '') + '>' + esc(TF(o)) + '</option>').join('') + '</select></label>';
   }
   function num(id, label) {
     if (!has(id)) return '';
     const e = E[id];
-    return '<label class="row"><span>' + esc(label || e.name) + '</span><span class="numw"><input type="number" inputmode="decimal" data-c="num" data-x="' + esc(id) +
+    return '<label class="row"><span>' + esc(label || TF(e.name)) + '</span><span class="numw"><input type="number" inputmode="decimal" data-c="num" data-x="' + esc(id) +
       '" data-k="' + esc(id) + '" value="' + esc(val(id, '')) + '" min="' + esc(e.min_value || '') + '" max="' + esc(e.max_value || '') + '" step="' + esc(e.step || 1) + '">' +
       '<span class="uom">' + esc(e.uom || '') + '</span></span></label>';   // feste Breite, auch ohne Einheit: Felder bündig
   }
@@ -415,13 +445,13 @@
   // Zeitpunkt einer Messung: innerhalb einer Woche Wochentag + Uhrzeit, sonst Datum + Uhrzeit
   function whenText(t) {
     if (!t) return '';
-    const d = new Date(t * 1000), hm = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-    if (Date.now() / 1000 - t < 6.5 * 86400) return d.toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '') + ' ' + hm;
+    const d = new Date(t * 1000), hm = d.toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' });
+    if (Date.now() / 1000 - t < 6.5 * 86400) return d.toLocaleDateString(LOC, { weekday: 'short' }).replace('.', '') + ' ' + hm;
     return fmtDate(t) + ' ' + hm;
   }
   function reactionHead(rows) {
     if (!rows.length) return '';
-    const f = (v) => v.toFixed(1).replace('.', ',') + ' s';
+    const f = (v) => v.toFixed(1).replace('.', DEC) + ' s';
     const avg = rows.reduce((a, r) => a + r.total, 0) / rows.length;
     const mx = Math.max(...rows.map((r) => r.total));
     // Max gesamt: wann und wodurch (bei Gleichstand die neueste Messung)
@@ -430,10 +460,10 @@
     const mxInfo = [whenText(mr.t), mr.src].filter(Boolean).join(' · ');
     // Ø Verbindung nur über Messungen mit echtem Verbindungsaufbau (sonst drücken die 0-Werte den Schnitt)
     const cn = connStats(rows);
-    const st = [['Ø gesamt', f(avg), rtClass(avg), ''],
-      ['Ø Verbindung', cn.n ? f(cn.avg) : '–', 'cn', cn.n ? 'aus ' + cn.n + ' von ' + rows.length : 'immer verbunden'],
-      ['Max gesamt', f(mx), rtClass(mx), mxInfo]];
-    return '<p class="muted small">Reaktionszeit: Auslöser → Motor dreht · letzte ' + rows.length + ' Messungen</p>' +
+    const st = [[T('Ø gesamt'), f(avg), rtClass(avg), ''],
+      [T('Ø Verbindung'), cn.n ? f(cn.avg) : '–', 'cn', cn.n ? T('aus {0} von {1}', cn.n, rows.length) : T('immer verbunden')],
+      [T('Max gesamt'), f(mx), rtClass(mx), mxInfo]];
+    return '<p class="muted small">' + T('Reaktionszeit: Auslöser → Motor dreht · letzte {0} Messungen', rows.length) + '</p>' +
       '<div class="rtst">' + st.map((x) => '<div class="' + x[2] + '"><span>' + x[0] + '</span><b>' + x[1] + '</b>' +
         (x[3] ? '<small>' + x[3] + '</small>' : '') + '</div>').join('') + '</div>';
   }
@@ -459,105 +489,105 @@
     });
   }
   function reactionBar(r, rt, top) {
-    const f = (v) => v.toFixed(1).replace('.', ',') + ' s';
-    const parts = r ? [['cn', 'Verbindung', r.conn, 0.05], ['fp', 'Fingerprint', r.fp, 0.1], ['mo', 'Motor', r.lock, 0.05]].filter((p) => p[2] >= p[3]) : [];
-    if (!parts.length) parts.push(['mo', 'Motor', rt, 0]);   // ohne Aufschlüsselung (z. B. Messung vor einem Neustart): eine Kapsel
+    const f = (v) => v.toFixed(1).replace('.', DEC) + ' s';
+    const parts = r ? [['cn', T('Verbindung'), r.conn, 0.05], ['fp', 'Fingerprint', r.fp, 0.1], ['mo', T('Motor'), r.lock, 0.05]].filter((p) => p[2] >= p[3]) : [];
+    if (!parts.length) parts.push(['mo', T('Motor'), rt, 0]);   // ohne Aufschlüsselung (z. B. Messung vor einem Neustart): eine Kapsel
     const w = Math.max(10, rt / top * 100);
     return '<span class="evcap" style="width:' + w + '%">' + parts.map((p) => '<i class="' + p[0] + '" style="flex:' + Math.max(p[2], 0.01) + '"></i>').join('') + '</span>' +
       (r ? '<span class="evparts">' + parts.map((p) => '<span class="' + p[0] + '"><i></i>' + p[1] + ' <b>' + f(p[2]) + '</b></span>').join('') +
-        (r.conn < 0.05 ? '<span class="was">· war verbunden</span>' : '') + '</span>' : '');
+        (r.conn < 0.05 ? '<span class="was">· ' + T('war verbunden') + '</span>' : '') + '</span>' : '');
   }
   function viewStart() {
     const st = txt('text_sensor/Lock Status', '');
     const unpaired = /^[①②]/.test(txt('text_sensor/Einrichtungsstatus'));
-    const L = unpaired ? { label: 'Nicht gekoppelt', cls: 'st-unknown', icon: 'unlock' } :
-      (st ? (LOCK[st] || LOCK.UNKNOWN) : { label: 'Lade …', cls: 'st-moving', icon: 'spin' });
+    const L = unpaired ? { label: T('Nicht gekoppelt'), cls: 'st-unknown', icon: 'unlock' } :
+      (st ? (LOCK[st] || LOCK.UNKNOWN) : { label: T('Lade …'), cls: 'st-moving', icon: 'spin' });
     const ble = txt('text_sensor/Lock BLE State');
     const eco = /Sparsam/.test(txt('select/Energiemodus'));
-    const sub = unpaired ? 'Bitte zuerst das Schloss koppeln' : st === 'MOVING' ? 'Befehl wird ausgeführt' :
-      st === 'UNKNOWN' ? 'Position unbekannt (z. B. nach Pairing oder halber Drehung) – einmal Zu oder Auf drücken' :
+    const sub = unpaired ? T('Bitte zuerst das Schloss koppeln') : st === 'MOVING' ? T('Befehl wird ausgeführt') :
+      st === 'UNKNOWN' ? T('Position unbekannt (z. B. nach Pairing oder halber Drehung) – einmal Zu oder Auf drücken') :
       has('text_sensor/Bluetooth') ? '' :   // Verbindung zeigt die Kachel "Bluetooth"
-      (ble === 'ESTABLISHED' ? 'Verbunden' : (eco ? 'Sparsam – verbindet bei Bedarf' : 'Keine Verbindung (' + (ble || '–') + ')'));
+      (ble === 'ESTABLISHED' ? T('Verbunden') : (eco ? T('Sparsam – verbindet bei Bedarf') : T('Keine Verbindung ({0})', ble || '–')));
     // Wie aktuell ist der Zustand? Ohne Verbindung und ab 5 min: "Stand: vor … min" mit Knopf zum Abfragen
     // Wie aktuell ist der Zustand? Immer „Stand: vor … min“ mit Aktualisieren; gelb, wenn ohne Verbindung älter als 5 min
     let stand = '';
     const lsT = Date.parse(txt('text_sensor/Letzte Statusmeldung'));
     if (!unpaired && isFinite(lsT)) {
       const m = Math.max(0, Math.floor((Date.now() - lsT) / 60000));
-      const age = m < 1 ? 'gerade eben' : m < 60 ? 'vor ' + m + ' min' : m < 1440 ? 'vor ' + Math.floor(m / 60) + ' h ' + (m % 60) + ' min' :
-        'seit ' + new Date(lsT).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+      const age = m < 1 ? T('gerade eben') : m < 60 ? T('vor {0} min', m) : m < 1440 ? T('vor {0} h {1} min', Math.floor(m / 60), m % 60) :
+        T('seit {0}', new Date(lsT).toLocaleString(LOC, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }));
       const old = ble !== 'ESTABLISHED' && m >= 5;
       stand = '<div class="hstand"><span class="hchip ' + (old ? 'cold' : 'c' + ({ LOCKED: 'lk', UNLOCKED: 'ul', OPENED: 'op' }[st] || 'n')) + '">' +
-        icon('clock', 14) + 'Stand: ' + esc(age) + '</span>' +
-        (has('button/Status abfragen') ? btn('press', icon('spin', 14) + 'Aktualisieren', 'href', 'button/Status abfragen') : '') + '</div>';
+        icon('clock', 14) + T('Stand: ') + esc(age) + '</span>' +
+        (has('button/Status abfragen') ? btn('press', icon('spin', 14) + T('Aktualisieren'), 'href', 'button/Status abfragen') : '') + '</div>';
     }
     // Schloss: Farbe nach Zustand, Bügel offen bei auf/geöffnet, halb bei unbekannt; beim Motorlauf bleibt er stehen
     // Vor dem ersten echten Zustand (Neuladen): neutral grau und geschlossen, ohne Farbsprung
     const ls = unpaired ? 'np' : ({ LOCKED: 'lk', UNLOCKED: 'ul', OPENED: 'ul', MOVING: 'mv' }[st] || (st ? 'wr' : 'ld'));
     const pos = unpaired ? 'half' : st === 'LOCKED' ? 'closed' : (st === 'UNLOCKED' || st === 'OPENED') ? 'open' : (st === 'MOVING' || !st) ? (S.lockPos || 'closed') : 'half';
-    const short = unpaired ? 'Bitte zuerst koppeln' : st === 'MOVING' ? 'Befehl wird ausgeführt' : st === 'UNKNOWN' ? 'Einmal Zu oder Auf drücken' : '';
-    const long = st === 'UNKNOWN' && !unpaired ? 'Position unbekannt – z. B. nach dem Pairing, einer halben Drehung oder wenn der Riegel klemmt.' :
+    const short = unpaired ? T('Bitte zuerst koppeln') : st === 'MOVING' ? T('Befehl wird ausgeführt') : st === 'UNKNOWN' ? T('Einmal Zu oder Auf drücken') : '';
+    const long = st === 'UNKNOWN' && !unpaired ? T('Position unbekannt – z. B. nach dem Pairing, einer halben Drehung oder wenn der Riegel klemmt.') :
       (sub && !short ? sub : '');
-    const lbl = st === 'UNKNOWN' && !unpaired ? 'Unbekannt' : L.label.replace(/ …$/, '');
+    const lbl = st === 'UNKNOWN' && !unpaired ? T('Unbekannt') : L.label.replace(/ …$/, '');
     const hero = card(
       stand + lockArt(ls, pos) +
       '<div class="nlbl s-' + ls + '"><b>' + esc(lbl) + '</b>' + (short ? '<small>' + esc(short) + '</small>' : '') + '</div>' +
       (long ? '<p class="hnote">' + esc(long) + '</p>' : '') +
       (unpaired ? '' : '<div class="hacts">' +
-        btn('lock', icon('lockF', 20) + 'Zu', 'hp zu' + (st === 'LOCKED' ? ' on' : '')) +
-        btn('unlock', icon('unlock', 20) + 'Auf', 'hp auf' + (st === 'UNLOCKED' ? ' on' : '')) +
-        btn('open', icon('door', 20) + 'Öffnen', 'hp op' + (st === 'OPENED' ? ' on' : '')) + '</div>') +
-      (txt('select/Türgriff außen') === 'Türklinke' ? '<p class="note">Türgriff außen = Türklinke: „Öffnen“ schließt nur auf.</p>' :
-        txt('select/Türgriff außen') === 'Knauf' ? '<div class="knauf">' + icon('alert', 22) + '<div><b>Türgriff außen = Knauf</b><span>„Öffnen“ und der Finger (Umschalten/Öffnen) ziehen die Falle – die Tür wird komplett geöffnet. „Auf“ schließt nur auf.</span></div></div>' : ''), 'hcard');
+        btn('lock', icon('lockF', 20) + T('Zu'), 'hp zu' + (st === 'LOCKED' ? ' on' : '')) +
+        btn('unlock', icon('unlock', 20) + T('Auf'), 'hp auf' + (st === 'UNLOCKED' ? ' on' : '')) +
+        btn('open', icon('door', 20) + T('Öffnen'), 'hp op' + (st === 'OPENED' ? ' on' : '')) + '</div>') +
+      (txt('select/Türgriff außen') === 'Türklinke' ? '<p class="note">' + T('Türgriff außen = Türklinke: „Öffnen“ schließt nur auf.') + '</p>' :
+        txt('select/Türgriff außen') === 'Knauf' ? '<div class="knauf">' + icon('alert', 22) + '<div><b>' + T('Türgriff außen = Knauf') + '</b><span>' + T('„Öffnen“ und der Finger (Umschalten/Öffnen) ziehen die Falle – die Tür wird komplett geöffnet. „Auf“ schließt nur auf.') + '</span></div></div>' : ''), 'hcard');
     const tiles = [];
-    if (has('binary_sensor/Batterie schwach')) tiles.push(['Batterie', on('binary_sensor/Batterie schwach') ? 'Schwach' : 'OK', on('binary_sensor/Batterie schwach') ? 'warn' : '']);
-    if (has('sensor/Schloss Signal')) { const v = Number(val('sensor/Schloss Signal', NaN)); tiles.push(['Signal', isFinite(v) ? Math.round(v) + ' dBm' : '–', '']); }
+    if (has('binary_sensor/Batterie schwach')) tiles.push([T('Batterie'), on('binary_sensor/Batterie schwach') ? T('Schwach') : 'OK', on('binary_sensor/Batterie schwach') ? 'warn' : '']);
+    if (has('sensor/Schloss Signal')) { const v = Number(val('sensor/Schloss Signal', NaN)); tiles.push([T('Signal'), isFinite(v) ? Math.round(v) + ' dBm' : '–', '']); }
     // Zähler seit dem letzten Batteriewechsel
-    const bat = battInfo(), seit = bat && bat.since ? 'seit ' + new Date(bat.since * 1000).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + ' · ' + days(bat.since, Date.now() / 1000) : '';
-    if (has('sensor/Motorläufe')) tiles.push(['Motorläufe', fmtInt(val('sensor/Motorläufe', 0)), 'cnt', 'gear', seit]);
-    if (has('sensor/Verbindungsaufbauten')) tiles.push(['Verbindungen', fmtInt(val('sensor/Verbindungsaufbauten', 0)), 'cnt', 'link', seit]);
-    if (has('select/Energiemodus')) tiles.push(['Energie', txt('select/Energiemodus'), '']);
+    const bat = battInfo(), seit = bat && bat.since ? T('seit {0}', new Date(bat.since * 1000).toLocaleDateString(LOC, { day: '2-digit', month: '2-digit' })) + ' · ' + days(bat.since, Date.now() / 1000) : '';
+    if (has('sensor/Motorläufe')) tiles.push([T('Motorläufe'), fmtInt(val('sensor/Motorläufe', 0)), 'cnt', 'gear', seit]);
+    if (has('sensor/Verbindungsaufbauten')) tiles.push([T('Verbindungen'), fmtInt(val('sensor/Verbindungsaufbauten', 0)), 'cnt', 'link', seit]);
+    if (has('select/Energiemodus')) tiles.push([T('Energie'), TF(txt('select/Energiemodus')), '']);
     if (has('text_sensor/Bluetooth')) {   // immer Bluetooth-Symbol, Zustand über Farbe und Text
       const b = txt('text_sensor/Bluetooth');
       const retry = / – neuer Versuch …$/.test(b), b0 = b.replace(/ – neuer Versuch …$/, '');   // Fehler, nächster Versuch läuft
       const c = ({ 'Verbunden': 'g', 'Verbindungsaufbau': 'bl', 'Idle': 'n', 'Schloss nicht gefunden': 'y', 'Verbindungsfehler': 'r' }[b0] || 'n') + (retry ? ' rt' : '');
       const cn = connStats(reactionRows()), slow = cn.n >= 2 && cn.avg > SLOW_CONN_S;   // Ø Verbindung über 6 s (mind. 2 Messungen)
-      tiles.push(['Bluetooth', b0 || '–', 'bt ' + c + (slow && !retry ? ' slow' : ''), 'bt',
-        retry ? 'neuer Versuch …' : slow ? 'Verbindung langsam – Batterie oder Empfang prüfen' : b === 'Idle' && eco ? 'verbindet bei Bedarf' : '']);
+      tiles.push(['Bluetooth', TF(b0) || '–', 'bt ' + c + (slow && !retry ? ' slow' : ''), 'bt',
+        retry ? T('neuer Versuch …') : slow ? T('Verbindung langsam – Batterie oder Empfang prüfen') : b === 'Idle' && eco ? T('verbindet bei Bedarf') : '']);
     }
     const tilesHtml = tiles.length ? '<div class="tiles">' + tiles.map((t) => '<div class="tile ' + t[2] + '"><span>' + (t[3] ? icon(t[3], 14) : '') + esc(t[0]) + '</span><b>' + esc(t[1]) + '</b>' +
       (t[4] ? '<small>' + esc(t[4]) + '</small>' : '') + '</div>').join('') + '</div>' : '';
     const ev = events(), rtRows = reactionRows(), rtHead = reactionHead(rtRows), rtMatch = matchReactions(ev, rtRows);
-    const f1 = (v) => v.toFixed(1).replace('.', ',') + ' s';
+    const f1 = (v) => v.toFixed(1).replace('.', DEC) + ' s';
     const evTop = Math.max(5, ...ev.filter((e) => isFinite(e.rt)).map((e) => e.rt));   // Balkenlänge relativ, mind. 5 s Skala
     const withRt = has('text_sensor/Reaktionszeiten');   // Titel bleibt gleich, auch ohne Messung (z. B. nach Neustart)
-    const evHtml = has('text_sensor/Ereignisse') || withRt ? card('<h2>' + (withRt ? 'Ereignisse und Reaktionszeit' : 'Ereignisse') + '</h2>' + rtHead +
-      (withRt && !rtHead && ev.length ? '<p class="muted small">Reaktionszeit: noch keine Messung seit dem Start.</p>' : '') +
+    const evHtml = has('text_sensor/Ereignisse') || withRt ? card('<h2>' + T(withRt ? 'Ereignisse und Reaktionszeit' : 'Ereignisse') + '</h2>' + rtHead +
+      (withRt && !rtHead && ev.length ? '<p class="muted small">' + T('Reaktionszeit: noch keine Messung seit dem Start.') + '</p>' : '') +
       (ev.length ? '<ul class="ev evrt">' + ev.map((e, i) => {
         // Liste = Diagramm: jede Bedienung mit Messung bekommt Kapseln mit Anteilen, Handbedienung ✋, sonst nur der Eintrag
         const hand = /von Hand/.test(e.label);
         const pic = /^Zu/.test(e.label) ? 'lockF' : /^Auf/.test(e.label) ? 'unlock' : /^Geöffnet/.test(e.label) ? 'door' :
           e.kind === 'bell' ? 'bell' : e.kind === 'deny' ? 'x' : e.kind === 'ok' ? 'check' : e.kind === 'info' ? 'sliders' : 'alert';
-        const head = '<span class="evpic k-' + e.kind + '">' + icon(pic, 16) + '</span><span class="et">' + esc(e.label.replace(/ · von Hand$/, '')) +
+        const head = '<span class="evpic k-' + e.kind + '">' + icon(pic, 16) + '</span><span class="et">' + esc(e.show.replace(/ · (von Hand|by hand)$/, '')) +
           '<small>' + esc((e.day ? e.day + ' ' : '') + e.time) + '</small></span>';
         if (isFinite(e.rt)) return '<li class="w">' + head + '<span class="rtv ' + rtClass(e.rt) + '">' + f1(e.rt) + '</span><span class="wb">' + reactionBar(rtMatch[i], e.rt, evTop) + '</span></li>';
-        const side = hand ? '<span class="evhand">' + icon('hand', 15) + 'von Hand</span>' : '';
+        const side = hand ? '<span class="evhand">' + icon('hand', 15) + T('von Hand') + '</span>' : '';
         return '<li' + (side ? '' : ' class="nobar"') + '>' + head + side + '<span class="rtv"></span></li>'; }).join('') + '</ul>'
-        : '<p class="muted">' + (withRt && !rtHead ? 'Noch keine Ereignisse und Messungen seit dem Start.' : 'Noch keine Ereignisse seit dem Start.') + '</p>')) : '';
+        : '<p class="muted">' + T(withRt && !rtHead ? 'Noch keine Ereignisse und Messungen seit dem Start.' : 'Noch keine Ereignisse seit dem Start.') + '</p>')) : '';
     const setup = txt('text_sensor/Einrichtungsstatus');
-    const setupHtml = setup && !/^✅/.test(setup) && !/TESTMODUS/.test(setup) ? card('<span class="lbl">Einrichtung</span><p>' + esc(setup) + '</p>' +
-      (has('button/BLE Pair _Start_') && /^[①②]/.test(setup) ? '<div class="foot">' + btn('pair', 'Jetzt koppeln', 'b pri') + '</div>' :
-        (/User ID/.test(setup) ? '<div class="foot">' + btn('tab', 'Zur Einrichtung', 'b pri', 'more') + '</div>' : '')), /nicht erreichbar/.test(setup) ? 'warnc' : 'info') : '';
+    const setupHtml = setup && !/^✅/.test(setup) && !/TESTMODUS/.test(setup) ? card('<span class="lbl">' + T('Einrichtung') + '</span><p>' + esc(TF(setup)) + '</p>' +
+      (has('button/BLE Pair _Start_') && /^[①②]/.test(setup) ? '<div class="foot">' + btn('pair', T('Jetzt koppeln'), 'b pri') + '</div>' :
+        (/User ID/.test(setup) ? '<div class="foot">' + btn('tab', T('Zur Einrichtung'), 'b pri', 'more') + '</div>' : '')), /nicht erreichbar/.test(setup) ? 'warnc' : 'info') : '';
     return '<div class="grid2"><div class="col">' + hero + tilesHtml + setupHtml + '</div><div class="col">' + evHtml + '</div></div>';
   }
 
   function personChip(p) {
     return '<article class="card person"><div class="ph"><span class="av">' + esc(p.name.slice(0, 2)) + '</span><div class="pn"><b>' + esc(p.name) + '</b><span class="muted">' +
-      p.fingers.length + ' Finger</span></div>' +
-      '<button type="button" class="ib" data-a="sheet-person" data-x="' + esc(p.name) + '" aria-label="' + esc(p.name) + ' bearbeiten">' + icon('edit', 18) + '</button></div>' +
+      T('{0} Finger', p.fingers.length) + '</span></div>' +
+      '<button type="button" class="ib" data-a="sheet-person" data-x="' + esc(p.name) + '" aria-label="' + esc(T('{0} bearbeiten', p.name)) + '">' + icon('edit', 18) + '</button></div>' +
       '<div class="chips">' + p.fingers.map((f) =>
         '<button type="button" class="chip" data-a="sheet-finger" data-x="' + esc(p.name + '|' + f.hand + '|' + f.finger + '|' + f.action + '|' + f.slot) + '">' +
-        '<b>' + (f.hand ? 'R-' : 'L-') + FSHORT[f.finger] + '</b><span class="badge a' + f.action + '">' + ACTIONS[f.action] + '</span><span class="muted">#' + f.slot + '</span></button>').join('') +
+        '<b>' + (f.hand ? T('R-') : T('L-')) + FSHORT_L[f.finger] + '</b><span class="badge a' + f.action + '">' + ACT_L[f.action] + '</span><span class="muted">#' + f.slot + '</span></button>').join('') +
       '</div></article>';
   }
 
@@ -565,17 +595,17 @@
     if (S.wiz) return viewWizard();
     const d = fpData();
     let h = '';
-    if (on('binary_sensor/Fingerprint gesperrt')) h += card('<div class="rowx"><span><b>Fingerprint gesperrt</b> – zu viele Fehlversuche</span>' + btn('press', 'Aufheben', 'b sm', 'button/Fingerprint Sperre aufheben') + '</div>', 'warnc');
-    h += '<div class="headrow"><div><h2>Personen &amp; Finger</h2><span class="muted">' + (d.ok ? d.count + ' Finger · noch ca. ' + Math.max(0, Math.floor((512 - d.bytes) / 8)) + ' möglich' : 'Zuordnung wird geladen …') + '</span></div>' +
-      btn('wiz', '+ Anlernen', 'b pri') + '</div>';
-    if (d.ok && !d.persons.length && !d.unmapped.length) h += card('<p class="muted">Noch keine Finger angelernt. Mit „+ Anlernen“ geht es los.</p>');
+    if (on('binary_sensor/Fingerprint gesperrt')) h += card('<div class="rowx"><span>' + T('<b>Fingerprint gesperrt</b> – zu viele Fehlversuche') + '</span>' + btn('press', T('Aufheben'), 'b sm', 'button/Fingerprint Sperre aufheben') + '</div>', 'warnc');
+    h += '<div class="headrow"><div><h2>' + T('Personen &amp; Finger') + '</h2><span class="muted">' + (d.ok ? T('{0} Finger · noch ca. {1} möglich', d.count, Math.max(0, Math.floor((512 - d.bytes) / 8))) : T('Zuordnung wird geladen …')) + '</span></div>' +
+      btn('wiz', T('+ Anlernen'), 'b pri') + '</div>';
+    if (d.ok && !d.persons.length && !d.unmapped.length) h += card('<p class="muted">' + T('Noch keine Finger angelernt. Mit „+ Anlernen“ geht es los.') + '</p>');
     h += '<div class="cards">' + d.persons.map(personChip).join('') + '</div>';
     if (d.unmapped.length) {
-      h += card('<h3>Im Sensor ohne Zuordnung</h3><p class="muted">Abdrücke, zu denen keine Person gespeichert ist.</p><div class="chips">' +
-        d.unmapped.map((s) => '<button type="button" class="chip" data-a="sheet-slot" data-x="' + s + '"><b>Platz ' + s + '</b></button>').join('') + '</div>');
+      h += card('<h3>' + T('Im Sensor ohne Zuordnung') + '</h3><p class="muted">' + T('Abdrücke, zu denen keine Person gespeichert ist.') + '</p><div class="chips">' +
+        d.unmapped.map((s) => '<button type="button" class="chip" data-a="sheet-slot" data-x="' + s + '"><b>' + T('Platz {0}', s) + '</b></button>').join('') + '</div>');
     }
-    if (has('text_sensor/Fingerprint: Letzte Aktion')) h += card('<span class="lbl">Letzte Aktion</span><p class="la">' + esc(txt('text_sensor/Fingerprint: Letzte Aktion', '–')) + '</p>');
-    if (has('switch/Fingerprint aktiv')) h += card(toggle('switch/Fingerprint aktiv', 'Fingerprint aktiv'));
+    if (has('text_sensor/Fingerprint: Letzte Aktion')) h += card('<span class="lbl">' + T('Letzte Aktion') + '</span><p class="la">' + esc(TF(txt('text_sensor/Fingerprint: Letzte Aktion', '–'))) + '</p>');
+    if (has('switch/Fingerprint aktiv')) h += card(toggle('switch/Fingerprint aktiv', T('Fingerprint aktiv')));
     return h;
   }
 
@@ -583,47 +613,47 @@
   function viewWizard() {
     const w = S.wiz;
     const d = fpData();
-    const title = w.mode === 'assign' ? 'Platz ' + w.slot + ' zuordnen' : 'Finger anlernen';
+    const title = w.mode === 'assign' ? T('Platz {0} zuordnen', w.slot) : T('Finger anlernen');
     const total = 4;
     let body = '';
     if (w.step === 1) {
-      body = '<p class="q">Wer?</p><div class="chips">' + d.persons.map((p) =>
+      body = '<p class="q">' + T('Wer?') + '</p><div class="chips">' + d.persons.map((p) =>
         '<button type="button" class="pick' + (w.person === p.name ? ' sel' : '') + '" data-a="w-person" data-x="' + esc(p.name) + '">' + esc(p.name) + '</button>').join('') + '</div>' +
-        '<label class="fld"><span class="lbl">Neue Person (Kürzel empfohlen, max. 15 Zeichen)</span><input type="text" maxlength="15" data-c="w-newperson" data-k="w-newperson" value="' +
-        esc(d.persons.some((p) => p.name === w.person) ? '' : w.person) + '" placeholder="z. B. Kind2"></label>';
+        '<label class="fld"><span class="lbl">' + T('Neue Person (Kürzel empfohlen, max. 15 Zeichen)') + '</span><input type="text" maxlength="15" data-c="w-newperson" data-k="w-newperson" value="' +
+        esc(d.persons.some((p) => p.name === w.person) ? '' : w.person) + '" placeholder="' + T('z. B. Kind2') + '"></label>';
     } else if (w.step === 2) {
-      body = '<p class="q">Welcher Finger?</p><div class="seg">' + HANDS.map((h, i) =>
+      body = '<p class="q">' + T('Welcher Finger?') + '</p><div class="seg">' + HANDS_L.map((h, i) =>
         '<button type="button" class="' + (w.hand === i ? 'sel' : '') + '" data-a="w-hand" data-x="' + i + '">' + h + '</button>').join('') + '</div>' +
-        '<div class="chips">' + FINGERS.map((f, i) => {
+        '<div class="chips">' + FING_L.map((f, i) => {
           const taken = d.persons.some((p) => p.name === w.person && p.fingers.some((x) => x.hand === w.hand && x.finger === i));
-          return '<button type="button" class="pick' + (w.finger === i ? ' sel' : '') + '" data-a="w-finger" data-x="' + i + '">' + f + (taken ? ' <small>(vorhanden)</small>' : '') + '</button>';
+          return '<button type="button" class="pick' + (w.finger === i ? ' sel' : '') + '" data-a="w-finger" data-x="' + i + '">' + f + (taken ? ' <small>' + T('(vorhanden)') + '</small>' : '') + '</button>';
         }).join('') + '</div>';
     } else if (w.step === 3) {
-      body = '<p class="q">Was soll der Finger tun?</p><div class="list">' + ACTIONS.map((a, i) =>
+      body = '<p class="q">' + T('Was soll der Finger tun?') + '</p><div class="list">' + ACT_L.map((a, i) =>
         '<button type="button" class="opt' + (w.action === i ? ' sel' : '') + '" data-a="w-action" data-x="' + i + '"><b>' + a + '</b><span>' + actionHint(i) + '</span></button>').join('') + '</div>';
     } else if (w.step === 4 && w.mode === 'assign') {
       body = '<div class="live"><div class="ring2 rs-blue">' + icon('finger', 44) + '</div>' +
-        '<p><b>Jetzt den Finger von Platz ' + w.slot + ' auflegen</b></p>' +
-        '<p class="muted">Am besten vorher „Fingerprint aktiv“ ausschalten, damit am Schloss nichts passiert. „Letzte Aktion“ muss „Platz ' + w.slot + ' (ohne Zuordnung)“ zeigen.</p>' +
-        '<p class="la">' + esc(stripTime(txt('text_sensor/Fingerprint: Letzte Aktion', '–'))) + '</p>' +
-        (has('switch/Fingerprint aktiv') ? toggle('switch/Fingerprint aktiv', 'Fingerprint aktiv') : '') + '</div>';
+        '<p><b>' + T('Jetzt den Finger von Platz {0} auflegen', w.slot) + '</b></p>' +
+        '<p class="muted">' + T('Am besten vorher „Fingerprint aktiv“ ausschalten, damit am Schloss nichts passiert. „Letzte Aktion“ muss „Platz {0} (ohne Zuordnung)“ zeigen.', w.slot) + '</p>' +
+        '<p class="la">' + esc(TF(stripTime(txt('text_sensor/Fingerprint: Letzte Aktion', '–')))) + '</p>' +
+        (has('switch/Fingerprint aktiv') ? toggle('switch/Fingerprint aktiv', T('Fingerprint aktiv')) : '') + '</div>';
     } else if (w.step === 4) {
-      body = '<div class="sum">' + row('Person', w.person) + row('Finger', HANDS[w.hand] + ', ' + FINGERS[w.finger]) + row('Aktion', ACTIONS[w.action]) + '</div>' +
-        num('number/Anlern-Scans', 'Anzahl Bilder (Kinderfinger: 4)') +
-        '<p class="muted">Nach dem Start zuerst einmal zur Prüfung auflegen (Ring blau), dann die Bilder (Ring lila).</p>';
+      body = '<div class="sum">' + row(T('Person'), w.person) + row('Finger', HANDS_L[w.hand] + ', ' + FING_L[w.finger]) + row(T('Aktion'), ACT_L[w.action]) + '</div>' +
+        num('number/Anlern-Scans', T('Anzahl Bilder (Kinderfinger: 4)')) +
+        '<p class="muted">' + T('Nach dem Start zuerst einmal zur Prüfung auflegen (Ring blau), dann die Bilder (Ring lila).') + '</p>';
     } else {
       body = liveEnroll(w);
     }
     const canNext = (w.step === 1 && w.person) || w.step === 2 || w.step === 3;
     let foot = '';
     if (w.step <= 4) {
-      foot = btn(w.step === 1 ? 'w-close' : 'w-back', w.step === 1 ? 'Abbrechen' : 'Zurück', 'b') +
-        (w.step < 4 ? btn('w-next', 'Weiter', 'b pri' + (canNext ? '' : ' dis'), undefined, canNext ? '' : ' aria-disabled="true"') :
-          (w.mode === 'assign' ? btn('w-assign', 'Zuordnen', 'b pri') : btn('w-start', 'Anlernen starten', 'b pri')));
+      foot = btn(w.step === 1 ? 'w-close' : 'w-back', T(w.step === 1 ? 'Abbrechen' : 'Zurück'), 'b') +
+        (w.step < 4 ? btn('w-next', T('Weiter'), 'b pri' + (canNext ? '' : ' dis'), undefined, canNext ? '' : ' aria-disabled="true"') :
+          (w.mode === 'assign' ? btn('w-assign', T('Zuordnen'), 'b pri') : btn('w-start', T('Anlernen starten'), 'b pri')));
     } else {
-      foot = w.result ? btn('w-close', 'Fertig', 'b pri') + (w.result !== 'ok' ? btn('w-retry', 'Nochmal', 'b') : '') : btn('w-cancel', 'Anlernen abbrechen', 'b');
+      foot = w.result ? btn('w-close', T('Fertig'), 'b pri') + (w.result !== 'ok' ? btn('w-retry', T('Nochmal'), 'b') : '') : btn('w-cancel', T('Anlernen abbrechen'), 'b');
     }
-    return card('<div class="headrow"><h2>' + title + '</h2><span class="muted">Schritt ' + Math.min(w.step, total) + ' von ' + total + '</span></div>' +
+    return card('<div class="headrow"><h2>' + title + '</h2><span class="muted">' + T('Schritt {0} von {1}', Math.min(w.step, total), total) + '</span></div>' +
       '<div class="prog"><div style="width:' + (Math.min(w.step, total) / total * 100) + '%"></div></div>' + body + '<div class="foot">' + foot + '</div>', 'wiz');
   }
 
@@ -631,24 +661,24 @@
   function liveEnroll(w) {
     const msg = stripTime(txt('text_sensor/Fingerprint: Letzte Aktion'));
     const fresh = seq('text_sensor/Fingerprint: Letzte Aktion') > w.seenSeq;
-    let phase = 'wait', head = 'Wird gestartet …', ring = 'rs-blue', pct = 0;
+    let phase = 'wait', head = T('Wird gestartet …'), ring = 'rs-blue', pct = 0;
     if (fresh || w.result) {
       let m;
-      if (/^Prüfung:/.test(msg)) { phase = 'check'; head = 'Finger einmal zur Prüfung auflegen'; }
-      else if (/^Nicht erkannt/.test(msg)) { phase = 'check'; head = 'Nicht erkannt – abheben und noch einmal auflegen'; }
-      else if ((m = msg.match(/Bild (\d+) von (\d+)/))) { phase = 'img'; ring = 'rs-purple'; pct = +m[1] / +m[2] * 100; head = /Muster/.test(msg) ? 'Muster wird erstellt …' : 'Bild ' + m[1] + ' von ' + m[2] + ' ok – abheben, erneut auflegen'; }
-      else if (/Finger ist neu|Gleicher Finger|^Anlernen:|^Neu anlernen:/.test(msg)) { phase = 'img'; ring = 'rs-purple'; head = 'Finger auflegen (Ring lila)'; }
+      if (/^Prüfung:/.test(msg)) { phase = 'check'; head = T('Finger einmal zur Prüfung auflegen'); }
+      else if (/^Nicht erkannt/.test(msg)) { phase = 'check'; head = T('Nicht erkannt – abheben und noch einmal auflegen'); }
+      else if ((m = msg.match(/Bild (\d+) von (\d+)/))) { phase = 'img'; ring = 'rs-purple'; pct = +m[1] / +m[2] * 100; head = /Muster/.test(msg) ? T('Muster wird erstellt …') : T('Bild {0} von {1} ok – abheben, erneut auflegen', m[1], m[2]); }
+      else if (/Finger ist neu|Gleicher Finger|^Anlernen:|^Neu anlernen:/.test(msg)) { phase = 'img'; ring = 'rs-purple'; head = T('Finger auflegen (Ring lila)'); }
       else if (/^(⚠️ )?Angelernt/.test(msg)) { w.result = 'ok'; }
       else if (/^Abgebrochen: dieser Finger|^Doppelt:/.test(msg)) { w.result = 'dup'; }
       else if (/^Anlernen abgebrochen/.test(msg)) { w.result = 'cancel'; }
       else if (/fehlgeschlagen|^Kein |^Bitte /.test(msg)) { w.result = 'fail'; }
     }
-    if (w.result === 'ok') return '<div class="live"><div class="ring2 rs-ok">' + icon('check', 48) + '</div><p class="hl2">Angelernt</p><p>' + esc(msg) + '</p></div>';
+    if (w.result === 'ok') return '<div class="live"><div class="ring2 rs-ok">' + icon('check', 48) + '</div><p class="hl2">' + T('Angelernt') + '</p><p>' + esc(TF(msg)) + '</p></div>';
     if (w.result) return '<div class="live"><div class="ring2 rs-err">' + icon(w.result === 'cancel' ? 'x' : 'alert', 44) + '</div><p class="hl2">' +
-      (w.result === 'dup' ? 'Schon angelernt' : (w.result === 'cancel' ? 'Abgebrochen' : 'Hat nicht geklappt')) + '</p><p>' + esc(msg) + '</p></div>';
+      T(w.result === 'dup' ? 'Schon angelernt' : (w.result === 'cancel' ? 'Abgebrochen' : 'Hat nicht geklappt')) + '</p><p>' + esc(TF(msg)) + '</p></div>';
     return '<div class="live"><div class="ring2 ' + ring + (phase !== 'wait' ? ' pulse' : '') + '">' + icon('finger', 44) + '</div><p class="hl2">' + esc(head) + '</p>' +
       (phase === 'img' ? '<div class="prog"><div style="width:' + pct + '%"></div></div>' : '') +
-      '<p class="muted">' + esc(msg || '…') + '</p></div>';
+      '<p class="muted">' + esc(TF(msg) || '…') + '</p></div>';
   }
 
   function viewSheet() {
@@ -656,25 +686,25 @@
     if (!s) return '';
     let h = '';
     if (s.type === 'finger') {
-      h = '<h2>' + esc(s.person) + ' · ' + HANDS[s.hand] + ', ' + FINGERS[s.finger] + '</h2><p class="muted">Speicherplatz ' + s.slot + '</p>' +
-        '<p class="q">Aktion</p><div class="list">' + ACTIONS.map((a, i) =>
+      h = '<h2>' + esc(s.person) + ' · ' + HANDS_L[s.hand] + ', ' + FING_L[s.finger] + '</h2><p class="muted">' + T('Speicherplatz {0}', s.slot) + '</p>' +
+        '<p class="q">' + T('Aktion') + '</p><div class="list">' + ACT_L.map((a, i) =>
           '<button type="button" class="opt' + (s.action === i ? ' sel' : '') + '" data-a="f-action" data-x="' + i + '"><b>' + a + '</b><span>' + actionHint(i) + '</span></button>').join('') + '</div>' +
-        '<div class="foot">' + btn('f-reenroll', 'Neu anlernen', 'b') +
-        (S.confirm === 'del' ? btn('f-delete', 'Wirklich löschen', 'b danger') : btn('ask-del', 'Löschen', 'b')) + '</div>';
+        '<div class="foot">' + btn('f-reenroll', T('Neu anlernen'), 'b') +
+        (S.confirm === 'del' ? btn('f-delete', T('Wirklich löschen'), 'b danger') : btn('ask-del', T('Löschen'), 'b')) + '</div>';
     } else if (s.type === 'person') {
-      h = '<h2>' + esc(s.person) + ' umbenennen</h2><p class="muted">Finger, Plätze und Aktionen bleiben. Gibt es den neuen Namen schon, werden beide Personen nach Rückfrage zusammengeführt.</p>' +
-        '<label class="fld"><span class="lbl">Neuer Name</span><input type="text" maxlength="15" data-c="p-new" data-k="p-new" value="' + esc(s.newName || '') + '"></label>' +
-        '<p class="la">' + esc(stripTime(txt('text_sensor/Fingerprint: Letzte Aktion'))) + '</p>' +
-        '<div class="foot">' + btn('p-rename', /existiert bereits/.test(txt('text_sensor/Fingerprint: Letzte Aktion')) ? 'Zusammenführen bestätigen' : 'Umbenennen', 'b pri') + '</div>';
+      h = '<h2>' + esc(T('{0} umbenennen', s.person)) + '</h2><p class="muted">' + T('Finger, Plätze und Aktionen bleiben. Gibt es den neuen Namen schon, werden beide Personen nach Rückfrage zusammengeführt.') + '</p>' +
+        '<label class="fld"><span class="lbl">' + T('Neuer Name') + '</span><input type="text" maxlength="15" data-c="p-new" data-k="p-new" value="' + esc(s.newName || '') + '"></label>' +
+        '<p class="la">' + esc(TF(stripTime(txt('text_sensor/Fingerprint: Letzte Aktion')))) + '</p>' +
+        '<div class="foot">' + btn('p-rename', T(/existiert bereits/.test(txt('text_sensor/Fingerprint: Letzte Aktion')) ? 'Zusammenführen bestätigen' : 'Umbenennen'), 'b pri') + '</div>';
     } else if (s.type === 'sched') {
       h = sheetSched(s);
     } else if (s.type === 'slot') {
-      h = '<h2>Platz ' + s.slot + '</h2><p class="muted">Im Sensor gespeichert, aber keiner Person zugeordnet.</p>' +
-        '<div class="foot">' + btn('s-assign', 'Zuordnen …', 'b pri') +
-        (S.confirm === 'slot' ? btn('s-delete', 'Wirklich löschen', 'b danger') : btn('ask-slot', 'Löschen', 'b')) + '</div>';
+      h = '<h2>' + T('Platz {0}', s.slot) + '</h2><p class="muted">' + T('Im Sensor gespeichert, aber keiner Person zugeordnet.') + '</p>' +
+        '<div class="foot">' + btn('s-assign', T('Zuordnen …'), 'b pri') +
+        (S.confirm === 'slot' ? btn('s-delete', T('Wirklich löschen'), 'b danger') : btn('ask-slot', T('Löschen'), 'b')) + '</div>';
     }
     return '<div class="scrim" data-a="sheet-close"></div><div class="sheet" role="dialog" aria-modal="true">' +
-      '<button type="button" class="ib close" data-a="sheet-close" aria-label="Schließen">' + icon('x', 20) + '</button>' + h + '</div>';
+      '<button type="button" class="ib close" data-a="sheet-close" aria-label="' + T('Schließen') + '">' + icon('x', 20) + '</button>' + h + '</div>';
   }
 
   // Zeitplan-Zeile "an 22:00 Mo-Fr zu" (gleiche Regeln wie im ESP)
@@ -705,8 +735,8 @@
   const schedId = (n) => 'text/Zeitplan ' + n;
 
   function viewPlan() {
-    let h = '<div class="headrow"><h2>Zeitplan</h2></div>';
-    if (has('text_sensor/Zeitplan')) h += '<p class="muted">' + esc(txt('text_sensor/Zeitplan')) + '</p>';
+    let h = '<div class="headrow"><h2>' + T('Zeitplan') + '</h2></div>';
+    if (has('text_sensor/Zeitplan')) h += '<p class="muted">' + esc(TF(txt('text_sensor/Zeitplan'))) + '</p>';
     const list = [];
     let free = 0, firstFree = 0;
     for (let n = 1; n <= SCHED_N; n++) {
@@ -720,53 +750,53 @@
     for (const { n, raw, p } of list) {
       if (!p.valid) {
         h += '<div class="srow bad"><button type="button" class="smain" data-a="sched-edit" data-x="' + n + '">' +
-          '<span class="sic warn">' + icon('alert', 20) + '</span><span class="sbad"><b>Zeitplan ' + n + ' ungültig</b><small>„' + esc(raw) + '“ – antippen zum Korrigieren</small></span></button></div>';
+          '<span class="sic warn">' + icon('alert', 20) + '</span><span class="sbad"><b>' + T('Zeitplan {0} ungültig', n) + '</b><small>' + T('„{0}“ – antippen zum Korrigieren', esc(raw)) + '</small></span></button></div>';
         continue;
       }
-      const what = p.act === 1 ? 'Aufschließen' : 'Zuschließen';
+      const what = T(p.act === 1 ? 'Aufschließen' : 'Zuschließen');
       if (S.confirm === 'sdel' + n) {
-        h += '<div class="srow ask"><span class="sq">Zeitplan ' + p.time + ' löschen?</span>' + btn('sched-nodel', 'Abbrechen', 'b sm') + btn('sched-del', 'Löschen', 'b sm danger', n) + '</div>';
+        h += '<div class="srow ask"><span class="sq">' + T('Zeitplan {0} löschen?', p.time) + '</span>' + btn('sched-nodel', T('Abbrechen'), 'b sm') + btn('sched-del', T('Löschen'), 'b sm danger', n) + '</div>';
         continue;
       }
-      h += '<div class="srow' + (p.on ? '' : ' off') + '"><button type="button" class="smain" data-a="sched-edit" data-x="' + n + '" aria-label="Zeitplan ' + n + ': ' + p.time + ' ' + daysText(p.mask) + ' ' + what + ' – bearbeiten">' +
+      h += '<div class="srow' + (p.on ? '' : ' off') + '"><button type="button" class="smain" data-a="sched-edit" data-x="' + n + '" aria-label="' + esc(T('Zeitplan {0}: {1} – bearbeiten', n, p.time + ' ' + daysText(p.mask, DAYS_L) + ' ' + what)) + '">' +
         '<span class="sic ' + (p.act === 1 ? 'unl' : 'lck') + '">' + icon(p.act === 1 ? 'unlock' : 'lock', 20) + '</span>' +
         '<span class="stime">' + p.time + (p.rdir ? '<small class="srnd">' + RSYM[p.rdir] + p.rmin + ' min</small>' : '') + '</span><span class="sdays" aria-hidden="true">' +
-        'MDMDFSS'.split('').map((d, i) => '<span' + (p.mask & (1 << i) ? ' class="on"' : '') + '>' + d + '</span>').join('') + '</span></button>' +
-        '<button type="button" class="sw' + (p.on ? ' on' : '') + '" role="switch" aria-checked="' + p.on + '" aria-label="Zeitplan ' + n + ' aktiv" data-a="sched-tog" data-x="' + n + '"' + (S.busy ? ' disabled' : '') + '><span></span></button>' +
-        '<button type="button" class="sdel" data-a="sched-askdel" data-x="' + n + '" aria-label="Zeitplan ' + n + ' löschen"' + (S.busy ? ' disabled' : '') + '>' + icon('trash', 18) + '</button></div>';
+        T('MDMDFSS').split('').map((d, i) => '<span' + (p.mask & (1 << i) ? ' class="on"' : '') + '>' + d + '</span>').join('') + '</span></button>' +
+        '<button type="button" class="sw' + (p.on ? ' on' : '') + '" role="switch" aria-checked="' + p.on + '" aria-label="' + T('Zeitplan {0} aktiv', n) + '" data-a="sched-tog" data-x="' + n + '"' + (S.busy ? ' disabled' : '') + '><span></span></button>' +
+        '<button type="button" class="sdel" data-a="sched-askdel" data-x="' + n + '" aria-label="' + T('Zeitplan {0} löschen', n) + '"' + (S.busy ? ' disabled' : '') + '>' + icon('trash', 18) + '</button></div>';
     }
-    if (!list.length) h += '<p class="muted">Noch kein Zeitplan angelegt.</p>';
-    if (free) h += '<button type="button" class="sadd" data-a="sched-new" data-x="' + firstFree + '">+ Zeitplan (' + list.length + ' von ' + (list.length + free) + ')</button>';
+    if (!list.length) h += '<p class="muted">' + T('Noch kein Zeitplan angelegt.') + '</p>';
+    if (free) h += '<button type="button" class="sadd" data-a="sched-new" data-x="' + firstFree + '">' + T('+ Zeitplan ({0} von {1})', list.length, list.length + free) + '</button>';
     return h + '</div>';
   }
   // Klartext unter der Zufallsauswahl, z. B. "Zuschließen zufällig zwischen 21:50 und 22:10 Uhr …"
   function rndPreview(s) {
-    const what = s.act === 1 ? 'Aufschließen' : 'Zuschließen';
-    if (!s.rdir || !s.time) return what + ' genau um ' + esc(s.time || '–') + ' Uhr.';
+    const what = T(s.act === 1 ? 'Aufschließen' : 'Zuschließen');
+    if (!s.rdir || !s.time) return T('{0} genau um {1} Uhr.', what, esc(s.time || '–'));
     const [h, m] = s.time.split(':').map(Number), t = h * 60 + m;
     const lo = Math.max(0, t - (s.rdir === 'p' ? 0 : s.rmin)), hi = Math.min(1439, t + (s.rdir === 'm' ? 0 : s.rmin));
     const f = (x) => String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0');
-    return what + ' zufällig zwischen <b>' + f(lo) + '</b> und <b>' + f(hi) + '</b> Uhr, jeden Tag neu ausgewürfelt.';
+    return T('{0} zufällig zwischen <b>{1}</b> und <b>{2}</b> Uhr, jeden Tag neu ausgewürfelt.', what, f(lo), f(hi));
   }
   function sheetSched(s) {
-    const days = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-    const pre = [[0x1F, 'Mo–Fr'], [0x60, 'Sa+So'], [0x7F, 'Täglich']];
-    return '<h2>Zeitplan ' + s.n + (s.isNew ? ' anlegen' : ' bearbeiten') + '</h2>' +
-      '<input type="time" class="bigtime stbig" data-c="sc-time" data-k="sc-time" value="' + esc(s.time) + '" aria-label="Uhrzeit">' +
-      '<div class="fld"><span class="lbl">Aktion</span><div class="seg">' +
-      [[2, 'lock', 'Zuschließen'], [1, 'unlock', 'Aufschließen']].map((a) => '<button type="button" class="' + (s.act === a[0] ? 'sel' : '') + '" data-a="sc-act" data-x="' + a[0] + '" aria-pressed="' + (s.act === a[0]) + '">' + icon(a[1], 16) + ' ' + a[2] + '</button>').join('') + '</div></div>' +
-      '<div class="fld"><span class="lbl">Wochentage</span><div class="days">' +
+    const days = DAYS_L;
+    const pre = [[0x1F, T('Mo–Fr')], [0x60, T('Sa+So')], [0x7F, T('Täglich')]];
+    return '<h2>' + T(s.isNew ? 'Zeitplan {0} anlegen' : 'Zeitplan {0} bearbeiten', s.n) + '</h2>' +
+      '<input type="time" class="bigtime stbig" data-c="sc-time" data-k="sc-time" value="' + esc(s.time) + '" aria-label="' + T('Uhrzeit') + '">' +
+      '<div class="fld"><span class="lbl">' + T('Aktion') + '</span><div class="seg">' +
+      [[2, 'lock', T('Zuschließen')], [1, 'unlock', T('Aufschließen')]].map((a) => '<button type="button" class="' + (s.act === a[0] ? 'sel' : '') + '" data-a="sc-act" data-x="' + a[0] + '" aria-pressed="' + (s.act === a[0]) + '">' + icon(a[1], 16) + ' ' + a[2] + '</button>').join('') + '</div></div>' +
+      '<div class="fld"><span class="lbl">' + T('Wochentage') + '</span><div class="days">' +
       days.map((d, i) => '<button type="button" class="' + (s.mask & (1 << i) ? 'sel' : '') + '" data-a="sc-day" data-x="' + i + '" aria-pressed="' + !!(s.mask & (1 << i)) + '">' + d + '</button>').join('') + '</div>' +
       '<div class="presets">' + pre.map((p) => '<button type="button" class="chip' + (s.mask === p[0] ? ' sel' : '') + '" data-a="sc-pre" data-x="' + p[0] + '">' + p[1] + '</button>').join('') + '</div></div>' +
-      (s.mask ? '' : '<p class="note">Mindestens einen Wochentag wählen.</p>') +
-      '<div class="fld"><span class="lbl">Zufällige Abweichung</span><div class="seg">' +
-      [['', 'Genau'], ['m', 'Früher'], ['p', 'Später'], ['b', 'Beides']].map((d) => '<button type="button" class="' + (s.rdir === d[0] ? 'sel' : '') + '" data-a="sc-rdir" data-x="' + d[0] + '" aria-pressed="' + (s.rdir === d[0]) + '">' + d[1] + '</button>').join('') + '</div>' +
-      (s.rdir ? '<div class="rstep"><button type="button" class="b sm" data-a="sc-rmin" data-x="' + (s.rmin - 1) + '" aria-label="1 Minute weniger"' + (s.rmin <= 1 ? ' disabled' : '') + '>−</button>' +
-        '<label><span>' + RSYM[s.rdir] + '</span><input type="number" inputmode="numeric" min="1" max="60" data-c="sc-rmin" data-k="sc-rmin" value="' + s.rmin + '" aria-label="Minuten"><span>min</span></label>' +
-        '<button type="button" class="b sm" data-a="sc-rmin" data-x="' + (s.rmin + 1) + '" aria-label="1 Minute mehr"' + (s.rmin >= 60 ? ' disabled' : '') + '>+</button></div>' : '') +
+      (s.mask ? '' : '<p class="note">' + T('Mindestens einen Wochentag wählen.') + '</p>') +
+      '<div class="fld"><span class="lbl">' + T('Zufällige Abweichung') + '</span><div class="seg">' +
+      [['', T('Genau')], ['m', T('Früher')], ['p', T('Später')], ['b', T('Beides')]].map((d) => '<button type="button" class="' + (s.rdir === d[0] ? 'sel' : '') + '" data-a="sc-rdir" data-x="' + d[0] + '" aria-pressed="' + (s.rdir === d[0]) + '">' + d[1] + '</button>').join('') + '</div>' +
+      (s.rdir ? '<div class="rstep"><button type="button" class="b sm" data-a="sc-rmin" data-x="' + (s.rmin - 1) + '" aria-label="' + T('1 Minute weniger') + '"' + (s.rmin <= 1 ? ' disabled' : '') + '>−</button>' +
+        '<label><span>' + RSYM[s.rdir] + '</span><input type="number" inputmode="numeric" min="1" max="60" data-c="sc-rmin" data-k="sc-rmin" value="' + s.rmin + '" aria-label="' + T('Minuten') + '"><span>min</span></label>' +
+        '<button type="button" class="b sm" data-a="sc-rmin" data-x="' + (s.rmin + 1) + '" aria-label="' + T('1 Minute mehr') + '"' + (s.rmin >= 60 ? ' disabled' : '') + '>+</button></div>' : '') +
       '<p class="muted small rprev">' + rndPreview(s) + '</p></div>' +
-      '<div class="foot">' + (s.isNew ? '' : (S.confirm === 'sched' ? btn('sc-del', 'Wirklich löschen', 'b danger') : btn('ask-sched', 'Löschen', 'b'))) +
-      '<button type="button" class="b pri" data-a="sc-save"' + (s.mask && s.time && !S.busy ? '' : ' disabled') + '>Speichern</button></div>';
+      '<div class="foot">' + (s.isNew ? '' : (S.confirm === 'sched' ? btn('sc-del', T('Wirklich löschen'), 'b danger') : btn('ask-sched', T('Löschen'), 'b'))) +
+      '<button type="button" class="b pri" data-a="sc-save"' + (s.mask && s.time && !S.busy ? '' : ' disabled') + '>' + T('Speichern') + '</button></div>';
   }
 
   // QR-Text der Keycard: M<MAC 12 Hex>K<Card Key 32 Hex><Seriennummer>
@@ -788,31 +818,31 @@
     if (has('button/BLE Pair _Start_')) {
       const st = txt('text_sensor/Einrichtungsstatus', '–');
       const uid = (txt('text_sensor/Einrichtungsstatus').match(/gekoppelt wurde User (\d+)/) || [])[1];
-      h += card('<h3>Einrichtung</h3>' + row('Status', st) + (has('text_sensor/Pairing-Info') ? row('Pairing', txt('text_sensor/Pairing-Info', '–')) : '') +
-        (uid !== undefined ? '<p class="note">Die eingestellte User-ID passt nicht zum Pairing.</p><div class="foot">' + btn('fixuid', 'User ' + uid + ' übernehmen', 'b pri', uid) + '</div>' : '') +
-        '<div class="foot">' + btn('pair', 'Schloss koppeln (Pairing)', 'b' + (/^[①②]/.test(st) ? ' pri' : '')) + '</div>' +
+      h += card('<h3>' + T('Einrichtung') + '</h3>' + row('Status', TF(st)) + (has('text_sensor/Pairing-Info') ? row('Pairing', TF(txt('text_sensor/Pairing-Info', '–'))) : '') +
+        (uid !== undefined ? '<p class="note">' + T('Die eingestellte User-ID passt nicht zum Pairing.') + '</p><div class="foot">' + btn('fixuid', T('User {0} übernehmen', uid), 'b pri', uid) + '</div>' : '') +
+        '<div class="foot">' + btn('pair', T('Schloss koppeln (Pairing)'), 'b' + (/^[①②]/.test(st) ? ' pri' : '')) + '</div>' +
         (has('button/Kopplung entfernen') && !/^①/.test(st) ?
           (S.confirm === 'unpair'
-            ? '<p class="note">Der ESP vergisst Schlüssel und MAC-Adresse und verbindet sich nicht mehr mit dem Schloss. ' +
-              'Im Schloss bleibt er als Benutzer angelernt – dort per Eqiva-App (Benutzerverwaltung) oder Werksreset austragen.</p>' +
-              '<div class="foot">' + btn('unpair', 'Wirklich entfernen', 'b danger') + '</div>'
-            : '<div class="foot">' + btn('ask-unpair', 'Kopplung entfernen', 'b') + '</div>') : ''));
+            ? '<p class="note">' + T('Der ESP vergisst Schlüssel und MAC-Adresse und verbindet sich nicht mehr mit dem Schloss. ' +
+              'Im Schloss bleibt er als Benutzer angelernt – dort per Eqiva-App (Benutzerverwaltung) oder Werksreset austragen.') + '</p>' +
+              '<div class="foot">' + btn('unpair', T('Wirklich entfernen'), 'b danger') + '</div>'
+            : '<div class="foot">' + btn('ask-unpair', T('Kopplung entfernen'), 'b') + '</div>') : ''));
     }
     if (has('button/Lock Settings _Apply_')) {
       const many = (S.lsApply || []).filter((t) => Date.now() - t < 15 * 60e3).length >= 2;
-      h += card('<h3>Schlossantrieb einstellen</h3><p class="muted">Nach einem Werksreset oder Umbau nötig. Das Schloss muss verbunden sein. ' +
-        'Alle drei Werte werden zusammen ans Schloss geschickt – falsche Werte vertauschen Auf/Zu oder lassen den Motor lange laufen.</p>' +
-        choiceMap('select/Lock Settings Close Direction', 'Schließrichtung', { Left: 'Links', Right: 'Rechts' }) +
-        '<p class="muted small">Richtung, in die der Knauf zum Zuschließen gedreht wird (von innen gesehen).</p>' +
-        choiceMap('select/Lock Settings Key Position', 'Schlüsselposition', { Vertical: 'Senkrecht', Horizontal: 'Waagerecht' }) +
-        '<p class="muted small">Stellung des Schlüssels, in der er sich abziehen lässt.</p>' +
-        choiceMap('select/Lock Settings Turns', 'Umdrehungen', { 1: '1', 2: '2', 3: '3', 4: '4' }) +
-        '<p class="muted small">Volle Umdrehungen von ganz auf bis ganz zu.</p>' +
-        '<div class="knauf sm">' + icon('alert', 18) + '<span><b>Danach kalibrieren:</b> im eingebauten Zustand einmal über die Tasten am Schloss zu- und wieder ' +
-        'aufschließen. Erst dann kennt das Schloss seine Endpunkte wieder.</span></div>' +
-        (many ? '<div class="knauf sm">' + icon('alert', 18) + '<span><b>Mehrfach übernommen.</b> Das Schloss kann dabei durcheinanderkommen – Werte prüfen, ' +
-          'einmal übernehmen und dann über die Tasten am Schloss zu- und aufschließen.</span></div>' : '') +
-        '<div class="foot">' + btn('press', 'Am Schloss übernehmen', 'b pri', 'button/Lock Settings _Apply_') + '</div>');
+      h += card('<h3>' + T('Schlossantrieb einstellen') + '</h3><p class="muted">' + T('Nach einem Werksreset oder Umbau nötig. Das Schloss muss verbunden sein. ' +
+        'Alle drei Werte werden zusammen ans Schloss geschickt – falsche Werte vertauschen Auf/Zu oder lassen den Motor lange laufen.') + '</p>' +
+        choiceMap('select/Lock Settings Close Direction', T('Schließrichtung'), { Left: T('Links'), Right: T('Rechts') }) +
+        '<p class="muted small">' + T('Richtung, in die der Knauf zum Zuschließen gedreht wird (von innen gesehen).') + '</p>' +
+        choiceMap('select/Lock Settings Key Position', T('Schlüsselposition'), { Vertical: T('Senkrecht'), Horizontal: T('Waagerecht') }) +
+        '<p class="muted small">' + T('Stellung des Schlüssels, in der er sich abziehen lässt.') + '</p>' +
+        choiceMap('select/Lock Settings Turns', T('Umdrehungen'), { 1: '1', 2: '2', 3: '3', 4: '4' }) +
+        '<p class="muted small">' + T('Volle Umdrehungen von ganz auf bis ganz zu.') + '</p>' +
+        '<div class="knauf sm">' + icon('alert', 18) + '<span>' + T('<b>Danach kalibrieren:</b> im eingebauten Zustand einmal über die Tasten am Schloss zu- und wieder ' +
+        'aufschließen. Erst dann kennt das Schloss seine Endpunkte wieder.') + '</span></div>' +
+        (many ? '<div class="knauf sm">' + icon('alert', 18) + '<span>' + T('<b>Mehrfach übernommen.</b> Das Schloss kann dabei durcheinanderkommen – Werte prüfen, ' +
+          'einmal übernehmen und dann über die Tasten am Schloss zu- und aufschließen.') + '</span></div>' : '') +
+        '<div class="foot">' + btn('press', T('Am Schloss übernehmen'), 'b pri', 'button/Lock Settings _Apply_') + '</div>');
     }
     return h;
   }
@@ -822,42 +852,42 @@
     let body = '', foot = '';
     const uidNow = (txt('text_sensor/Pairing-Info').match(/User (\d+)/) || [])[1];
     if (w.step === 'mode') {
-      body = '<p class="q">Wie soll gekoppelt werden?</p>' +
-        '<div class="pick"><b>Schloss behalten (ohne Reset)</b><span>Der ESP wird als weiterer Benutzer angelernt. Alles andere im Schloss bleibt: Einstellungen, ' +
-        'Eqiva-App auf den Handys, weitere Benutzer. Das Schloss vergibt den nächsten freien Platz (es hat 8, User 0–7).' +
-        (uidNow !== undefined ? ' Bisher gekoppelt: <b>User ' + esc(uidNow) + '</b> – dieser Platz bleibt im Schloss belegt, bis er in der Eqiva-App (Benutzerverwaltung) gelöscht wird.' : '') +
-        '</span><div class="foot">' + btn('p-keep', 'Ohne Reset koppeln', 'b pri') + '</div></div>' +
-        '<div class="pick"><b>Schloss zurücksetzen (Werksreset)</b><span>Für ein gebrauchtes Schloss, wenn alle Plätze belegt sind oder sich das Schloss falsch verhält. ' +
-        '<b>Alle Benutzer und Einstellungen im Schloss werden gelöscht</b> – auch die Eqiva-App auf den Handys muss danach neu gekoppelt werden. Die Keycard bleibt gültig.</span>' +
-        '<div class="foot">' + btn('p-reset', 'Mit Werksreset', 'b') + '</div></div>';
-      foot = btn('p-close', 'Abbrechen', 'b');
+      body = '<p class="q">' + T('Wie soll gekoppelt werden?') + '</p>' +
+        '<div class="pick"><b>' + T('Schloss behalten (ohne Reset)') + '</b><span>' + T('Der ESP wird als weiterer Benutzer angelernt. Alles andere im Schloss bleibt: Einstellungen, ' +
+        'Eqiva-App auf den Handys, weitere Benutzer. Das Schloss vergibt den nächsten freien Platz (es hat 8, User 0–7).') +
+        (uidNow !== undefined ? T(' Bisher gekoppelt: <b>User {0}</b> – dieser Platz bleibt im Schloss belegt, bis er in der Eqiva-App (Benutzerverwaltung) gelöscht wird.', esc(uidNow)) : '') +
+        '</span><div class="foot">' + btn('p-keep', T('Ohne Reset koppeln'), 'b pri') + '</div></div>' +
+        '<div class="pick"><b>' + T('Schloss zurücksetzen (Werksreset)') + '</b><span>' + T('Für ein gebrauchtes Schloss, wenn alle Plätze belegt sind oder sich das Schloss falsch verhält. ' +
+        '<b>Alle Benutzer und Einstellungen im Schloss werden gelöscht</b> – auch die Eqiva-App auf den Handys muss danach neu gekoppelt werden. Die Keycard bleibt gültig.') + '</span>' +
+        '<div class="foot">' + btn('p-reset', T('Mit Werksreset'), 'b') + '</div></div>';
+      foot = btn('p-close', T('Abbrechen'), 'b');
     } else if (w.step === 'reset') {
-      body = '<p class="q">Werksreset am Schloss</p>' +
-        '<ol class="steps"><li>Batteriedeckel abziehen und <b>eine</b> Batterie herausnehmen.</li>' +
-        '<li>Taste <b>Verriegeln</b> gedrückt halten und dabei die Batterie wieder einsetzen. Halten, bis die LED <b>schnell orange blinkt</b> (ca. 4 s), dann loslassen.</li>' +
-        '<li><b>Verriegeln</b> erneut ca. 4 s halten, bis die LED <b>grün</b> leuchtet.</li>' +
-        '<li>Das Schloss fährt einmal auf „offen“ und startet neu.</li></ol>' +
-        '<div class="knauf sm">' + icon('alert', 18) + '<span><b>Nach dem Koppeln:</b> unter „Schlossantrieb einstellen“ Richtung, Schlüsselposition und Umdrehungen ' +
-        'übernehmen und danach einmal über die Tasten am Schloss zu- und aufschließen (Kalibrierung).</span></div>';
-      foot = btn('p-mode', 'Zurück', 'b') + btn('p-resetdone', 'Reset erledigt – weiter', 'b pri');
+      body = '<p class="q">' + T('Werksreset am Schloss') + '</p>' +
+        '<ol class="steps"><li>' + T('Batteriedeckel abziehen und <b>eine</b> Batterie herausnehmen.') + '</li>' +
+        '<li>' + T('Taste <b>Verriegeln</b> gedrückt halten und dabei die Batterie wieder einsetzen. Halten, bis die LED <b>schnell orange blinkt</b> (ca. 4 s), dann loslassen.') + '</li>' +
+        '<li>' + T('<b>Verriegeln</b> erneut ca. 4 s halten, bis die LED <b>grün</b> leuchtet.') + '</li>' +
+        '<li>' + T('Das Schloss fährt einmal auf „offen“ und startet neu.') + '</li></ol>' +
+        '<div class="knauf sm">' + icon('alert', 18) + '<span>' + T('<b>Nach dem Koppeln:</b> unter „Schlossantrieb einstellen“ Richtung, Schlüsselposition und Umdrehungen ' +
+        'übernehmen und danach einmal über die Tasten am Schloss zu- und aufschließen (Kalibrierung).') + '</span></div>';
+      foot = btn('p-mode', T('Zurück'), 'b') + btn('p-resetdone', T('Reset erledigt – weiter'), 'b pri');
     } else if (w.step === 0) {
-      body = '<p class="q">Schloss ist bereits gekoppelt</p><div class="sum">' + row('Pairing', txt('text_sensor/Pairing-Info', '–')) + '</div>' +
-        '<p>Erneut koppeln legt im Schloss einen <b>weiteren Benutzer</b> an (das Schloss hat nur wenige Plätze, User 0–7).</p>' +
-        '<p class="muted">Für ein <b>anderes Schloss</b> vorher „Kopplung entfernen“. Scheitert das neue Pairing, bleibt die bisherige Kopplung erhalten.</p>';
-      foot = btn('p-close', 'Abbrechen', 'b') + btn('p-force', 'Trotzdem koppeln', 'b pri');
+      body = '<p class="q">' + T('Schloss ist bereits gekoppelt') + '</p><div class="sum">' + row('Pairing', TF(txt('text_sensor/Pairing-Info', '–'))) + '</div>' +
+        '<p>' + T('Erneut koppeln legt im Schloss einen <b>weiteren Benutzer</b> an (das Schloss hat nur wenige Plätze, User 0–7).') + '</p>' +
+        '<p class="muted">' + T('Für ein <b>anderes Schloss</b> vorher „Kopplung entfernen“. Scheitert das neue Pairing, bleibt die bisherige Kopplung erhalten.') + '</p>';
+      foot = btn('p-close', T('Abbrechen'), 'b') + btn('p-force', T('Trotzdem koppeln'), 'b pri');
     } else if (w.step === 1) {
-      body = '<p class="q">Card Key eintragen</p>' +
-        '<ol class="steps"><li>QR-Code auf der Keycard mit der Handy-Kamera oder Google Lens scannen.</li><li>Den Text (beginnt mit <b>M001A…</b>) kopieren.</li><li>Hier einfügen (lange tippen → Einfügen).</li></ol>' +
-        '<label class="fld"><span class="lbl">QR-Text der Keycard</span><textarea rows="3" data-c="pair-key" data-k="pair-key" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="M001A…">' + esc(w.key) + '</textarea></label>' +
-        (ck ? '<div class="sum">' + row('MAC-Adresse', ck.mac) + row('Seriennummer', ck.sn) + '</div>' :
-          (w.key.trim() ? '<p class="note">Das ist kein vollständiger QR-Text – er beginnt mit „M“, enthält ein „K“ an Stelle 14 und ist mindestens 46 Zeichen lang.</p>' : ''));
-      foot = btn('p-close', 'Abbrechen', 'b') + btn('p-next', 'Weiter', 'b pri' + (ck ? '' : ' dis'), undefined, ck ? '' : ' aria-disabled="true"');
+      body = '<p class="q">' + T('Card Key eintragen') + '</p>' +
+        '<ol class="steps"><li>' + T('QR-Code auf der Keycard mit der Handy-Kamera oder Google Lens scannen.') + '</li><li>' + T('Den Text (beginnt mit <b>M001A…</b>) kopieren.') + '</li><li>' + T('Hier einfügen (lange tippen → Einfügen).') + '</li></ol>' +
+        '<label class="fld"><span class="lbl">' + T('QR-Text der Keycard') + '</span><textarea rows="3" data-c="pair-key" data-k="pair-key" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="M001A…">' + esc(w.key) + '</textarea></label>' +
+        (ck ? '<div class="sum">' + row(T('MAC-Adresse'), ck.mac) + row(T('Seriennummer'), ck.sn) + '</div>' :
+          (w.key.trim() ? '<p class="note">' + T('Das ist kein vollständiger QR-Text – er beginnt mit „M“, enthält ein „K“ an Stelle 14 und ist mindestens 46 Zeichen lang.') + '</p>' : ''));
+      foot = btn('p-close', T('Abbrechen'), 'b') + btn('p-next', T('Weiter'), 'b pri' + (ck ? '' : ' dis'), undefined, ck ? '' : ' aria-disabled="true"');
     } else if (w.step === 2) {
-      body = '<p class="q">Schloss in den Pairing-Modus bringen</p>' +
+      body = '<p class="q">' + T('Schloss in den Pairing-Modus bringen') + '</p>' +
         '<div class="live"><div class="ring2 rs-orange pulse">' + icon('lock', 44) + '</div>' +
-        '<p>Am Schloss die Taste <b>Öffnen</b> ca. <b>5 s</b> halten, bis die LED <b>schnell orange blinkt</b>.</p>' +
-        '<p class="muted">Dann sofort „Pairing starten“ drücken (der Pairing-Modus endet nach kurzer Zeit).</p></div>';
-      foot = btn('p-back', 'Zurück', 'b') + btn('p-start', 'Pairing starten', 'b pri');
+        '<p>' + T('Am Schloss die Taste <b>Öffnen</b> ca. <b>5 s</b> halten, bis die LED <b>schnell orange blinkt</b>.') + '</p>' +
+        '<p class="muted">' + T('Dann sofort „Pairing starten“ drücken (der Pairing-Modus endet nach kurzer Zeit).') + '</p></div>';
+      foot = btn('p-back', T('Zurück'), 'b') + btn('p-start', T('Pairing starten'), 'b pri');
     } else {
       const info = txt('text_sensor/Pairing-Info'), st = txt('text_sensor/Einrichtungsstatus');
       const age = Date.now() - w.started;
@@ -870,30 +900,30 @@
       if (!w.result && age > 70000) w.result = 'timeout';
       if (w.result === 'ok') {
         const uid = (st.match(/gekoppelt wurde User (\d+)/) || [])[1];
-        body = '<div class="live"><div class="ring2 rs-ok">' + icon('check', 48) + '</div><p class="hl2">Gekoppelt</p><p>' + esc(info) + '</p>' +
-          '<p class="muted">' + esc(st) + '</p>' +
-          '<p class="muted small">Ein neu gekoppeltes Schloss meldet „unbekannt“, bis es sich einmal bewegt hat – dann einmal Zu oder Auf drücken.</p></div>' +
-          (w.reset ? '<div class="knauf sm">' + icon('alert', 18) + '<span><b>Jetzt noch:</b> „Schlossantrieb einstellen“ (unter Einstellungen) übernehmen und einmal über die Tasten am Schloss zu- und aufschließen.</span></div>' : '') +
-          (uid !== undefined ? '<p class="note">Die eingestellte User-ID passt nicht – bitte übernehmen.</p>' + '<div class="foot">' + btn('fixuid', 'User ' + uid + ' übernehmen', 'b pri', uid) + '</div>' : '');
-        foot = btn('p-close', 'Fertig', 'b pri');
+        body = '<div class="live"><div class="ring2 rs-ok">' + icon('check', 48) + '</div><p class="hl2">' + T('Gekoppelt') + '</p><p>' + esc(TF(info)) + '</p>' +
+          '<p class="muted">' + esc(TF(st)) + '</p>' +
+          '<p class="muted small">' + T('Ein neu gekoppeltes Schloss meldet „unbekannt“, bis es sich einmal bewegt hat – dann einmal Zu oder Auf drücken.') + '</p></div>' +
+          (w.reset ? '<div class="knauf sm">' + icon('alert', 18) + '<span>' + T('<b>Jetzt noch:</b> „Schlossantrieb einstellen“ (unter Einstellungen) übernehmen und einmal über die Tasten am Schloss zu- und aufschließen.') + '</span></div>' : '') +
+          (uid !== undefined ? '<p class="note">' + T('Die eingestellte User-ID passt nicht – bitte übernehmen.') + '</p>' + '<div class="foot">' + btn('fixuid', T('User {0} übernehmen', uid), 'b pri', uid) + '</div>' : '');
+        foot = btn('p-close', T('Fertig'), 'b pri');
       } else if (w.result === 'locked') {
-        body = '<div class="live"><div class="ring2 rs-err">' + icon('shield', 44) + '</div><p class="hl2">Pairing gesperrt</p>' +
-          '<p>Koppeln geht erst, wenn für die Web-App Benutzer und Passwort eingerichtet sind.</p></div>';
-        foot = btn('p-close', 'Schließen', 'b pri');
+        body = '<div class="live"><div class="ring2 rs-err">' + icon('shield', 44) + '</div><p class="hl2">' + T('Pairing gesperrt') + '</p>' +
+          '<p>' + T('Koppeln geht erst, wenn für die Web-App Benutzer und Passwort eingerichtet sind.') + '</p></div>';
+        foot = btn('p-close', T('Schließen'), 'b pri');
       } else if (w.result === 'timeout') {
-        body = '<div class="live"><div class="ring2 rs-err">' + icon('alert', 44) + '</div><p class="hl2">Pairing nicht bestätigt</p>' +
-          '<p>Vermutlich war der Pairing-Modus schon vorbei. Öffnen-Taste erneut ca. 5 s halten, bis die LED schnell orange blinkt, und <b>sofort</b> „Pairing starten“ drücken. Der ESP sollte nah am Schloss sein.</p>' +
-          (w.kept ? '<p class="muted">Die bisherige Kopplung ist erhalten geblieben.</p>' : '') +
-          '<p class="muted">' + esc(st) + '</p></div>';
-        foot = btn('p-close', 'Schließen', 'b') + btn('p-retry', 'Nochmal versuchen', 'b pri');
+        body = '<div class="live"><div class="ring2 rs-err">' + icon('alert', 44) + '</div><p class="hl2">' + T('Pairing nicht bestätigt') + '</p>' +
+          '<p>' + T('Vermutlich war der Pairing-Modus schon vorbei. Öffnen-Taste erneut ca. 5 s halten, bis die LED schnell orange blinkt, und <b>sofort</b> „Pairing starten“ drücken. Der ESP sollte nah am Schloss sein.') + '</p>' +
+          (w.kept ? '<p class="muted">' + T('Die bisherige Kopplung ist erhalten geblieben.') + '</p>' : '') +
+          '<p class="muted">' + esc(TF(st)) + '</p></div>';
+        foot = btn('p-close', T('Schließen'), 'b') + btn('p-retry', T('Nochmal versuchen'), 'b pri');
       } else {
-        body = '<div class="live"><div class="ring2 pulse">' + icon('spin', 44) + '</div><p class="hl2">Pairing läuft …</p>' +
-          '<p class="muted">' + esc(st || '…') + '</p><p class="muted small">' + Math.round(age / 1000) + ' s</p></div>';
-        foot = has('button/Pairing abbrechen') ? btn('p-cancel', 'Pairing abbrechen', 'b') : btn('p-close', 'Ausblenden', 'b');
+        body = '<div class="live"><div class="ring2 pulse">' + icon('spin', 44) + '</div><p class="hl2">' + T('Pairing läuft …') + '</p>' +
+          '<p class="muted">' + esc(TF(st) || '…') + '</p><p class="muted small">' + Math.round(age / 1000) + ' s</p></div>';
+        foot = has('button/Pairing abbrechen') ? btn('p-cancel', T('Pairing abbrechen'), 'b') : btn('p-close', T('Ausblenden'), 'b');
       }
     }
     const sn = typeof w.step === 'number' ? w.step : 0;
-    return card('<div class="headrow"><h2>Schloss koppeln</h2><span class="muted">' + (sn ? 'Schritt ' + sn + ' von 3' : '') + '</span></div>' +
+    return card('<div class="headrow"><h2>' + T('Schloss koppeln') + '</h2><span class="muted">' + (sn ? T('Schritt {0} von {1}', sn, 3) : '') + '</span></div>' +
       '<div class="prog"><div style="width:' + (sn / 3 * 100) + '%"></div></div>' + body + '<div class="foot">' + foot + '</div>', 'wiz');
   }
 
@@ -911,42 +941,42 @@
   }
   function beDaysText(v) {
     const t = dayToUnix(v);
-    if (!t) return v ? 'Datum in der Zukunft?' : '';
+    if (!t) return v ? T('Datum in der Zukunft?') : '';
     const d = Math.floor((Date.now() / 1000 - t) / 86400);
-    return d <= 0 ? '= heute' : d === 1 ? '= vor 1 Tag' : '= vor ' + d + ' Tagen';
+    return d <= 0 ? T('= heute') : d === 1 ? T('= vor 1 Tag') : T('= vor {0} Tagen', d);
   }
   function viewBattery() {
     if (!has('button/Batterien gewechselt')) return '';
     const b = battInfo() || { since: 0, motor: 0, conn: 0, hist: [] };
     const now = Date.now() / 1000, low = on('binary_sensor/Batterie schwach');
     const m = has('sensor/Motorläufe') ? val('sensor/Motorläufe', b.motor) : b.motor, c = has('sensor/Verbindungsaufbauten') ? val('sensor/Verbindungsaufbauten', b.conn) : b.conn;
-    let h = '<div class="headrow"><h3>Batterie</h3>' + (S.bedit ? '' : btn('be-open', icon('edit', 15) + 'Bearbeiten', 'href')) + '</div>' +
-      '<p class="since">' + (b.since ? 'Aktuelle Batterien seit <b>' + fmtDate(b.since, true) + '</b> · ' + days(b.since, now) + ' im Gerät' : 'Gezählt ab dem ersten Start mit Uhrzeit') +
-      (has('binary_sensor/Batterie schwach') ? ' · Zustand <b class="' + (low ? 'bad' : 'ok') + '">' + (low ? 'schwach' : 'OK') + '</b>' : '') + '</p>';
+    let h = '<div class="headrow"><h3>' + T('Batterie') + '</h3>' + (S.bedit ? '' : btn('be-open', icon('edit', 15) + T('Bearbeiten'), 'href')) + '</div>' +
+      '<p class="since">' + (b.since ? T('Aktuelle Batterien seit <b>{0}</b> · {1} im Gerät', fmtDate(b.since, true), days(b.since, now)) : T('Gezählt ab dem ersten Start mit Uhrzeit')) +
+      (has('binary_sensor/Batterie schwach') ? T(' · Zustand ') + '<b class="' + (low ? 'bad' : 'ok') + '">' + (low ? T('schwach') : 'OK') + '</b>' : '') + '</p>';
     if (S.bedit) {
       const e = S.bedit;
-      h += '<div class="bedit"><b>Aktuellen Batteriesatz bearbeiten</b><span class="muted small">Z. B. wenn die Batterien schon vor dem Update drin waren. Der ESP zählt von diesen Werten aus weiter.</span>' +
-        '<label class="fld"><span class="lbl">Eingelegt am</span><span class="bedate"><input type="date" data-c="be-date" data-k="be-date" value="' + esc(e.date) + '" max="' + isoDay(now) + '">' +
+      h += '<div class="bedit"><b>' + T('Aktuellen Batteriesatz bearbeiten') + '</b><span class="muted small">' + T('Z. B. wenn die Batterien schon vor dem Update drin waren. Der ESP zählt von diesen Werten aus weiter.') + '</span>' +
+        '<label class="fld"><span class="lbl">' + T('Eingelegt am') + '</span><span class="bedate"><input type="date" data-c="be-date" data-k="be-date" value="' + esc(e.date) + '" max="' + isoDay(now) + '">' +
           '<span class="bedays">' + esc(beDaysText(e.date)) + '</span></span></label>' +
-        '<label class="fld"><span class="lbl">Motorläufe bisher</span><input type="number" inputmode="numeric" min="0" step="1" data-c="be-motor" data-k="be-motor" value="' + esc(e.motor) + '"></label>' +
-        '<label class="fld"><span class="lbl">Verbindungen bisher <i>(optional)</i></span><input type="number" inputmode="numeric" min="0" step="1" data-c="be-conn" data-k="be-conn" value="' + esc(e.conn) +
-          '" placeholder="leer = bleibt bei ' + esc(fmtInt(c)) + '"></label>' +
-        '<div class="foot">' + btn('be-cancel', 'Abbrechen', 'b') + btn('be-save', 'Speichern', 'b pri') + '</div></div>';
+        '<label class="fld"><span class="lbl">' + T('Motorläufe bisher') + '</span><input type="number" inputmode="numeric" min="0" step="1" data-c="be-motor" data-k="be-motor" value="' + esc(e.motor) + '"></label>' +
+        '<label class="fld"><span class="lbl">' + T('Verbindungen bisher <i>(optional)</i>') + '</span><input type="number" inputmode="numeric" min="0" step="1" data-c="be-conn" data-k="be-conn" value="' + esc(e.conn) +
+          '" placeholder="' + esc(T('leer = bleibt bei {0}', fmtInt(c))) + '"></label>' +
+        '<div class="foot">' + btn('be-cancel', T('Abbrechen'), 'b') + btn('be-save', T('Speichern'), 'b pri') + '</div></div>';
     } else {
-      h += '<div class="bcur"><div><span>Motorläufe</span><b>' + fmtInt(m) + '</b></div><div><span>Verbindungen</span><b>' + fmtInt(c) + '</b></div><div><span>Tage</span><b>' +
+      h += '<div class="bcur"><div><span>' + T('Motorläufe') + '</span><b>' + fmtInt(m) + '</b></div><div><span>' + T('Verbindungen') + '</span><b>' + fmtInt(c) + '</b></div><div><span>' + T('Tage') + '</span><b>' +
         (b.since ? Math.max(0, Math.floor((now - b.since) / 86400)) : '–') + '</b></div></div>';
       h += S.confirm === 'batt' ?
-        '<div class="bconf"><b>Batterien gewechselt?</b><span>Die Zähler werden auf 0 gesetzt, der jetzige Satz kommt in den Verlauf (' + (b.since ? fmtDate(b.since) + '–' + fmtDate(now, true) + ' · ' : '') +
-          fmtInt(m) + ' Motorläufe · ' + fmtInt(c) + ' Verbindungen).</span><div class="foot">' + btn('no-batt', 'Abbrechen', 'b') + btn('batt', 'Ja, gewechselt', 'b pri') + '</div></div>' :
-        btn('ask-batt', icon('battery', 18) + 'Batterien gewechselt', 'b bwide');
+        '<div class="bconf"><b>' + T('Batterien gewechselt?') + '</b><span>' + T('Die Zähler werden auf 0 gesetzt, der jetzige Satz kommt in den Verlauf ({0}{1} Motorläufe · {2} Verbindungen).',
+          b.since ? fmtDate(b.since) + '–' + fmtDate(now, true) + ' · ' : '', fmtInt(m), fmtInt(c)) + '</span><div class="foot">' + btn('no-batt', T('Abbrechen'), 'b') + btn('batt', T('Ja, gewechselt'), 'b pri') + '</div></div>' :
+        btn('ask-batt', icon('battery', 18) + T('Batterien gewechselt'), 'b bwide');
     }
     if (b.hist.length) {
       const span = (x) => (x.start ? fmtDate(x.start, x.end && new Date(x.start * 1000).getFullYear() !== new Date(x.end * 1000).getFullYear()) : '?') + ' – ' + fmtDate(x.end, true);
-      h += '<h4 class="bh">Letzte Batteriewechsel</h4><div class="bhist">' + b.hist.map((x, i) => S.confirm === 'bdel' + i ?
-        '<div class="ask"><span class="sq">Wechsel ' + esc(span(x)) + ' löschen?</span>' + btn('batt-nodel', 'Abbrechen', 'b sm') + btn('batt-del', 'Löschen', 'b sm danger', i) + '</div>' :
-        '<div><span class="bht"><b>' + span(x) + (x.start && x.end ? ' · ' + days(x.start, x.end) : '') + '</b><span><strong>' + fmtInt(x.motor) + '</strong> Motorläufe · <strong>' +
-          fmtInt(x.conn) + '</strong> Verbindungen</span></span>' +
-          '<button type="button" class="sdel" data-a="batt-askdel" data-x="' + i + '" aria-label="Batteriewechsel ' + esc(span(x)) + ' löschen"' + (S.busy ? ' disabled' : '') + '>' + icon('trash', 18) + '</button></div>').join('') + '</div>';
+      h += '<h4 class="bh">' + T('Letzte Batteriewechsel') + '</h4><div class="bhist">' + b.hist.map((x, i) => S.confirm === 'bdel' + i ?
+        '<div class="ask"><span class="sq">' + T('Wechsel {0} löschen?', esc(span(x))) + '</span>' + btn('batt-nodel', T('Abbrechen'), 'b sm') + btn('batt-del', T('Löschen'), 'b sm danger', i) + '</div>' :
+        '<div><span class="bht"><b>' + span(x) + (x.start && x.end ? ' · ' + days(x.start, x.end) : '') + '</b><span>' + T('<strong>{0}</strong> Motorläufe · <strong>{1}</strong> Verbindungen', fmtInt(x.motor),
+          fmtInt(x.conn)) + '</span></span>' +
+          '<button type="button" class="sdel" data-a="batt-askdel" data-x="' + i + '" aria-label="' + esc(T('Batteriewechsel {0} löschen', span(x))) + '"' + (S.busy ? ' disabled' : '') + '>' + icon('trash', 18) + '</button></div>').join('') + '</div>';
     }
     return card(h);
   }
@@ -976,13 +1006,13 @@
     const url = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' }));
     const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
-    toast(Object.keys(d.settings).length + ' Einstellungen gesichert (ohne Schlüssel)');
+    toast(T('{0} Einstellungen gesichert (ohne Schlüssel)', Object.keys(d.settings).length));
   }
   // Datei prüfen und Änderungen gegenüber dem jetzigen Stand ermitteln (nur geänderte Werte werden geschickt)
   function bkPrepare(text) {
     let d;
-    try { d = JSON.parse(text); } catch (e) { return { err: 'Die Datei ist keine gültige Sicherung (kein JSON).' }; }
-    if (!d || d.format !== 'eqiva-smart-lock-settings' || typeof d.settings !== 'object') return { err: 'Die Datei ist keine Sicherung dieser Web-App.' };
+    try { d = JSON.parse(text); } catch (e) { return { err: T('Die Datei ist keine gültige Sicherung (kein JSON).') }; }
+    if (!d || d.format !== 'eqiva-smart-lock-settings' || typeof d.settings !== 'object') return { err: T('Die Datei ist keine Sicherung dieser Web-App.') };
     const changes = [], missing = [];
     Object.keys(d.settings).forEach((id) => {
       if (BK_SKIP.test(id) || !BK_DOMAINS.includes(id.slice(0, id.indexOf('/')))) return;   // Schlüssel o. Ä. nie übernehmen
@@ -1007,26 +1037,26 @@
     return st;
   }
   function viewBackup() {
-    const label = (id) => id.slice(id.indexOf('/') + 1);
-    const fmt = (v) => v === true ? 'an' : v === false ? 'aus' : v === '' ? '(leer)' : String(v);
-    let h = '<h3>Sicherung</h3><p class="muted small">Exportiert alle Einstellungen, Zeitpläne und den Batterie-Verlauf als Datei – <b>ohne Schlüssel</b> und ohne Kopplung. ' +
-      'Mit der Datei lässt sich also keine Tür öffnen. Nach dem Einspielen das Schloss bei Bedarf neu pairen; die Finger bleiben im Sensor gespeichert.</p>';
+    const label = (id) => TF(id.slice(id.indexOf('/') + 1));
+    const fmt = (v) => v === true ? T('an') : v === false ? T('aus') : v === '' ? T('(leer)') : TF(String(v));
+    let h = '<h3>' + T('Sicherung') + '</h3><p class="muted small">' + T('Exportiert alle Einstellungen, Zeitpläne und den Batterie-Verlauf als Datei – <b>ohne Schlüssel</b> und ohne Kopplung. ' +
+      'Mit der Datei lässt sich also keine Tür öffnen. Nach dem Einspielen das Schloss bei Bedarf neu pairen; die Finger bleiben im Sensor gespeichert.') + '</p>';
     const imp = S.imp;
     if (imp && imp.err) {
-      h += '<div class="bconf"><b>Einspielen nicht möglich</b><span>' + esc(imp.err) + '</span><div class="foot">' + btn('imp-cancel', 'OK', 'b') + '</div></div>';
+      h += '<div class="bconf"><b>' + T('Einspielen nicht möglich') + '</b><span>' + esc(imp.err) + '</span><div class="foot">' + btn('imp-cancel', 'OK', 'b') + '</div></div>';
     } else if (imp) {
       const b = imp.battData, other = imp.d.device && S.title && imp.d.device !== S.title;
-      h += '<div class="bedit"><b>Sicherung einspielen?</b><span class="muted small">Vom ' + esc(new Date(imp.d.exported).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })) +
+      h += '<div class="bedit"><b>' + T('Sicherung einspielen?') + '</b><span class="muted small">' + T('Vom ') + esc(new Date(imp.d.exported).toLocaleString(LOC, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })) +
         (imp.d.device ? ' · ' + esc(imp.d.device) : '') + (imp.d.app ? ' · App ' + esc(imp.d.app) : '') + '</span>' +
-        (other ? '<div class="knauf sm">' + icon('alert', 18) + '<span>Die Sicherung stammt von „' + esc(imp.d.device) + '“, dieses Gerät heißt „' + esc(S.title) + '“.</span></div>' : '') +
+        (other ? '<div class="knauf sm">' + icon('alert', 18) + '<span>' + T('Die Sicherung stammt von „{0}“, dieses Gerät heißt „{1}“.', esc(imp.d.device), esc(S.title)) + '</span></div>' : '') +
         (imp.changes.length ? '<div class="bkl">' + imp.changes.map((c) => '<div><span>' + esc(label(c.id)) + '</span><span><s>' + esc(fmt(c.cur)) + '</s> → <b>' + esc(fmt(c.v)) + '</b></span></div>').join('') + '</div>' :
-          '<span>Alle Einstellungen sind schon auf diesem Stand.</span>') +
-        (b ? '<div class="row"><span>Batterie-Daten übernehmen<small class="muted"> seit ' + esc(fmtDate(b.since, true)) + ' · ' + esc(fmtInt(b.motor)) + ' Motorläufe · ' + ((b.hist || []).length) + ' Wechsel</small></span>' +
-          '<button type="button" class="sw' + (imp.batt ? ' on' : '') + '" role="switch" aria-checked="' + imp.batt + '" aria-label="Batterie-Daten übernehmen" data-a="imp-batt"><span></span></button></div>' : '') +
-        (imp.missing.length ? '<span class="muted small">' + imp.missing.length + ' Einträge gibt es auf diesem Gerät nicht (z. B. Paket nicht aktiv) – werden übersprungen.</span>' : '') +
-        '<div class="foot">' + btn('imp-cancel', 'Abbrechen', 'b') + btn('imp-apply', 'Einspielen', 'b pri', undefined, (imp.changes.length || (b && imp.batt)) ? '' : ' disabled') + '</div></div>';
+          '<span>' + T('Alle Einstellungen sind schon auf diesem Stand.') + '</span>') +
+        (b ? '<div class="row"><span>' + T('Batterie-Daten übernehmen') + '<small class="muted">' + T(' seit {0} · {1} Motorläufe · {2} Wechsel', esc(fmtDate(b.since, true)), esc(fmtInt(b.motor)), (b.hist || []).length) + '</small></span>' +
+          '<button type="button" class="sw' + (imp.batt ? ' on' : '') + '" role="switch" aria-checked="' + imp.batt + '" aria-label="' + T('Batterie-Daten übernehmen') + '" data-a="imp-batt"><span></span></button></div>' : '') +
+        (imp.missing.length ? '<span class="muted small">' + T('{0} Einträge gibt es auf diesem Gerät nicht (z. B. Paket nicht aktiv) – werden übersprungen.', imp.missing.length) + '</span>' : '') +
+        '<div class="foot">' + btn('imp-cancel', T('Abbrechen'), 'b') + btn('imp-apply', T('Einspielen'), 'b pri', undefined, (imp.changes.length || (b && imp.batt)) ? '' : ' disabled') + '</div></div>';
     } else {
-      h += '<div class="foot">' + btn('bk-export', icon('download', 18) + 'Exportieren', 'b') + btn('imp-pick', icon('upload', 18) + 'Einspielen', 'b') + '</div>' +
+      h += '<div class="foot">' + btn('bk-export', icon('download', 18) + T('Exportieren'), 'b') + btn('imp-pick', icon('upload', 18) + T('Einspielen'), 'b') + '</div>' +
         '<input type="file" accept=".json,application/json" data-c="imp-file" hidden>';
     }
     return card(h);
@@ -1034,11 +1064,15 @@
   // Darstellung auf diesem Gerät (im Browser gespeichert)
   function viewDisplay() {
     const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const hint = { auto: reduced ? 'Dein Gerät wünscht weniger Bewegung – die Animationen laufen deshalb langsam.' : 'Normale Geschwindigkeit. Wünscht das Gerät weniger Bewegung, laufen sie langsam statt gar nicht.',
-      on: 'Immer normale Geschwindigkeit, auch wenn das Gerät weniger Bewegung wünscht.', slow: 'Etwa ein Drittel der normalen Geschwindigkeit.', off: 'Keine Lichtimpulse und kein Leuchten, der Bügel springt ohne Fahrt.' }[S.anim] || '';
-    return card('<h3>Darstellung auf diesem Gerät</h3><div class="fld"><span class="lbl">Animationen (Schloss)</span><div class="seg seg4">' +
+    const hint = T({ auto: reduced ? 'Dein Gerät wünscht weniger Bewegung – die Animationen laufen deshalb langsam.' : 'Normale Geschwindigkeit. Wünscht das Gerät weniger Bewegung, laufen sie langsam statt gar nicht.',
+      on: 'Immer normale Geschwindigkeit, auch wenn das Gerät weniger Bewegung wünscht.', slow: 'Etwa ein Drittel der normalen Geschwindigkeit.', off: 'Keine Lichtimpulse und kein Leuchten, der Bügel springt ohne Fahrt.' }[S.anim] || '');
+    return card('<h3>' + T('Darstellung auf diesem Gerät') + '</h3>' +
+      '<div class="fld"><span class="lbl">' + T('Sprache') + '</span><div class="seg">' +
+      [['de', 'Deutsch'], ['en', 'English']].map((o) => '<button type="button" class="' + (LANG === o[0] ? 'sel' : '') + '" data-a="lang" data-x="' + o[0] + '" aria-pressed="' + (LANG === o[0]) + '">' + o[1] + '</button>').join('') +
+      '</div></div>' +
+      '<div class="fld"><span class="lbl">' + T('Animationen (Schloss)') + '</span><div class="seg seg4">' +
       ANIM.map((o) => '<button type="button" class="' + (S.anim === o[0] ? 'sel' : '') + '" data-a="anim" data-x="' + o[0] + '" aria-pressed="' + (S.anim === o[0]) + '">' + o[1] + '</button>').join('') +
-      '</div></div><p class="muted small">' + esc(hint) + ' Gilt nur für diesen Browser.</p>');
+      '</div></div><p class="muted small">' + esc(hint) + T(' Gilt nur für diesen Browser.') + '</p>');
   }
   // ---------------------------------------------------------------- Zugang, WLAN, Update (ab 3.8.0)
   // Web-Zugang: "YAML" (fest in der Gerätedatei), "an (Benutzer …)" oder "aus" (dann nur die Einrichtungsseite)
@@ -1058,9 +1092,9 @@
     const m = t.match(/(\d+) KB/); return m ? +m[1] : 0;
   }
   const smallFlash = () => { const kb = layoutKb(); return kb > 0 && kb < LARGE_KB; };
-  const flashSteps = () => '<ol class="steps"><li><b>Sicherung herunterladen</b> (Einstellungen → Sicherung → Exportieren).</li>' +
-    '<li><b>Einmal per USB flashen</b> mit großer Speicheraufteilung – dabei wird der Speicher des ESP gelöscht.</li>' +
-    '<li><b>Sicherung einspielen</b> und das Schloss <b>neu anlernen</b> (ohne Werksreset). Den Schlüssel zum Schloss enthält die Sicherung nicht.</li></ol>';
+  const flashSteps = () => '<ol class="steps"><li>' + T('<b>Sicherung herunterladen</b> (Einstellungen → Sicherung → Exportieren).') + '</li>' +
+    '<li>' + T('<b>Einmal per USB flashen</b> mit großer Speicheraufteilung – dabei wird der Speicher des ESP gelöscht.') + '</li>' +
+    '<li>' + T('<b>Sicherung einspielen</b> und das Schloss <b>neu anlernen</b> (ohne Werksreset). Den Schlüssel zum Schloss enthält die Sicherung nicht.') + '</li></ol>';
   // Netzliste aus der Suche beim Start ("SSID: -54dB" je Zeile): doppelte Namen nur einmal (stärkstes Signal), stärkstes oben
   function wifiNets() {
     const m = new Map(), cur = txt('text_sensor/WLAN');
@@ -1072,9 +1106,9 @@
     return [...m.entries()].sort((a, b) => (b[1] ?? -200) - (a[1] ?? -200));
   }
   function accCheck(a) {
-    if (!/^[A-Za-z0-9._-]{1,32}$/.test(a.user || '')) return 'Benutzername: 1–32 Zeichen, nur Buchstaben, Ziffern, Punkt, Unterstrich, Minus.';
-    if ((a.pass || '').length < 8 || a.pass.length > 64 || /["\\]|[^\x20-\x7E]/.test(a.pass)) return 'Passwort: 8–64 Zeichen, ohne Umlaute, Anführungszeichen und Backslash.';
-    if (a.pass !== a.pass2) return 'Die beiden Passwörter sind nicht gleich.';
+    if (!/^[A-Za-z0-9._-]{1,32}$/.test(a.user || '')) return T('Benutzername: 1–32 Zeichen, nur Buchstaben, Ziffern, Punkt, Unterstrich, Minus.');
+    if ((a.pass || '').length < 8 || a.pass.length > 64 || /["\\]|[^\x20-\x7E]/.test(a.pass)) return T('Passwort: 8–64 Zeichen, ohne Umlaute, Anführungszeichen und Backslash.');
+    if (a.pass !== a.pass2) return T('Die beiden Passwörter sind nicht gleich.');
     return '';
   }
   // Formular Benutzer/Passwort mit Rückmeldung vom ESP; nach Erfolg lädt die Seite neu (Browser fragt dann nach der Anmeldung)
@@ -1082,36 +1116,36 @@
     const a = S.acc || (S.acc = { user: first ? 'admin' : accUser(), pass: '', pass2: '', first });
     if (a.wait && seq('text_sensor/Zugang Rückmeldung') !== a.seq) {
       const m = reply(); a.wait = 0;
-      if (m === 'ok') { a.done = true; a.pass = a.pass2 = ''; setTimeout(() => location.reload(), 1800); } else a.err = m;
+      if (m === 'ok') { a.done = true; a.pass = a.pass2 = ''; setTimeout(() => location.reload(), 1800); } else a.err = TF(m);
     }
-    if (a.wait && Date.now() - a.wait > 8000) { a.wait = 0; a.err = 'Keine Rückmeldung vom ESP – bitte nochmal versuchen.'; }
-    if (a.done) return '<div class="live"><div class="ring2 rs-ok">' + icon('check', 44) + '</div><p class="hl2">Zugang gespeichert</p>' +
-      '<p class="muted">Die Seite lädt neu – dann mit Benutzer „' + esc(a.user) + '“ und dem neuen Passwort anmelden.</p></div>';
+    if (a.wait && Date.now() - a.wait > 8000) { a.wait = 0; a.err = T('Keine Rückmeldung vom ESP – bitte nochmal versuchen.'); }
+    if (a.done) return '<div class="live"><div class="ring2 rs-ok">' + icon('check', 44) + '</div><p class="hl2">' + T('Zugang gespeichert') + '</p>' +
+      '<p class="muted">' + T('Die Seite lädt neu – dann mit Benutzer „{0}“ und dem neuen Passwort anmelden.', esc(a.user)) + '</p></div>';
     const bad = accCheck(a);
-    return txInput('acc-user', 'Benutzername', a.user, 32, 'username') + pwInput('acc-pass', 'Passwort (8–64 Zeichen)', a.pass, 'new-password') +
-      pwInput('acc-pass2', 'Passwort wiederholen', a.pass2, 'new-password') +
+    return txInput('acc-user', T('Benutzername'), a.user, 32, 'username') + pwInput('acc-pass', T('Passwort (8–64 Zeichen)'), a.pass, 'new-password') +
+      pwInput('acc-pass2', T('Passwort wiederholen'), a.pass2, 'new-password') +
       (a.err ? '<p class="note">' + esc(a.err) + '</p>' : (a.pass && bad ? '<p class="muted small">' + esc(bad) + '</p>' : '')) +
-      '<div class="foot">' + (first ? '' : btn('acc-close', 'Abbrechen', 'b')) + btn('acc-save', a.wait ? 'Speichere …' : 'Zugang speichern', 'b pri' + (bad || a.wait ? ' dis' : ''), undefined, bad || a.wait ? ' aria-disabled="true"' : '') + '</div>';
+      '<div class="foot">' + (first ? '' : btn('acc-close', T('Abbrechen'), 'b')) + btn('acc-save', T(a.wait ? 'Speichere …' : 'Zugang speichern'), 'b pri' + (bad || a.wait ? ' dis' : ''), undefined, bad || a.wait ? ' aria-disabled="true"' : '') + '</div>';
   }
   // Pflicht: ohne Web-Zugang nur diese Seite (Bedienung, Pairing und Update erst nach dem Einrichten)
   function viewAccessSetup() {
-    return '<div class="cards">' + card('<div class="live"><div class="ring2 rs-orange">' + icon('shield', 44) + '</div><p class="hl2">Zugang einrichten</p>' +
-      '<p>Lege zuerst Benutzername und Passwort für diese Web-App fest. Ohne Zugangsschutz könnte jeder im Netz das Schloss bedienen, ' +
-      'den ESP koppeln oder eine fremde Firmware aufspielen – deshalb geht vorher nichts anderes.</p></div>' + accForm(true) +
-      '<p class="muted small">Passwort vergessen? In Home Assistant „Web-Zugangsschutz zurücksetzen“ drücken oder am ESP die BOOT-Taste 10 s halten – danach erscheint wieder diese Seite.</p>', 'wiz') + '</div>';
+    return '<div class="cards">' + card('<div class="live"><div class="ring2 rs-orange">' + icon('shield', 44) + '</div><p class="hl2">' + T('Zugang einrichten') + '</p>' +
+      '<p>' + T('Lege zuerst Benutzername und Passwort für diese Web-App fest. Ohne Zugangsschutz könnte jeder im Netz das Schloss bedienen, ' +
+      'den ESP koppeln oder eine fremde Firmware aufspielen – deshalb geht vorher nichts anderes.') + '</p></div>' + accForm(true) +
+      '<p class="muted small">' + T('Passwort vergessen? In Home Assistant „Web-Zugangsschutz zurücksetzen“ drücken oder am ESP die BOOT-Taste 10 s halten – danach erscheint wieder diese Seite.') + '</p>', 'wiz') + '</div>';
   }
   function viewAccess() {
     const m = accMode();
     if (!m && !has('text_sensor/WLAN')) return '';
-    let h = '<h3>Zugang und WLAN</h3>';
-    if (m === 'yaml') h += row('Web-Zugang', 'aus der Gerätedatei (YAML)') + '<p class="muted small">Benutzer und Passwort stehen in der Gerätedatei unter <code>web_server: auth:</code> und werden dort geändert. ' +
-      'Ohne diesen Eintrag lassen sie sich hier in der Web-App setzen.</p>';
+    let h = '<h3>' + T('Zugang und WLAN') + '</h3>';
+    if (m === 'yaml') h += row(T('Web-Zugang'), T('aus der Gerätedatei (YAML)')) + '<p class="muted small">' + T('Benutzer und Passwort stehen in der Gerätedatei unter <code>web_server: auth:</code> und werden dort geändert. ' +
+      'Ohne diesen Eintrag lassen sie sich hier in der Web-App setzen.') + '</p>';
     else if (m === 'on') {
-      h += row('Web-Zugang', 'an · Benutzer ' + accUser());
-      h += S.acc ? accForm(false) : '<div class="foot">' + btn('acc-open', icon('shield', 18) + 'Benutzer/Passwort ändern', 'b') + '</div>';
-      h += '<p class="muted small">Passwort vergessen? In Home Assistant „Web-Zugangsschutz zurücksetzen“ oder BOOT-Taste am ESP 10 s halten.</p>';
+      h += row(T('Web-Zugang'), T('an · Benutzer {0}', accUser()));
+      h += S.acc ? accForm(false) : '<div class="foot">' + btn('acc-open', icon('shield', 18) + T('Benutzer/Passwort ändern'), 'b') + '</div>';
+      h += '<p class="muted small">' + T('Passwort vergessen? In Home Assistant „Web-Zugangsschutz zurücksetzen“ oder BOOT-Taste am ESP 10 s halten.') + '</p>';
     }
-    if (has('text_sensor/WLAN') && has('text/WLAN setzen')) h += row('WLAN', txt('text_sensor/WLAN', '–') || '– (Ersatz-WLAN)') + wifiForm(false);
+    if (has('text_sensor/WLAN') && has('text/WLAN setzen')) h += row(T('WLAN'), txt('text_sensor/WLAN', '–') || T('– (Ersatz-WLAN)')) + wifiForm(false);
     return card(h);
   }
   // WLAN-Formular (Einstellungen und Ersteinrichtung): Netzliste, Name, Passwort, Rückmeldung vom ESP
@@ -1120,59 +1154,59 @@
     const w = S.wifi;
     if (w && w.wait) {
       const r = seq('text_sensor/Zugang Rückmeldung') !== w.seq ? reply() : '';
-      if (r === 'wifi_ok') { S.wifi = null; toast('WLAN gewechselt'); }
+      if (r === 'wifi_ok') { S.wifi = null; toast(T('WLAN gewechselt')); }
       else if (r === 'wifi_first') { w.first = true; }
-      else if (r === 'wifi_fail') { w.wait = 0; w.err = 'Das neue WLAN war nicht erreichbar – der ESP ist zurück im bisherigen WLAN.'; }
-      else if (r && r !== 'wifi_try') { w.wait = 0; w.err = r; }
+      else if (r === 'wifi_fail') { w.wait = 0; w.err = T('Das neue WLAN war nicht erreichbar – der ESP ist zurück im bisherigen WLAN.'); }
+      else if (r && r !== 'wifi_try') { w.wait = 0; w.err = TF(r); }
     }
     const host = txt('text_sensor/Gerätename');
-    if (S.wifi && S.wifi.wait && S.wifi.first) return '<div class="live"><div class="ring2 rs-ok">' + icon('wifi', 40) + '</div><p class="hl2">WLAN „' + esc(w.ssid) + '“ gespeichert</p>' +
-      '<p>Der ESP startet neu und verbindet sich mit deinem WLAN. Das Ersatz-WLAN verschwindet dann – verbinde dein Handy wieder mit deinem WLAN und öffne' +
-      (host ? ' <b>http://' + esc(host) + '.local/</b>' : ' die Web-App') + ' (oder die IP-Adresse aus der Geräteliste deines Routers).</p>' +
-      '<p class="muted small">Klappt die Verbindung nicht (falsches Passwort?), ist das Ersatz-WLAN nach etwa 30 s wieder da – dann nochmal versuchen.</p></div>';
-    if (S.wifi && S.wifi.wait) return '<div class="live"><div class="ring2 pulse">' + icon('wifi', 40) + '</div><p class="hl2">Verbinde mit „' + esc(w.ssid) + '“ …</p>' +
-      '<p class="muted">Die Web-App verliert dabei die Verbindung. Im neuen WLAN bekommt der ESP meist eine andere IP-Adresse (siehe Router bzw. Home Assistant). ' +
-      'Klappt es nicht, ist er nach etwa einer Minute wieder im bisherigen WLAN.</p></div>';
-    if (!S.wifi) return '<div class="foot">' + btn('wf-open', icon('wifi', 18) + 'WLAN wechseln', 'b') + '</div>';
-    const bad = !w.ssid || w.ssid.length > 32 ? 'WLAN-Name fehlt' : (w.pass && (w.pass.length < 8 || w.pass.length > 63) ? 'WLAN-Passwort: 8–63 Zeichen (leer = offenes WLAN)' : '');
+    if (S.wifi && S.wifi.wait && S.wifi.first) return '<div class="live"><div class="ring2 rs-ok">' + icon('wifi', 40) + '</div><p class="hl2">' + T('WLAN „{0}“ gespeichert', esc(w.ssid)) + '</p>' +
+      '<p>' + T('Der ESP startet neu und verbindet sich mit deinem WLAN. Das Ersatz-WLAN verschwindet dann – verbinde dein Handy wieder mit deinem WLAN und öffne {0} (oder die IP-Adresse aus der Geräteliste deines Routers).',
+        host ? '<b>http://' + esc(host) + '.local/</b>' : T('die Web-App')) + '</p>' +
+      '<p class="muted small">' + T('Klappt die Verbindung nicht (falsches Passwort?), ist das Ersatz-WLAN nach etwa 30 s wieder da – dann nochmal versuchen.') + '</p></div>';
+    if (S.wifi && S.wifi.wait) return '<div class="live"><div class="ring2 pulse">' + icon('wifi', 40) + '</div><p class="hl2">' + T('Verbinde mit „{0}“ …', esc(w.ssid)) + '</p>' +
+      '<p class="muted">' + T('Die Web-App verliert dabei die Verbindung. Im neuen WLAN bekommt der ESP meist eine andere IP-Adresse (siehe Router bzw. Home Assistant). ' +
+      'Klappt es nicht, ist er nach etwa einer Minute wieder im bisherigen WLAN.') + '</p></div>';
+    if (!S.wifi) return '<div class="foot">' + btn('wf-open', icon('wifi', 18) + T('WLAN wechseln'), 'b') + '</div>';
+    const bad = !w.ssid || w.ssid.length > 32 ? T('WLAN-Name fehlt') : (w.pass && (w.pass.length < 8 || w.pass.length > 63) ? T('WLAN-Passwort: 8–63 Zeichen (leer = offenes WLAN)') : '');
     const nets = wifiNets();
     let h = '';
-    if (nets.length) h += '<p class="muted small">Gefundene Netze' + (first ? '' : ' (Suche beim letzten Start)') + ' – antippen oder unten den Namen eingeben:</p><div class="chips">' +
+    if (nets.length) h += '<p class="muted small">' + T(first ? 'Gefundene Netze – antippen oder unten den Namen eingeben:' : 'Gefundene Netze (Suche beim letzten Start) – antippen oder unten den Namen eingeben:') + '</p><div class="chips">' +
       nets.slice(0, 12).map(([n, r]) => '<button type="button" class="pick' + (w.ssid === n ? ' sel' : '') + '" data-a="wf-pick" data-x="' + esc(n) + '">' + esc(n) +
-        ' <small>' + (r == null ? 'verbunden' : r + ' dBm' + (n === txt('text_sensor/WLAN') ? ' · verbunden' : '')) + '</small></button>').join('') + '</div>';
-    else if (has('text_sensor/WLAN Netze') && first) h += '<p class="muted small">Noch keine Netze gefunden – „Netze suchen“ tippen oder den Namen unten eingeben.</p>';
-    else if (has('text_sensor/WLAN Netze')) h += '<p class="muted small">Keine Netzliste vorhanden (beim Start wurde nicht gesucht, z. B. mit <code>fast_connect</code>) – Namen bitte eingeben.</p>';
-    if (first && has('button/WLAN-Netze suchen')) h += '<div class="foot">' + btn('wf-scan', icon('wifi', 18) + (S.scanAt && Date.now() - S.scanAt < 8000 ? 'Suche …' : 'Netze suchen'), 'b' + (S.scanAt && Date.now() - S.scanAt < 8000 ? ' dis' : '')) + '</div>' +
-      '<p class="muted small">Während der Suche (einige Sekunden) kann die Verbindung zum Handy kurz hängen.</p>';
-    h += txInput('wf-ssid', 'WLAN-Name (SSID)', w.ssid, 32, 'off') + pwInput('wf-pass', 'WLAN-Passwort', w.pass, 'off') +
+        ' <small>' + (r == null ? T('verbunden') : r + ' dBm' + (n === txt('text_sensor/WLAN') ? T(' · verbunden') : '')) + '</small></button>').join('') + '</div>';
+    else if (has('text_sensor/WLAN Netze') && first) h += '<p class="muted small">' + T('Noch keine Netze gefunden – „Netze suchen“ tippen oder den Namen unten eingeben.') + '</p>';
+    else if (has('text_sensor/WLAN Netze')) h += '<p class="muted small">' + T('Keine Netzliste vorhanden (beim Start wurde nicht gesucht, z. B. mit <code>fast_connect</code>) – Namen bitte eingeben.') + '</p>';
+    if (first && has('button/WLAN-Netze suchen')) h += '<div class="foot">' + btn('wf-scan', icon('wifi', 18) + T(S.scanAt && Date.now() - S.scanAt < 8000 ? 'Suche …' : 'Netze suchen'), 'b' + (S.scanAt && Date.now() - S.scanAt < 8000 ? ' dis' : '')) + '</div>' +
+      '<p class="muted small">' + T('Während der Suche (einige Sekunden) kann die Verbindung zum Handy kurz hängen.') + '</p>';
+    h += txInput('wf-ssid', T('WLAN-Name (SSID)'), w.ssid, 32, 'off') + pwInput('wf-pass', T('WLAN-Passwort'), w.pass, 'off') +
       (w.err ? '<p class="note">' + esc(w.err) + '</p>' : '') +
-      (first ? '<p class="muted small">Groß-/Kleinschreibung beachten. Nach „Speichern“ startet der ESP neu und verbindet sich mit diesem WLAN.</p>'
-        : '<p class="muted small">Groß-/Kleinschreibung beachten. Bei eigenen Builds mit WLAN in der YAML gilt das neue WLAN bis zum nächsten Install mit geänderter Konfiguration – dauerhaft in der <code>secrets.yaml</code> ändern.</p>') +
-      '<div class="foot">' + (first ? '' : btn('wf-close', 'Abbrechen', 'b')) + btn('wf-save', first ? 'Speichern und verbinden' : 'Verbinden', 'b pri' + (bad ? ' dis' : ''), undefined, bad ? ' aria-disabled="true"' : '') + '</div>';
+      (first ? '<p class="muted small">' + T('Groß-/Kleinschreibung beachten. Nach „Speichern“ startet der ESP neu und verbindet sich mit diesem WLAN.') + '</p>'
+        : '<p class="muted small">' + T('Groß-/Kleinschreibung beachten. Bei eigenen Builds mit WLAN in der YAML gilt das neue WLAN bis zum nächsten Install mit geänderter Konfiguration – dauerhaft in der <code>secrets.yaml</code> ändern.') + '</p>') +
+      '<div class="foot">' + (first ? '' : btn('wf-close', T('Abbrechen'), 'b')) + btn('wf-save', T(first ? 'Speichern und verbinden' : 'Verbinden'), 'b pri' + (bad ? ' dis' : ''), undefined, bad ? ' aria-disabled="true"' : '') + '</div>';
     return h;
   }
   // Hardware (Fingerprint, Status-LED) – im fertigen Image ab Werk aus
   const fpOff = () => has('switch/Fingerprint angeschlossen') && !on('switch/Fingerprint angeschlossen');
   function hwRows() {
     let h = '';
-    if (has('switch/Fingerprint angeschlossen')) h += toggle('switch/Fingerprint angeschlossen', 'Fingerprint (R503) angeschlossen') +
-      '<p class="muted small">Aus: Der Sensor wird nicht abgefragt, der Bereich Fingerprint ist ausgeblendet. War der Sensor beim Start nicht angeschlossen, startet der ESP beim Einschalten neu.</p>';
-    if (has('switch/Status-LED vorhanden')) h += toggle('switch/Status-LED vorhanden', 'Status-LED (WS2812) vorhanden') +
-      '<p class="muted small">Nur einschalten, wenn am LED-Pin eine WS2812 hängt – viele C3-Boards haben keine.</p>';
+    if (has('switch/Fingerprint angeschlossen')) h += toggle('switch/Fingerprint angeschlossen', T('Fingerprint (R503) angeschlossen')) +
+      '<p class="muted small">' + T('Aus: Der Sensor wird nicht abgefragt, der Bereich Fingerprint ist ausgeblendet. War der Sensor beim Start nicht angeschlossen, startet der ESP beim Einschalten neu.') + '</p>';
+    if (has('switch/Status-LED vorhanden')) h += toggle('switch/Status-LED vorhanden', T('Status-LED (WS2812) vorhanden')) +
+      '<p class="muted small">' + T('Nur einschalten, wenn am LED-Pin eine WS2812 hängt – viele C3-Boards haben keine.') + '</p>';
     return h;
   }
-  function viewHardware() { const h = hwRows(); return h ? card('<h3>Hardware</h3>' + h) : ''; }
+  function viewHardware() { const h = hwRows(); return h ? card('<h3>' + T('Hardware') + '</h3>' + h) : ''; }
   // Home Assistant: Zustand der API-Verbindung, im fertigen Image mit Schalter
   function haRows() {
     let h = '';
-    if (has('text_sensor/Home Assistant')) h += row('Home Assistant', txt('text_sensor/Home Assistant', '–'));
-    if (has('switch/Home Assistant verwenden') && S.confirm === 'ha-off') h += '<div class="knauf sm">' + icon('alert', 18) + '<span><b>Kopplung mit Home Assistant löschen?</b> ' +
+    if (has('text_sensor/Home Assistant')) h += row('Home Assistant', TF(txt('text_sensor/Home Assistant', '–')));
+    if (has('switch/Home Assistant verwenden') && S.confirm === 'ha-off') h += '<div class="knauf sm">' + icon('alert', 18) + '<span>' + T('<b>Kopplung mit Home Assistant löschen?</b> ' +
       'Der ESP löscht den Schlüssel von Home Assistant und startet neu. Danach nimmt er keine HA-Verbindung mehr an – in HA erscheint das Gerät als „nicht verfügbar“ (dort löschen). ' +
-      'Später wieder einschalten: neu in HA hinzufügen.</span></div><div class="foot">' + btn('ha-cancel', 'Abbrechen', 'b') + btn('ha-off', 'Kopplung löschen', 'b danger') + '</div>';
-    else if (has('switch/Home Assistant verwenden')) h += toggle('switch/Home Assistant verwenden', 'Home Assistant verwenden') +
-      '<p class="muted small">An: In Home Assistant unter Geräte &amp; Dienste → ESPHome hinzufügen (wird meist automatisch gefunden). HA übergibt dabei den Schlüssel, danach ist die Verbindung ' +
+      'Später wieder einschalten: neu in HA hinzufügen.') + '</span></div><div class="foot">' + btn('ha-cancel', T('Abbrechen'), 'b') + btn('ha-off', T('Kopplung löschen'), 'b danger') + '</div>';
+    else if (has('switch/Home Assistant verwenden')) h += toggle('switch/Home Assistant verwenden', T('Home Assistant verwenden')) +
+      '<p class="muted small">' + T('An: In Home Assistant unter Geräte &amp; Dienste → ESPHome hinzufügen (wird meist automatisch gefunden). HA übergibt dabei den Schlüssel, danach ist die Verbindung ' +
       'verschlüsselt. Möglich in den ersten 30 Minuten nach dem Start, sonst ESP neu starten. Aus: Ohne Schlüssel nimmt die HA-Schnittstelle keine Verbindung an – Bedienung nur hier in der Web-App. ' +
-      'War HA schon hinzugefügt, kommt nur dieses HA mit seinem Schlüssel herein (zum Trennen in HA löschen).</p>';
+      'War HA schon hinzugefügt, kommt nur dieses HA mit seinem Schlüssel herein (zum Trennen in HA löschen).') + '</p>';
     return h;
   }
   function viewHa() { const h = haRows(); return h ? card('<h3>Home Assistant</h3>' + h) : ''; }
@@ -1180,46 +1214,45 @@
   const apMode = () => has('text/WLAN setzen') && has('text_sensor/WLAN') && !txt('text_sensor/WLAN') && !S.setupSkip;
   function viewFirstSetup() {
     const hw = hwRows(), ha = haRows();
-    let h = '<div class="cards">' + card('<div class="live"><div class="ring2 rs-blue">' + icon('wifi', 44) + '</div><p class="hl2">Einrichtung</p>' +
-      '<p>Der ESP ist noch mit keinem WLAN verbunden. Stell zuerst die Hardware ein, dann verbinde ihn mit deinem WLAN.</p></div>', 'wiz');
-    if (hw) h += card('<h3>1. Hardware</h3>' + hw);
+    let h = '<div class="cards">' + card('<div class="live"><div class="ring2 rs-blue">' + icon('wifi', 44) + '</div><p class="hl2">' + T('Einrichtung') + '</p>' +
+      '<p>' + T('Der ESP ist noch mit keinem WLAN verbunden. Stell zuerst die Hardware ein, dann verbinde ihn mit deinem WLAN.') + '</p></div>', 'wiz');
+    if (hw) h += card('<h3>1. ' + T('Hardware') + '</h3>' + hw);
     if (ha) h += card('<h3>' + (hw ? '2' : '1') + '. Home Assistant</h3>' + ha);
-    h += card('<h3>' + (1 + !!hw + !!ha) + '. WLAN</h3>' + wifiForm(true));
-    h += '<div class="links">' + btn('setup-skip', 'Später – erst die Web-App ansehen', 'b lnk') + '</div>';
+    h += card('<h3>' + (1 + !!hw + !!ha) + '. ' + T('WLAN') + '</h3>' + wifiForm(true));
+    h += '<div class="links">' + btn('setup-skip', T('Später – erst die Web-App ansehen'), 'b lnk') + '</div>';
     return h + '</div>';
   }
   // Firmware-Update per Datei (.ota.bin), Weg über den Browser: Release herunterladen, hier hochladen
   function viewUpdate() {
     const fw = txt('text_sensor/Konfiguration Version'), u = S.upd || {};
     const newer = !!(fw && S.latest && /^\d+\.\d+\.\d+$/.test(fw) && vcmp(S.latest, fw) > 0);
-    let h = '<h3>Firmware-Update</h3>' + row('Installiert', fw ? 'v' + fw : '–') + row('Neueste Version', S.latest ? 'v' + S.latest : 'unbekannt (kein Internet?)');
-    if (smallFlash()) h += '<div class="knauf sm">' + icon('alert', 18) + '<span>Standard-Speicheraufteilung (' + layoutKb() + ' KB): Ab v' + LARGE_FROM +
-      ' passt die Firmware nicht mehr – Update per Datei geht dann nicht. Einmalig per USB umstellen:</span></div>' + flashSteps() +
-      '<div class="foot"><a class="b lnk" href="' + FLASH_GUIDE + '" target="_blank" rel="noopener">' + icon('book', 18) + 'Anleitung: per USB umstellen</a></div>';
+    let h = '<h3>' + T('Firmware-Update') + '</h3>' + row(T('Installiert'), fw ? 'v' + fw : '–') + row(T('Neueste Version'), S.latest ? 'v' + S.latest : T('unbekannt (kein Internet?)'));
+    if (smallFlash()) h += '<div class="knauf sm">' + icon('alert', 18) + '<span>' + T('Standard-Speicheraufteilung ({0} KB): Ab v{1} passt die Firmware nicht mehr – Update per Datei geht dann nicht. Einmalig per USB umstellen:', layoutKb(), LARGE_FROM) + '</span></div>' + flashSteps() +
+      '<div class="foot"><a class="b lnk" href="' + FLASH_GUIDE + '" target="_blank" rel="noopener">' + icon('book', 18) + T('Anleitung: per USB umstellen') + '</a></div>';
     if (newer) h += S.latestOta
-      ? '<p class="note">Neue Version v' + esc(S.latest) + ': Datei herunterladen und unten hochladen.</p><div class="foot"><a class="b lnk" href="' + esc(S.latestOta) + '" rel="noopener">' + icon('download', 18) + 'v' + esc(S.latest) + ' herunterladen (.ota.bin)</a></div>'
-      : '<p class="muted small">Neue Version v' + esc(S.latest) + ' – bei eigenem Build im ESPHome Builder „Install“ drücken.</p>';
-    if (u.state === 'run') h += '<div class="live"><div class="ring2 pulse">' + icon('upload', 40) + '</div><p class="hl2">Lade hoch … ' + (u.pct || 0) + ' %</p>' +
-      '<div class="prog"><div style="width:' + (u.pct || 0) + '%"></div></div><p class="muted small">Seite offen lassen, ESP nicht vom Strom trennen.</p></div>';
-    else if (u.state === 'ok') h += '<div class="live"><div class="ring2 rs-ok">' + icon('check', 44) + '</div><p class="hl2">Update erfolgreich</p><p class="muted">Der ESP startet neu, die Seite verbindet sich danach von selbst.</p></div>';
+      ? '<p class="note">' + T('Neue Version v{0}: Datei herunterladen und unten hochladen.', esc(S.latest)) + '</p><div class="foot"><a class="b lnk" href="' + esc(S.latestOta) + '" rel="noopener">' + icon('download', 18) + T('v{0} herunterladen (.ota.bin)', esc(S.latest)) + '</a></div>'
+      : '<p class="muted small">' + T('Neue Version v{0} – bei eigenem Build im ESPHome Builder „Install“ drücken.', esc(S.latest)) + '</p>';
+    if (u.state === 'run') h += '<div class="live"><div class="ring2 pulse">' + icon('upload', 40) + '</div><p class="hl2">' + T('Lade hoch … {0} %', u.pct || 0) + '</p>' +
+      '<div class="prog"><div style="width:' + (u.pct || 0) + '%"></div></div><p class="muted small">' + T('Seite offen lassen, ESP nicht vom Strom trennen.') + '</p></div>';
+    else if (u.state === 'ok') h += '<div class="live"><div class="ring2 rs-ok">' + icon('check', 44) + '</div><p class="hl2">' + T('Update erfolgreich') + '</p><p class="muted">' + T('Der ESP startet neu, die Seite verbindet sich danach von selbst.') + '</p></div>';
     else {
       h += (u.msg ? '<p class="note">' + esc(u.msg) + '</p>' : '') +
-        (u.name ? row('Datei', u.name) : '') +
-        '<div class="foot">' + btn('up-pick', icon('upload', 18) + 'Datei wählen', 'b') + (u.file ? btn('up-go', 'Hochladen und installieren', 'b pri') : '') + '</div>' +
+        (u.name ? row(T('Datei'), u.name) : '') +
+        '<div class="foot">' + btn('up-pick', icon('upload', 18) + T('Datei wählen'), 'b') + (u.file ? btn('up-go', T('Hochladen und installieren'), 'b pri') : '') + '</div>' +
         '<input type="file" accept=".bin,application/octet-stream" data-c="up-file" hidden>' +
-        '<p class="muted small">Nur die <b>.ota.bin</b> für dieses Gerät verwenden (nicht die .factory.bin). Einstellungen, Kopplung und Finger bleiben erhalten.</p>';
+        '<p class="muted small">' + T('Nur die <b>.ota.bin</b> für dieses Gerät verwenden (nicht die .factory.bin). Einstellungen, Kopplung und Finger bleiben erhalten.') + '</p>';
     }
     return card(h);
   }
   async function upPick(f) {
     const u = S.upd = { name: f.name, file: null, msg: '' };
-    if (/factory/i.test(f.name)) u.msg = 'Das ist eine .factory.bin – für das Update die .ota.bin nehmen.';
-    else if (!/\.bin$/i.test(f.name) || f.size < 100000 || f.size > LARGE_KB * 1024) u.msg = 'Das ist keine passende Firmware-Datei (.ota.bin, höchstens ' + LARGE_KB + ' KB).';
-    else if (layoutKb() && f.size > layoutKb() * 1024) u.msg = 'Die Datei (' + Math.ceil(f.size / 1024) + ' KB) ist zu groß für die Speicheraufteilung dieses Geräts (' + layoutKb() +
-      ' KB). Erst einmalig per USB auf die große Aufteilung umstellen – vorher Sicherung herunterladen, danach neu anlernen (Anleitung Abschnitt 12a).';
+    if (/factory/i.test(f.name)) u.msg = T('Das ist eine .factory.bin – für das Update die .ota.bin nehmen.');
+    else if (!/\.bin$/i.test(f.name) || f.size < 100000 || f.size > LARGE_KB * 1024) u.msg = T('Das ist keine passende Firmware-Datei (.ota.bin, höchstens {0} KB).', LARGE_KB);
+    else if (layoutKb() && f.size > layoutKb() * 1024) u.msg = T('Die Datei ({0} KB) ist zu groß für die Speicheraufteilung dieses Geräts ({1} KB). Erst einmalig per USB auf die große Aufteilung umstellen – vorher Sicherung herunterladen, danach neu anlernen (Anleitung Abschnitt 12a).',
+      Math.ceil(f.size / 1024), layoutKb());
     else {
       const b = new Uint8Array(await f.slice(0, 1).arrayBuffer());
-      if (b[0] !== 0xE9) u.msg = 'Die Datei ist keine ESP32-Firmware.'; else u.file = f;
+      if (b[0] !== 0xE9) u.msg = T('Die Datei ist keine ESP32-Firmware.'); else u.file = f;
     }
     draw();
   }
@@ -1230,117 +1263,117 @@
     const x = new XMLHttpRequest();
     x.open('POST', '/update');
     x.upload.onprogress = (e) => { if (e.lengthComputable) { const p = Math.round(e.loaded / e.total * 100); if (p !== u.pct) { u.pct = p; draw(); } } };
-    x.onload = () => { if (x.status === 200 && /Success/i.test(x.responseText)) { u.state = 'ok'; u.file = null; } else { u.state = ''; u.msg = 'Update fehlgeschlagen (' + (x.responseText || 'HTTP ' + x.status) + ').'; } draw(); };
-    x.onerror = () => { u.state = ''; u.msg = 'Verbindung beim Hochladen abgebrochen.'; draw(); };
+    x.onload = () => { if (x.status === 200 && /Success/i.test(x.responseText)) { u.state = 'ok'; u.file = null; } else { u.state = ''; u.msg = T('Update fehlgeschlagen ({0}).', x.responseText || 'HTTP ' + x.status); } draw(); };
+    x.onerror = () => { u.state = ''; u.msg = T('Verbindung beim Hochladen abgebrochen.'); draw(); };
     x.send(fd);
   }
 
   function viewMore() {
     if (S.pair) return viewPair();
     const grp = (title, items) => { const inner = items.filter(Boolean).join(''); return inner ? card('<h3>' + title + '</h3>' + inner) : ''; };
-    let h = '<h2>Einstellungen</h2><div class="cards">';
+    let h = '<h2>' + T('Einstellungen') + '</h2><div class="cards">';
     h += viewSetup();
     h += viewAccess();
     h += viewHardware();
     h += viewHa();
-    if (has('switch/Simulation: Schloss erreichbar')) h += grp('Testmodus (Simulation)', [toggle('switch/Simulation: Schloss erreichbar', 'Schloss erreichbar'),
-      num('number/Simulation: Fahrzeit', 'Fahrzeit'), has('button/Simulation: von Hand drehen') ? '<div class="foot">' + btn('press', 'Von Hand drehen', 'b', 'button/Simulation: von Hand drehen') + '</div>' : '']);
+    if (has('switch/Simulation: Schloss erreichbar')) h += grp(T('Testmodus (Simulation)'), [toggle('switch/Simulation: Schloss erreichbar', T('Schloss erreichbar')),
+      num('number/Simulation: Fahrzeit', T('Fahrzeit')), has('button/Simulation: von Hand drehen') ? '<div class="foot">' + btn('press', T('Von Hand drehen'), 'b', 'button/Simulation: von Hand drehen') + '</div>' : '']);
     const EM = { 'Schnell': 'Dauerverbindung – das Schloss reagiert sofort. Höchster Batterieverbrauch im Schloss.',
       'Ausgewogen': 'Dauerverbindung mit längerem Abstand – etwas langsamer, spart Batterie.',
       'Sparsam': 'Verbindet nur bei Bedarf – der erste Befehl dauert ca. 3–5 s, weil erst die Verbindung aufgebaut wird. Handbedienung sieht der ESP erst bei der nächsten Statusabfrage.' };
-    const emHint = EM[txt('select/Energiemodus')] ? '<p class="muted small">' + EM[txt('select/Energiemodus')] + '</p>' : '';
-    const scHint = has('select/Zustandsfarben') ? '<p class="muted small">Farben für verriegelt und aufgeschlossen in der App, an der Status-LED und am Fingerprint-Ring. Grün und Rot für gut und schlecht (z. B. Reaktionszeit, Bluetooth) bleiben.</p>' : '';
-    h += grp('Schloss', [choice('select/Energiemodus', 'Energiemodus'), emHint, choice('select/Zustandsfarben', 'Zustandsfarben'), scHint, choice('select/Türgriff außen', 'Türgriff außen'),
-      (!has('select/Türgriff außen') ? '' : knauf() ? '<div class="knauf sm">' + icon('alert', 18) + '<span>„Öffnen“ und „Umschalten“ per Finger ziehen die Falle. Der Motor dreht über „auf“ hinaus, bis die Tür frei ist – ohne eingebautes Schloss läuft er dabei lange.</span></div>' :
-        '<p class="muted small">„Öffnen“ und „Umschalten“ schließen nur auf, die Klinke drückt man selbst.</p>'),
-      num('number/Ausgewogen: Verbindungsabstand', 'Ausgewogen: Abstand'), num('number/Sparsam: Trennen nach Leerlauf', 'Sparsam: trennen nach'),
-      num('number/Sparsam: Status-Abfrage alle', 'Sparsam: Status alle')]);
+    const emHint = EM[txt('select/Energiemodus')] ? '<p class="muted small">' + T(EM[txt('select/Energiemodus')]) + '</p>' : '';
+    const scHint = has('select/Zustandsfarben') ? '<p class="muted small">' + T('Farben für verriegelt und aufgeschlossen in der App, an der Status-LED und am Fingerprint-Ring. Grün und Rot für gut und schlecht (z. B. Reaktionszeit, Bluetooth) bleiben.') + '</p>' : '';
+    h += grp(T('Schloss'), [choice('select/Energiemodus', T('Energiemodus')), emHint, choice('select/Zustandsfarben', T('Zustandsfarben')), scHint, choice('select/Türgriff außen', T('Türgriff außen')),
+      (!has('select/Türgriff außen') ? '' : knauf() ? '<div class="knauf sm">' + icon('alert', 18) + '<span>' + T('„Öffnen“ und „Umschalten“ per Finger ziehen die Falle. Der Motor dreht über „auf“ hinaus, bis die Tür frei ist – ohne eingebautes Schloss läuft er dabei lange.') + '</span></div>' :
+        '<p class="muted small">' + T('„Öffnen“ und „Umschalten“ schließen nur auf, die Klinke drückt man selbst.') + '</p>'),
+      num('number/Ausgewogen: Verbindungsabstand', T('Ausgewogen: Abstand')), num('number/Sparsam: Trennen nach Leerlauf', T('Sparsam: trennen nach')),
+      num('number/Sparsam: Status-Abfrage alle', T('Sparsam: Status alle'))]);
     h += viewBattery();
     h += viewDisplay();
-    if (!fpOff()) h += grp('Fingerprint', [choice('select/Standard-Aktion (Finger ohne Zuordnung)', 'Standard-Aktion'), toggle('switch/Klingel bei unbekanntem Finger', 'Klingel bei unbekanntem Finger'),
-      toggle('switch/Bei Berührung vorab verbinden', 'Bei Berührung vorab verbinden (Sparmodus)'),
-      has('switch/Bei Berührung vorab verbinden') ? '<p class="muted small">Baut schon beim Auflegen die Verbindung zum Schloss auf – der Befehl geht dann schneller raus. Höchstens einmal pro Minute.</p>' : '',
-      choice('select/Klingel-Anzeige', 'Klingel-Anzeige'), num('number/Klingel-Verzögerung', 'Klingel-Verzögerung'), num('number/Klingel-Pause', 'Klingel-Pause'),
-      toggle('switch/Ring-Anzeige bei Bedienung ohne Finger', 'Ring bei Bedienung ohne Finger'), num('number/Max. Fehlversuche', 'Max. Fehlversuche'),
-      num('number/Sperrzeit nach Fehlversuchen', 'Sperrzeit'), num('number/Min. Übereinstimmung', 'Min. Übereinstimmung'),
-      num('number/Scan-Pause nach Aktion', 'Scan-Pause nach Aktion'), num('number/Anlern-Scans', 'Anlern-Scans')]);
-    if (!fpOff()) h += grp('Sabotage-Erkennung', ['Sensor antwortet nicht', 'Belegung verändert', 'Fremder Sensor', 'Unmöglicher Treffer', 'Berührungsleitung dauerhaft',
-      'Alarm bei Fehlversuch-Sperre'].map((n) => toggle('switch/Sabotage: ' + n, n)).concat([toggle('switch/Bei Sabotage Fingerprint sperren', 'Bei Sabotage Fingerprint sperren'),
-      num('number/Sabotage-Prüfintervall', 'Prüfintervall'), num('number/Max. Berührungsdauer', 'Max. Berührungsdauer')]));
+    if (!fpOff()) h += grp('Fingerprint', [choice('select/Standard-Aktion (Finger ohne Zuordnung)', T('Standard-Aktion')), toggle('switch/Klingel bei unbekanntem Finger', T('Klingel bei unbekanntem Finger')),
+      toggle('switch/Bei Berührung vorab verbinden', T('Bei Berührung vorab verbinden (Sparmodus)')),
+      has('switch/Bei Berührung vorab verbinden') ? '<p class="muted small">' + T('Baut schon beim Auflegen die Verbindung zum Schloss auf – der Befehl geht dann schneller raus. Höchstens einmal pro Minute.') + '</p>' : '',
+      choice('select/Klingel-Anzeige', T('Klingel-Anzeige')), num('number/Klingel-Verzögerung', T('Klingel-Verzögerung')), num('number/Klingel-Pause', T('Klingel-Pause')),
+      toggle('switch/Ring-Anzeige bei Bedienung ohne Finger', T('Ring bei Bedienung ohne Finger')), num('number/Max. Fehlversuche', T('Max. Fehlversuche')),
+      num('number/Sperrzeit nach Fehlversuchen', T('Sperrzeit')), num('number/Min. Übereinstimmung', T('Min. Übereinstimmung')),
+      num('number/Scan-Pause nach Aktion', T('Scan-Pause nach Aktion')), num('number/Anlern-Scans', T('Anlern-Scans'))]);
+    if (!fpOff()) h += grp(T('Sabotage-Erkennung'), ['Sensor antwortet nicht', 'Belegung verändert', 'Fremder Sensor', 'Unmöglicher Treffer', 'Berührungsleitung dauerhaft',
+      'Alarm bei Fehlversuch-Sperre'].map((n) => toggle('switch/Sabotage: ' + n, T(n))).concat([toggle('switch/Bei Sabotage Fingerprint sperren', T('Bei Sabotage Fingerprint sperren')),
+      num('number/Sabotage-Prüfintervall', T('Prüfintervall')), num('number/Max. Berührungsdauer', T('Max. Berührungsdauer'))]));
     const diag = [];
-    const add = (id, label, f) => { if (!has(id)) return; const v = val(id, null); diag.push(row(label, f && v !== null && isFinite(Number(v)) ? f(v) : (txt(id) || '–'))); };
+    const add = (id, label, f) => { if (!has(id)) return; const v = val(id, null); diag.push(row(label, f && v !== null && isFinite(Number(v)) ? f(v) : (TF(txt(id)) || '–'))); };
     diag.push(row('App', APP_VERSION));
     add('text_sensor/Konfiguration Version', 'Firmware');
     add('text_sensor/ESPHome Version', 'ESPHome');
-    add('text_sensor/Speicheraufteilung', 'Speicheraufteilung');
+    add('text_sensor/Speicheraufteilung', T('Speicheraufteilung'));
     add('text_sensor/Lock BLE State', 'Bluetooth');
-    add('sensor/Schloss Signal', 'Schloss Signal', (v) => Math.round(v) + ' dBm');
-    add('sensor/WLAN Signal', 'WLAN Signal', (v) => Math.round(v) + ' dBm');
-    add('sensor/ESP Temperatur', 'ESP Temperatur', (v) => (+v).toFixed(1) + ' °C');
-    add('sensor/Uptime', 'Laufzeit', (v) => { v = +v; const d = Math.floor(v / 86400), hh = Math.floor(v % 86400 / 3600), mm = Math.floor(v % 3600 / 60); return (d ? d + ' T ' : '') + hh + ' h ' + mm + ' min'; });
+    add('sensor/Schloss Signal', T('Schloss Signal'), (v) => Math.round(v) + ' dBm');
+    add('sensor/WLAN Signal', T('WLAN Signal'), (v) => Math.round(v) + ' dBm');
+    add('sensor/ESP Temperatur', T('ESP Temperatur'), (v) => (+v).toFixed(1).replace('.', DEC) + ' °C');
+    add('sensor/Uptime', T('Laufzeit'), (v) => { v = +v; const d = Math.floor(v / 86400), hh = Math.floor(v % 86400 / 3600), mm = Math.floor(v % 3600 / 60); return (d ? d + T(' T ') : '') + hh + ' h ' + mm + ' min'; });
     add('text_sensor/Pairing-Info', 'Pairing');
-    add('sensor/Fingerabdrücke gespeichert', 'Fingerabdrücke', (v) => Math.round(v));
+    add('sensor/Fingerabdrücke gespeichert', T('Fingerabdrücke'), (v) => Math.round(v));
     h += viewBackup();
     h += viewUpdate();
-    h += card('<h3>Diagnose</h3>' + diag.join(''));
-    h += '<div class="links"><a class="b lnk" href="' + GUIDE_URL + '" target="_blank" rel="noopener">' + icon('book', 18) + 'Anleitung</a>' +
-      btn('expert', icon('table', 18) + 'Expertenansicht', 'b lnk') + '</div>';
-    if (has('button/ESP Restart')) h += card('<h3>ESP</h3><p class="muted">Startet den ESP neu (ca. 15 s). Einstellungen und Finger bleiben erhalten.</p><div class="foot">' +
-      (S.confirm === 'restart' ? btn('restart', 'Wirklich neu starten', 'b danger') : btn('ask-restart', 'ESP neu starten', 'b')) + '</div>');
-    h += '<p class="muted small">BLE-Einstellungen von Hand und Log-Stufe: Expertenansicht (ESPHome-Tabelle, braucht Internet).</p>';
+    h += card('<h3>' + T('Diagnose') + '</h3>' + diag.join(''));
+    h += '<div class="links"><a class="b lnk" href="' + GUIDE_URL + '" target="_blank" rel="noopener">' + icon('book', 18) + T('Anleitung') + '</a>' +
+      btn('expert', icon('table', 18) + T('Expertenansicht'), 'b lnk') + '</div>';
+    if (has('button/ESP Restart')) h += card('<h3>ESP</h3><p class="muted">' + T('Startet den ESP neu (ca. 15 s). Einstellungen und Finger bleiben erhalten.') + '</p><div class="foot">' +
+      (S.confirm === 'restart' ? btn('restart', T('Wirklich neu starten'), 'b danger') : btn('ask-restart', T('ESP neu starten'), 'b')) + '</div>');
+    h += '<p class="muted small">' + T('BLE-Einstellungen von Hand und Log-Stufe: Expertenansicht (ESPHome-Tabelle, braucht Internet).') + '</p>';
     return h + '</div>';
   }
 
   // ---------------------------------------------------------------- Gesamtseite
   function tabs() {
-    const t = [['start', 'lock', 'Schloss']];
+    const t = [['start', 'lock', T('Schloss')]];
     if (has('text_sensor/Fingerprint: Letzte Aktion') && !fpOff()) t.push(['finger', 'finger', 'Fingerprint']);
-    if (has('text/Zeitplan 1')) t.push(['plan', 'clock', 'Zeitplan']);
-    t.push(['more', 'sliders', 'Einstellungen']);
+    if (has('text/Zeitplan 1')) t.push(['plan', 'clock', T('Zeitplan')]);
+    t.push(['more', 'sliders', T('Einstellungen')]);
     return t;
   }
 
   function page() {
-    const T = tabs();
-    if (!T.some((x) => x[0] === S.tab)) S.tab = 'start';
-    const nav = T.map((x) => '<button type="button" class="' + (S.tab === x[0] ? 'act' : '') + '" data-a="tab" data-x="' + x[0] + '"' + (S.tab === x[0] ? ' aria-current="page"' : '') + '>' +
+    const TB = tabs();
+    if (!TB.some((x) => x[0] === S.tab)) S.tab = 'start';
+    const nav = TB.map((x) => '<button type="button" class="' + (S.tab === x[0] ? 'act' : '') + '" data-a="tab" data-x="' + x[0] + '"' + (S.tab === x[0] ? ' aria-current="page"' : '') + '>' +
       icon(x[1], 22) + '<span>' + x[2] + '</span></button>').join('');
     const fw = txt('text_sensor/Konfiguration Version');
     // Noch keine echten Werte: mit gemerktem Stand abgedunkelt + Hinweis, sonst (nach 0,5 s) die Karte "Verbinde mit dem ESP"
     const waiting = !S.live && !S.cached;
-    const conn = S.conn === 'lost' ? '<div class="ban warn">Verbindung zum ESP unterbrochen – verbinde neu …</div>' : '';
-    const stale = !S.live && S.cached ? '<div class="stale-chip"><span>' + icon('spin', 13) + 'Stand von vorhin · aktualisiere …</span></div>' : '';
-    const sab = on('binary_sensor/Fingerprint Sabotage') ? '<div class="ban sab">' + icon('alert', 22) + '<div><b>Sabotage-Alarm</b><span>' +
-      esc(stripTime(txt('text_sensor/Fingerprint: Letzte Aktion')).replace(/^⚠️ /, '')) + '</span></div>' + btn('press', 'Quittieren', 'b ghost', 'button/Sabotage quittieren') + '</div>' : '';
-    const ver = fw && fw !== APP_VERSION ? '<div class="ban warn">Firmware v' + esc(fw) + ' – App v' + APP_VERSION + ': Dateien passen nicht zusammen.</div>' : '';
-    const fl = smallFlash() && accMode() !== 'off' && !S.flashHide ? '<div class="ban info">' + icon('alert', 22) + '<div><b>Ab v' + LARGE_FROM +
-      ' ist die große Speicheraufteilung nötig</b><span>Dieses Gerät hat noch die Standard-Aufteilung (' + layoutKb() + ' KB). Einmalig per USB umstellen – vorher Sicherung herunterladen, danach neu anlernen.</span>' +
-      '<span class="bbtn">' + btn('bk-export', icon('download', 16) + 'Sicherung', 'b ghost') + '<a class="b ghost" href="' + FLASH_GUIDE + '" target="_blank" rel="noopener">' + icon('book', 16) + 'Anleitung</a>' +
-      btn('flash-hide', 'Ausblenden', 'b ghost') + '</span></div></div>' : '';
-    const sim = has('switch/Simulation: Schloss erreichbar') ? '<span class="pill sim">Testmodus</span>' : '';
+    const conn = S.conn === 'lost' ? '<div class="ban warn">' + T('Verbindung zum ESP unterbrochen – verbinde neu …') + '</div>' : '';
+    const stale = !S.live && S.cached ? '<div class="stale-chip"><span>' + icon('spin', 13) + T('Stand von vorhin · aktualisiere …') + '</span></div>' : '';
+    const sab = on('binary_sensor/Fingerprint Sabotage') ? '<div class="ban sab">' + icon('alert', 22) + '<div><b>' + T('Sabotage-Alarm') + '</b><span>' +
+      esc(TF(stripTime(txt('text_sensor/Fingerprint: Letzte Aktion')).replace(/^⚠️ /, ''))) + '</span></div>' + btn('press', T('Quittieren'), 'b ghost', 'button/Sabotage quittieren') + '</div>' : '';
+    const ver = fw && fw !== APP_VERSION ? '<div class="ban warn">' + T('Firmware v{0} – App v{1}: Dateien passen nicht zusammen.', esc(fw), APP_VERSION) + '</div>' : '';
+    const fl = smallFlash() && accMode() !== 'off' && !S.flashHide ? '<div class="ban info">' + icon('alert', 22) + '<div><b>' + T('Ab v{0} ist die große Speicheraufteilung nötig', LARGE_FROM) +
+      '</b><span>' + T('Dieses Gerät hat noch die Standard-Aufteilung ({0} KB). Einmalig per USB umstellen – vorher Sicherung herunterladen, danach neu anlernen.', layoutKb()) + '</span>' +
+      '<span class="bbtn">' + btn('bk-export', icon('download', 16) + T('Sicherung'), 'b ghost') + '<a class="b ghost" href="' + FLASH_GUIDE + '" target="_blank" rel="noopener">' + icon('book', 16) + T('Anleitung') + '</a>' +
+      btn('flash-hide', T('Ausblenden'), 'b ghost') + '</span></div></div>' : '';
+    const sim = has('switch/Simulation: Schloss erreichbar') ? '<span class="pill sim">' + T('Testmodus') + '</span>' : '';
     const views = { start: viewStart, finger: viewFinger, plan: viewPlan, more: viewMore };
     // Kopfzeile: Schloss-Symbol und Zustand links, Darstellung und Uhrzeit des ESP rechts
     const lst = txt('text_sensor/Lock Status', ''), unp = /^[①②]/.test(txt('text_sensor/Einrichtungsstatus'));
-    const LS = waiting ? { label: 'Verbinde …', icon: 'spin' } : unp ? { label: 'Nicht gekoppelt', icon: 'unlock' } : (LOCK[lst] || (lst ? LOCK.UNKNOWN : { label: 'Lade …', icon: 'spin' }));
+    const LS = waiting ? { label: T('Verbinde …'), icon: 'spin' } : unp ? { label: T('Nicht gekoppelt'), icon: 'unlock' } : (LOCK[lst] || (lst ? LOCK.UNKNOWN : { label: T('Lade …'), icon: 'spin' }));
     const sk = waiting ? 'nt' : unp ? 'wr' : ({ LOCKED: 'lk', UNLOCKED: 'ul', OPENED: 'op', MOVING: 'mv' }[lst] || (lst ? 'wr' : 'mv'));
     // Versions-Chip: Firmware-Version, Link zur Release-Übersicht; leuchtet, wenn es eine neuere Release gibt
     const newer = !!(fw && S.latest && /^\d+\.\d+\.\d+$/.test(fw) && vcmp(S.latest, fw) > 0);
     const verChip = fw ? '<a class="hver' + (newer ? ' new' : '') + '" href="' + RELEASES_URL + '" target="_blank" rel="noopener" title="' +
-      (newer ? 'Neue Version v' + esc(S.latest) + ' verfügbar' : 'Releases auf GitHub') + '">v' + esc(fw) + (newer ? '<i></i>' : '') + icon('ext', 11) + '</a>' : '';
-    const TH = [['auto', 'auto', 'Darstellung automatisch'], ['light', 'sun', 'Hell'], ['dark', 'moon', 'Dunkel']];
-    const seg = '<div class="hseg" role="group" aria-label="Darstellung">' + TH.map((t) => '<button type="button" class="' + (S.theme === t[0] ? 'sel' : '') +
+      (newer ? T('Neue Version v{0} verfügbar', esc(S.latest)) : T('Releases auf GitHub')) + '">v' + esc(fw) + (newer ? '<i></i>' : '') + icon('ext', 11) + '</a>' : '';
+    const TH = [['auto', 'auto', T('Darstellung automatisch')], ['light', 'sun', T('Hell')], ['dark', 'moon', T('Dunkel')]];
+    const seg = '<div class="hseg" role="group" aria-label="' + T('Darstellung') + '">' + TH.map((t) => '<button type="button" class="' + (S.theme === t[0] ? 'sel' : '') +
       '" data-a="theme" data-x="' + t[0] + '" aria-label="' + t[2] + '" aria-pressed="' + (S.theme === t[0]) + '">' + icon(t[1], 17) + '</button>').join('') + '</div>';
     let clock = '';
     if (has('text_sensor/ESP Uhrzeit')) {
       const tm = txt('text_sensor/ESP Uhrzeit'), ok = /^\d\d:\d\d$/.test(tm);
-      clock = '<span class="hclock' + (ok ? '' : ' bad') + '" title="' + (ok ? 'Uhrzeit des ESP' : 'ESP kennt keine Uhrzeit – Zeitplan pausiert') + '">' +
+      clock = '<span class="hclock' + (ok ? '' : ' bad') + '" title="' + T(ok ? 'Uhrzeit des ESP' : 'ESP kennt keine Uhrzeit – Zeitplan pausiert') + '">' +
         icon(ok ? 'clock' : 'alert', 14) + (ok ? tm : '--:--') + '</span>';
     }
     return '<header><span class="hlock k' + sk + '" title="' + esc(LS.label) + '">' + icon(LS.icon, 25) + '</span>' +
-      '<div class="brand"><h1>' + esc(S.title || 'Schloss') + '</h1><div class="hsub"><span class="hstate t' + sk + '">' + esc(LS.label) + '</span>' + verChip + '</div></div>' + sim +
-      '<nav class="top" aria-label="Bereiche">' + nav + '</nav><div class="hright">' + seg + clock + '</div></header>' + conn + (waiting ? '' : sab + ver + fl) + stale +
+      '<div class="brand"><h1>' + esc(S.title || T('Schloss')) + '</h1><div class="hsub"><span class="hstate t' + sk + '">' + esc(LS.label) + '</span>' + verChip + '</div></div>' + sim +
+      '<nav class="top" aria-label="' + T('Bereiche') + '">' + nav + '</nav><div class="hright">' + seg + clock + '</div></header>' + conn + (waiting ? '' : sab + ver + fl) + stale +
       '<main' + (stale ? ' class="stale"' : '') + '>' + (waiting ? viewConnecting() : accMode() === 'off' || (S.acc && S.acc.first && (S.acc.wait || S.acc.done)) ? viewAccessSetup() :
-        apMode() || (S.wifi && S.wifi.first) ? viewFirstSetup() : views[S.tab]()) + '</main><nav class="bottom" aria-label="Bereiche">' + nav + '</nav>' +
+        apMode() || (S.wifi && S.wifi.first) ? viewFirstSetup() : views[S.tab]()) + '</main><nav class="bottom" aria-label="' + T('Bereiche') + '">' + nav + '</nav>' +
       viewSheet() + (S.toast ? '<div class="toast" role="status">' + esc(S.toast) + '</div>' : '');
   }
 
@@ -1350,9 +1383,9 @@
     const later = (ms) => { if (!viewConnecting.t) viewConnecting.t = setTimeout(() => { viewConnecting.t = 0; draw(); }, ms); };
     if (t < 500) { later(520 - t); return ''; }
     if (t < 10000) later(10050 - t);
-    return '<div class="cards">' + card('<div class="live"><div class="ring2 conn-ring">' + icon('wifi', 40) + '</div><p class="hl2">Verbinde mit dem ESP …</p>' +
+    return '<div class="cards">' + card('<div class="live"><div class="ring2 conn-ring">' + icon('wifi', 40) + '</div><p class="hl2">' + T('Verbinde mit dem ESP …') + '</p>' +
       (S.title ? '<p class="muted">' + esc(S.title) + '</p>' : '') +
-      (t >= 10000 ? '<p class="muted small">Das dauert länger als üblich – ist der ESP eingeschaltet und im selben Netz erreichbar?</p>' : '') + '</div>') + '</div>';
+      (t >= 10000 ? '<p class="muted small">' + T('Das dauert länger als üblich – ist der ESP eingeschaltet und im selben Netz erreichbar?') + '</p>' : '') + '</div>') + '</div>';
   }
 
   let root, pending = false, held = false;
@@ -1410,7 +1443,7 @@
         if (x === 'switch/Home Assistant verwenden' && on(x) && /^(verbunden|eingerichtet)/.test(txt('text_sensor/Home Assistant'))) { S.confirm = 'ha-off'; break; }
         return run([[x, 'toggle']]);
       case 'ha-cancel': S.confirm = ''; break;
-      case 'ha-off': S.confirm = ''; return run([['switch/Home Assistant verwenden', 'turn_off']], 'Kopplung wird gelöscht – ESP startet neu');
+      case 'ha-off': S.confirm = ''; return run([['switch/Home Assistant verwenden', 'turn_off']], T('Kopplung wird gelöscht – ESP startet neu'));
       case 'opt': return run([[x, 'set', { option: b.dataset.v }]]);
       case 'sched-edit': case 'sched-new': {
         const n = +x, p = parseSched(txt(schedId(n))), isNew = a === 'sched-new' || p.empty;
@@ -1422,7 +1455,7 @@
         const n = +x, p = parseSched(txt(schedId(n)));
         if (!p.valid) return;
         p.on = !p.on;
-        return run([[schedId(n), 'set', { value: buildSched(p) }]], 'Zeitplan ' + (p.on ? 'eingeschaltet' : 'ausgeschaltet'));
+        return run([[schedId(n), 'set', { value: buildSched(p) }]], T(p.on ? 'Zeitplan eingeschaltet' : 'Zeitplan ausgeschaltet'));
       }
       case 'sc-act': S.sheet.act = +x; break;
       case 'sc-rdir': S.sheet.rdir = x; break;
@@ -1432,7 +1465,7 @@
       case 'ask-sched': S.confirm = 'sched'; break;
       case 'ask-batt': S.confirm = 'batt'; break;
       case 'no-batt': S.confirm = ''; break;
-      case 'batt': S.confirm = ''; return run([['button/Batterien gewechselt', 'press']], 'Batterien gewechselt – Zähler auf 0');
+      case 'batt': S.confirm = ''; return run([['button/Batterien gewechselt', 'press']], T('Batterien gewechselt – Zähler auf 0'));
       case 'be-open': {
         const bi = battInfo() || { since: 0, motor: 0 };
         S.bedit = { date: bi.since ? isoDay(bi.since) : isoDay(Date.now() / 1000), motor: String(has('sensor/Motorläufe') ? Math.round(val('sensor/Motorläufe', bi.motor)) : bi.motor || 0), conn: '' };
@@ -1441,10 +1474,10 @@
       case 'be-cancel': S.bedit = null; break;
       case 'be-save': {
         const e = S.bedit, t = dayToUnix(e.date), mo = String(e.motor).trim(), co = String(e.conn).trim();
-        if (!t) { toast('Bitte ein Datum bis heute wählen'); return; }
-        if (!/^\d{1,7}$/.test(mo) || (co && !/^\d{1,7}$/.test(co))) { toast('Bitte ganze Zahlen ab 0 eintragen'); return; }
+        if (!t) { toast(T('Bitte ein Datum bis heute wählen')); return; }
+        if (!/^\d{1,7}$/.test(mo) || (co && !/^\d{1,7}$/.test(co))) { toast(T('Bitte ganze Zahlen ab 0 eintragen')); return; }
         S.bedit = null;
-        return run([['text/Batterie-Befehl', 'set', { value: 'set|' + t + '|' + (+mo) + '|' + (co ? +co : '') }]], 'Batteriesatz gespeichert');
+        return run([['text/Batterie-Befehl', 'set', { value: 'set|' + t + '|' + (+mo) + '|' + (co ? +co : '') }]], T('Batteriesatz gespeichert'));
       }
       case 'batt-askdel': {   // wie bei den Zeitplänen: Zeile fragt nach, springt nach 5 s ohne Antwort zurück
         S.confirm = 'bdel' + x; const c = S.confirm;
@@ -1456,9 +1489,10 @@
         const bi = battInfo(), hx = bi && bi.hist[+x];
         S.confirm = '';
         if (!hx) return draw();
-        return run([['text/Batterie-Befehl', 'set', { value: 'del|' + (+x) + '|' + hx.start + '|' + hx.end }]], 'Batteriewechsel gelöscht');
+        return run([['text/Batterie-Befehl', 'set', { value: 'del|' + (+x) + '|' + hx.start + '|' + hx.end }]], T('Batteriewechsel gelöscht'));
       }
       case 'anim': S.anim = x; save('eqa-anim', x); break;
+      case 'lang': if (x !== LANG) { save('eqa-lang', x); location.reload(); } return;
       case 'bk-export': bkExport(); return;
       case 'flash-hide': S.flashHide = 1; save('eqa-flashhide', '1'); break;
       case 'imp-pick': { const f = root.querySelector('input[data-c="imp-file"]'); if (f) f.click(); return; }
@@ -1468,7 +1502,7 @@
         const imp = S.imp, st = imp ? bkSteps(imp) : [];
         S.imp = null;
         if (!st.length) break;
-        return run(st, 'Sicherung eingespielt (' + imp.changes.length + ' Einstellungen' + (imp.batt && imp.battData ? ', Batterie-Daten' : '') + ')');
+        return run(st, T(imp.batt && imp.battData ? 'Sicherung eingespielt ({0} Einstellungen, Batterie-Daten)' : 'Sicherung eingespielt ({0} Einstellungen)', imp.changes.length));
       }
       case 'sched-askdel': {   // Mülleimer: Zeile fragt nach, springt nach 5 s ohne Antwort zurück
         S.confirm = 'sdel' + x; const c = S.confirm;
@@ -1476,13 +1510,13 @@
         break;
       }
       case 'sched-nodel': S.confirm = ''; break;
-      case 'sched-del': S.confirm = ''; return run([[schedId(+x), 'set', { value: '' }]], 'Zeitplan gelöscht');
-      case 'sc-del': { const s = S.sheet; S.sheet = null; S.confirm = ''; return run([[schedId(s.n), 'set', { value: '' }]], 'Zeitplan gelöscht'); }
+      case 'sched-del': S.confirm = ''; return run([[schedId(+x), 'set', { value: '' }]], T('Zeitplan gelöscht'));
+      case 'sc-del': { const s = S.sheet; S.sheet = null; S.confirm = ''; return run([[schedId(s.n), 'set', { value: '' }]], T('Zeitplan gelöscht')); }
       case 'sc-save': {
         const s = S.sheet;
         if (!s.mask || !s.time) return;
         S.sheet = null;
-        return run([[schedId(s.n), 'set', { value: buildSched(s) }]], 'Zeitplan gespeichert: ' + s.time + ' ' + daysText(s.mask) + ' ' + (s.act === 1 ? 'aufschließen' : 'zuschließen'));
+        return run([[schedId(s.n), 'set', { value: buildSched(s) }]], T('Zeitplan gespeichert: {0}', s.time + ' ' + daysText(s.mask, DAYS_L) + ' ' + T(s.act === 1 ? 'aufschließen' : 'zuschließen')));
       }
       case 'theme': S.theme = x; save('eqa-theme', x); applyTheme(); break;
       // Zugang, WLAN, Update
@@ -1520,7 +1554,7 @@
       case 'p-resetdone': S.pair.reset = true; S.pair.step = 1; break;
       case 'p-mode': S.pair.step = 'mode'; break;
       case 'p-force': S.pair.step = 1; break;
-      case 'p-cancel': S.pair = null; draw(); return run([['button/Pairing abbrechen', 'press']], 'Pairing abgebrochen – bisherige Kopplung bleibt');
+      case 'p-cancel': S.pair = null; draw(); return run([['button/Pairing abbrechen', 'press']], T('Pairing abgebrochen – bisherige Kopplung bleibt'));
       case 'p-next': if (!parseCardKey(S.pair.key)) return; S.pair.step = 2; break;
       case 'p-back': S.pair.step = 1; break;
       case 'p-close': S.pair = null; break;
@@ -1531,11 +1565,11 @@
         Object.assign(w, { step: 3, result: null, kept: false, started: Date.now(), seenInfo: txt('text_sensor/Pairing-Info'), seenEvSeq: seq('text_sensor/Ereignisse') });
         return run([['text/BLE Pair Card Key', 'set', { value: ck.key }], ['button/BLE Pair _Start_', 'press']]);
       }
-      case 'fixuid': return run([['number/BLE Settings User ID', 'set', { value: x }], ['button/BLE Settings _Save_', 'press']], 'User-ID ' + x + ' übernommen');
+      case 'fixuid': return run([['number/BLE Settings User ID', 'set', { value: x }], ['button/BLE Settings _Save_', 'press']], T('User-ID {0} übernommen', x));
       case 'ask-restart': S.confirm = 'restart'; break;
       case 'ask-unpair': S.confirm = 'unpair'; break;
-      case 'unpair': S.confirm = ''; return run([['button/Kopplung entfernen', 'press']], 'Kopplung entfernt – Benutzer im Schloss per Eqiva-App oder Werksreset austragen');
-      case 'restart': S.confirm = ''; return run([['button/ESP Restart', 'press']], 'ESP startet neu …');
+      case 'unpair': S.confirm = ''; return run([['button/Kopplung entfernen', 'press']], T('Kopplung entfernt – Benutzer im Schloss per Eqiva-App oder Werksreset austragen'));
+      case 'restart': S.confirm = ''; return run([['button/ESP Restart', 'press']], T('ESP startet neu …'));
       // Assistent
       case 'wiz': S.wiz = { mode: 'enroll', step: 1, person: '', hand: 1, finger: 0, action: 1 }; break;
       case 'w-person': w.person = x; break;
@@ -1549,25 +1583,25 @@
       case 'w-start':
         w.seenSeq = seq('text_sensor/Fingerprint: Letzte Aktion'); w.result = null; w.step = 5;
         return run(fpSetup(w.person, w.hand, w.finger, w.action).concat([['button/Finger anlernen', 'press']]));
-      case 'w-cancel': S.wiz = null; draw(); return run([['button/Anlernen abbrechen', 'press']], 'Anlernen abgebrochen');
+      case 'w-cancel': S.wiz = null; draw(); return run([['button/Anlernen abbrechen', 'press']], T('Anlernen abgebrochen'));
       case 'w-assign': {
         const p = w.person, hh = w.hand, ff = w.finger;
         S.wiz = null;
-        return run(fpSetup(p, hh, ff, w.action).concat([['button/Letzten Finger zuordnen', 'press']]), 'Zugeordnet: ' + p + ' ' + (hh ? 'R-' : 'L-') + FSHORT[ff]);
+        return run(fpSetup(p, hh, ff, w.action).concat([['button/Letzten Finger zuordnen', 'press']]), T('Zugeordnet: {0}', p + ' ' + (hh ? T('R-') : T('L-')) + FSHORT_L[ff]));
       }
       // Detailfenster
       case 'sheet-close': S.sheet = null; break;
       case 'sheet-finger': { const v = x.split('|'); S.sheet = { type: 'finger', person: v[0], hand: +v[1], finger: +v[2], action: +v[3], slot: +v[4] }; break; }
       case 'sheet-person': S.sheet = { type: 'person', person: x, newName: '' }; break;
       case 'sheet-slot': S.sheet = { type: 'slot', slot: +x }; break;
-      case 'f-action': { const s = S.sheet; s.action = +x; return run(fpSetup(s.person, s.hand, s.finger, s.action).concat([['button/Aktion übernehmen', 'press']]), 'Aktion geändert: ' + ACTIONS[s.action]); }
+      case 'f-action': { const s = S.sheet; s.action = +x; return run(fpSetup(s.person, s.hand, s.finger, s.action).concat([['button/Aktion übernehmen', 'press']]), T('Aktion geändert: {0}', ACT_L[s.action])); }
       case 'f-reenroll': { const s = S.sheet; S.sheet = null; S.wiz = { mode: 'enroll', step: 4, person: s.person, hand: s.hand, finger: s.finger, action: s.action }; break; }
       case 'ask-del': S.confirm = 'del'; break;
-      case 'f-delete': { const s = S.sheet; S.sheet = null; S.confirm = ''; return run(fpSetup(s.person, s.hand, s.finger).concat([['button/Finger löschen', 'press']]), 'Gelöscht'); }
-      case 'p-rename': { const s = S.sheet; const n = (s.newName || '').trim(); if (!n) { toast('Bitte einen neuen Namen eintragen'); return; }
+      case 'f-delete': { const s = S.sheet; S.sheet = null; S.confirm = ''; return run(fpSetup(s.person, s.hand, s.finger).concat([['button/Finger löschen', 'press']]), T('Gelöscht')); }
+      case 'p-rename': { const s = S.sheet; const n = (s.newName || '').trim(); if (!n) { toast(T('Bitte einen neuen Namen eintragen')); return; }
         return run([['text/Person', 'set', { value: s.person }], ['text/Neuer Name', 'set', { value: n }], ['button/Person umbenennen', 'press']]); }
       case 'ask-slot': S.confirm = 'slot'; break;
-      case 's-delete': { const s = S.sheet; S.sheet = null; S.confirm = ''; return run([['number/Speicherplatz (Nr.)', 'set', { value: s.slot }], ['button/Speicherplatz löschen', 'press']], 'Platz ' + s.slot + ' gelöscht'); }
+      case 's-delete': { const s = S.sheet; S.sheet = null; S.confirm = ''; return run([['number/Speicherplatz (Nr.)', 'set', { value: s.slot }], ['button/Speicherplatz löschen', 'press']], T('Platz {0} gelöscht', s.slot)); }
       case 's-assign': { const s = S.sheet; S.sheet = null; S.wiz = { mode: 'assign', slot: s.slot, step: 1, person: '', hand: 1, finger: 0, action: 1 }; break; }
       default: return;
     }
@@ -1601,8 +1635,8 @@
     else if (c === 'up-file' && n.files && n.files[0]) upPick(n.files[0]);
     else if (c === 'imp-file' && n.files && n.files[0]) {
       const f = n.files[0];
-      if (f.size > 200000) { S.imp = { err: 'Die Datei ist zu groß für eine Sicherung.' }; draw(); return; }
-      f.text().then((t) => { S.imp = bkPrepare(t); draw(); }, () => { S.imp = { err: 'Die Datei konnte nicht gelesen werden.' }; draw(); });
+      if (f.size > 200000) { S.imp = { err: T('Die Datei ist zu groß für eine Sicherung.') }; draw(); return; }
+      f.text().then((t) => { S.imp = bkPrepare(t); draw(); }, () => { S.imp = { err: T('Die Datei konnte nicht gelesen werden.') }; draw(); });
     }
   }
 
@@ -1627,7 +1661,7 @@
     if (v && !window.customElements.get('esp-app') && !document.getElementById('eqa-esphome-js')) {
       const sc = document.createElement('script');
       sc.id = 'eqa-esphome-js'; sc.src = ESPHOME_JS;
-      sc.onerror = () => { sc.remove(); setExpert(false); toast('Expertenansicht braucht Internet (ESPHome-Oberfläche nicht erreichbar)'); };
+      sc.onerror = () => { sc.remove(); setExpert(false); toast(T('Expertenansicht braucht Internet (ESPHome-Oberfläche nicht erreichbar)')); };
       document.body.appendChild(sc);
     }
   }
@@ -1838,9 +1872,9 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       const v = document.createElement('meta'); v.name = 'viewport'; v.content = 'width=device-width, initial-scale=1'; document.head.appendChild(v);
     }
     const st = document.createElement('style'); st.textContent = CSS_TEXT; document.head.appendChild(st);
-    root = document.createElement('div'); root.id = 'eqa';
+    root = document.createElement('div'); root.id = 'eqa'; root.lang = LANG;
     document.body.appendChild(root);
-    const back = document.createElement('button'); back.id = 'eqa-back'; back.type = 'button'; back.textContent = '← Zur App';
+    const back = document.createElement('button'); back.id = 'eqa-back'; back.type = 'button'; back.textContent = T('← Zur App');
     back.addEventListener('click', () => { setExpert(false); draw(); });
     document.body.appendChild(back);
     root.addEventListener('click', onClick);
@@ -1861,5 +1895,692 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
     setInterval(() => { if (S.pair && S.pair.step === 3 && !S.pair.result) draw(); }, 1000);
     setInterval(() => { if ((S.acc && S.acc.wait) || (S.wifi && S.wifi.wait)) draw(); }, 1000);   // Zeitlimit der Rückmeldung
   }
+  // @@i18n-begin
+  // ---------------------------------------------------------------- Englisch (Schlüssel = deutscher Text)
+  // Nur geladen, wenn die Sprache Englisch ist. Neue Texte: hier eintragen; fehlt ein Eintrag, erscheint Deutsch.
+  function enDict() {
+    return {
+      " Bisher gekoppelt: <b>User {0}</b> – dieser Platz bleibt im Schloss belegt, bis er in der Eqiva-App (Benutzerverwaltung) gelöscht wird.": " Paired so far: <b>user {0}</b> – this slot stays occupied in the lock until it is deleted in the Eqiva app (user management).",
+      " Gilt nur für diesen Browser.": " Applies to this browser only.",
+      " seit {0} · {1} Motorläufe · {2} Wechsel": " since {0} · {1} motor runs · {2} changes",
+      " T ": " d ",
+      " · verbunden": " · connected",
+      " · Zustand ": " · Condition ",
+      "(leer)": "(empty)",
+      "(vorhanden)": "(exists)",
+      "+ Anlernen": "+ Enroll",
+      "+ Zeitplan ({0} von {1})": "+ Schedule ({0} of {1})",
+      "1 Minute mehr": "1 minute more",
+      "1 Minute weniger": "1 minute less",
+      "1 Tag": "1 day",
+      "<b>Danach kalibrieren:</b> im eingebauten Zustand einmal über die Tasten am Schloss zu- und wieder aufschließen. Erst dann kennt das Schloss seine Endpunkte wieder.": "<b>Calibrate afterwards:</b> once installed, lock and unlock once with the buttons on the lock. Only then does the lock know its end points again.",
+      "<b>Einmal per USB flashen</b> mit großer Speicheraufteilung – dabei wird der Speicher des ESP gelöscht.": "<b>Flash once via USB</b> with the large flash layout – this erases the ESP’s memory.",
+      "<b>Fingerprint gesperrt</b> – zu viele Fehlversuche": "<b>Fingerprint blocked</b> – too many failed attempts",
+      "<b>Jetzt noch:</b> „Schlossantrieb einstellen“ (unter Einstellungen) übernehmen und einmal über die Tasten am Schloss zu- und aufschließen.": "<b>Now:</b> apply “Lock drive settings” (under Settings) and lock and unlock once with the buttons on the lock.",
+      "<b>Kopplung mit Home Assistant löschen?</b> Der ESP löscht den Schlüssel von Home Assistant und startet neu. Danach nimmt er keine HA-Verbindung mehr an – in HA erscheint das Gerät als „nicht verfügbar“ (dort löschen). Später wieder einschalten: neu in HA hinzufügen.": "<b>Delete the pairing with Home Assistant?</b> The ESP deletes the Home Assistant key and restarts. After that it accepts no HA connection – in HA the device shows as “unavailable” (delete it there). To switch on again later: add it to HA again.",
+      "<b>Mehrfach übernommen.</b> Das Schloss kann dabei durcheinanderkommen – Werte prüfen, einmal übernehmen und dann über die Tasten am Schloss zu- und aufschließen.": "<b>Applied several times.</b> This can confuse the lock – check the values, apply once and then lock and unlock with the buttons on the lock.",
+      "<b>Nach dem Koppeln:</b> unter „Schlossantrieb einstellen“ Richtung, Schlüsselposition und Umdrehungen übernehmen und danach einmal über die Tasten am Schloss zu- und aufschließen (Kalibrierung).": "<b>After pairing:</b> apply direction, key position and turns under “Lock drive settings”, then lock and unlock once with the buttons on the lock (calibration).",
+      "<b>Sicherung einspielen</b> und das Schloss <b>neu anlernen</b> (ohne Werksreset). Den Schlüssel zum Schloss enthält die Sicherung nicht.": "<b>Restore the backup</b> and <b>pair the lock again</b> (without factory reset). The backup does not contain the lock key.",
+      "<b>Sicherung herunterladen</b> (Einstellungen → Sicherung → Exportieren).": "<b>Download a backup</b> (Settings → Backup → Export).",
+      "<b>Verriegeln</b> erneut ca. 4 s halten, bis die LED <b>grün</b> leuchtet.": "Hold <b>lock</b> again for about 4 s until the LED lights <b>green</b>.",
+      "<strong>{0}</strong> Motorläufe · <strong>{1}</strong> Verbindungen": "<strong>{0}</strong> motor runs · <strong>{1}</strong> connections",
+      "= heute": "= today",
+      "= vor 1 Tag": "= 1 day ago",
+      "= vor {0} Tagen": "= {0} days ago",
+      "Ab v{0} ist die große Speicheraufteilung nötig": "From v{0} the large flash layout is required",
+      "Abbrechen": "Cancel",
+      "Abdrücke, zu denen keine Person gespeichert ist.": "Prints with no person stored for them.",
+      "Abgebrochen": "Cancelled",
+      "Abgewiesen · ": "Rejected · ",
+      "Aktion": "Action",
+      "Aktion geändert: {0}": "Action changed: {0}",
+      "Aktualisieren": "Refresh",
+      "Aktuelle Batterien seit <b>{0}</b> · {1} im Gerät": "Current batteries since <b>{0}</b> · {1} in the device",
+      "Aktuellen Batteriesatz bearbeiten": "Edit current battery set",
+      "Alarm bei Fehlversuch-Sperre": "Alarm on failed-attempt lockout",
+      "Alle Einstellungen sind schon auf diesem Stand.": "All settings are already up to date.",
+      "Alle Finger gelöscht": "All fingers deleted",
+      "Am besten vorher „Fingerprint aktiv“ ausschalten, damit am Schloss nichts passiert. „Letzte Aktion“ muss „Platz {0} (ohne Zuordnung)“ zeigen.": "Best switch off “Fingerprint active” first so nothing happens at the lock. “Last action” must show “Slot {0} (without assignment)”.",
+      "Am Schloss die Taste <b>Öffnen</b> ca. <b>5 s</b> halten, bis die LED <b>schnell orange blinkt</b>.": "Hold the <b>open</b> button on the lock for about <b>5 s</b> until the LED <b>flashes orange quickly</b>.",
+      "Am Schloss übernehmen": "Apply to lock",
+      "An": "On",
+      "an": "on",
+      "an · Benutzer {0}": "on · user {0}",
+      "An: In Home Assistant unter Geräte &amp; Dienste → ESPHome hinzufügen (wird meist automatisch gefunden). HA übergibt dabei den Schlüssel, danach ist die Verbindung verschlüsselt. Möglich in den ersten 30 Minuten nach dem Start, sonst ESP neu starten. Aus: Ohne Schlüssel nimmt die HA-Schnittstelle keine Verbindung an – Bedienung nur hier in der Web-App. War HA schon hinzugefügt, kommt nur dieses HA mit seinem Schlüssel herein (zum Trennen in HA löschen).": "On: in Home Assistant add it under Devices &amp; services → ESPHome (usually discovered automatically). HA hands over the key, after that the connection is encrypted. Possible in the first 30 minutes after start, otherwise restart the ESP. Off: without a key the HA interface accepts no connection – operation only here in the web app. If HA was already added, only that HA gets in with its key (delete it in HA to disconnect).",
+      "Angelernt": "Enrolled",
+      "Animationen (Schloss)": "Animations (lock)",
+      "Anleitung": "Guide (German)",
+      "Anleitung: per USB umstellen": "Guide: switch via USB (German)",
+      "Anlern-Scans": "Enroll scans",
+      "Anlernen abbrechen": "Cancel enrolling",
+      "Anlernen abgebrochen": "Enrolling cancelled",
+      "Anlernen abgebrochen: kein Finger aufgelegt – „Finger anlernen“ erneut drücken": "Enrolling cancelled: no finger placed – press “Enroll finger” again",
+      "Anlernen fehlgeschlagen – bitte erneut versuchen": "Enrolling failed – please try again",
+      "Anlernen starten": "Start enrolling",
+      "Anzahl Bilder (Kinderfinger: 4)": "Number of images (children’s fingers: 4)",
+      "Auf": "Unlock",
+      "Auf · ": "Unlocked · ",
+      "Auf · von Hand": "Unlocked · by hand",
+      "Aufgeschlossen": "Unlocked",
+      "Aufheben": "Release",
+      "Aufschließen": "Unlock",
+      "aufschließen": "unlock",
+      "aufschließen und Falle ziehen": "unlock and pull the latch",
+      "Aus": "Off",
+      "aus": "off",
+      "aus der Gerätedatei (YAML)": "from the device file (YAML)",
+      "aus {0} von {1}": "from {0} of {1}",
+      "Aus: Der Sensor wird nicht abgefragt, der Bereich Fingerprint ist ausgeblendet. War der Sensor beim Start nicht angeschlossen, startet der ESP beim Einschalten neu.": "Off: the sensor is not polled and the fingerprint section is hidden. If the sensor was not connected at start, the ESP restarts when switching on.",
+      "Ausblenden": "Hide",
+      "Ausgewogen": "Balanced",
+      "Ausgewogen: Abstand": "Balanced: interval",
+      "Automatisch": "Automatic",
+      "Batterie": "Battery",
+      "Batterie-Daten übernehmen": "Restore battery data",
+      "Batteriedeckel abziehen und <b>eine</b> Batterie herausnehmen.": "Remove the battery cover and take out <b>one</b> battery.",
+      "Batterien gewechselt": "Batteries changed",
+      "Batterien gewechselt – Zähler auf 0": "Batteries changed – counters reset to 0",
+      "Batterien gewechselt?": "Batteries changed?",
+      "Batteriesatz bearbeitet": "Battery set edited",
+      "Batteriesatz gespeichert": "Battery set saved",
+      "Batteriewechsel gelöscht": "Battery change deleted",
+      "Batteriewechsel {0} löschen": "Delete battery change {0}",
+      "Baut schon beim Auflegen die Verbindung zum Schloss auf – der Befehl geht dann schneller raus. Höchstens einmal pro Minute.": "Sets up the connection to the lock as soon as a finger is placed – the command then goes out faster. At most once per minute.",
+      "Bearbeiten": "Edit",
+      "Befehl wird ausgeführt": "Command running",
+      "Bei Berührung vorab verbinden (Sparmodus)": "Connect in advance on touch (economy mode)",
+      "Bei Sabotage Fingerprint sperren": "Block fingerprint on tamper",
+      "Beides": "Both",
+      "Belegung verändert": "Slots changed",
+      "Benutzer und Passwort stehen in der Gerätedatei unter <code>web_server: auth:</code> und werden dort geändert. Ohne diesen Eintrag lassen sie sich hier in der Web-App setzen.": "User and password are in the device file under <code>web_server: auth:</code> and are changed there. Without that entry they can be set here in the web app.",
+      "Benutzer/Passwort ändern": "Change user/password",
+      "Benutzername": "User name",
+      "Benutzername: 1–32 Zeichen, nur Buchstaben, Ziffern, . _ -": "User name: 1–32 characters, only letters, digits, . _ -",
+      "Benutzername: 1–32 Zeichen, nur Buchstaben, Ziffern, Punkt, Unterstrich, Minus.": "User name: 1–32 characters, only letters, digits, dot, underscore, minus.",
+      "Bereiche": "Sections",
+      "Berührungsleitung dauerhaft": "Touch line stuck",
+      "Bild {0} von {1} ok – abheben, erneut auflegen": "Image {0} of {1} ok – lift, place again",
+      "Bitte bei „Neuer Name“ einen Namen eintragen": "Please enter a name under “New name”",
+      "Bitte bei „Person“ den bisherigen Namen eintragen": "Please enter the current name under “Person”",
+      "Bitte ein Datum bis heute wählen": "Please choose a date up to today",
+      "Bitte einen neuen Namen eintragen": "Please enter a new name",
+      "Bitte ganze Zahlen ab 0 eintragen": "Please enter whole numbers from 0",
+      "Bitte zuerst das Schloss koppeln": "Please pair the lock first",
+      "Bitte zuerst eine Person eintragen": "Please enter a person first",
+      "Bitte zuerst koppeln": "Please pair first",
+      "Blau blinken": "Blue flashing",
+      "BLE-Einstellungen von Hand und Log-Stufe: Expertenansicht (ESPHome-Tabelle, braucht Internet).": "Manual BLE settings and log level: expert view (ESPHome table, needs internet).",
+      "Card Key eintragen": "Enter card key",
+      "Dann sofort „Pairing starten“ drücken (der Pairing-Modus endet nach kurzer Zeit).": "Then press “Start pairing” right away (pairing mode ends after a short time).",
+      "Darstellung": "Theme",
+      "Darstellung auf diesem Gerät": "Display on this device",
+      "Darstellung automatisch": "Theme automatic",
+      "Das dauert länger als üblich – ist der ESP eingeschaltet und im selben Netz erreichbar?": "This takes longer than usual – is the ESP switched on and reachable in the same network?",
+      "Das ist eine .factory.bin – für das Update die .ota.bin nehmen.": "That is a .factory.bin – use the .ota.bin for the update.",
+      "Das ist kein vollständiger QR-Text – er beginnt mit „M“, enthält ein „K“ an Stelle 14 und ist mindestens 46 Zeichen lang.": "That is not a complete QR text – it starts with “M”, has a “K” at position 14 and is at least 46 characters long.",
+      "Das ist keine passende Firmware-Datei (.ota.bin, höchstens {0} KB).": "That is not a suitable firmware file (.ota.bin, at most {0} KB).",
+      "Das neue WLAN war nicht erreichbar – der ESP ist zurück im bisherigen WLAN.": "The new WiFi could not be reached – the ESP is back on the previous WiFi.",
+      "Das Schloss fährt einmal auf „offen“ und startet neu.": "The lock moves to “open” once and restarts.",
+      "Datei": "File",
+      "Datei wählen": "Choose file",
+      "Datum in der Zukunft?": "Date in the future?",
+      "Dauerverbindung mit längerem Abstand – etwas langsamer, spart Batterie.": "Permanent connection with a longer interval – a bit slower, saves battery.",
+      "Dauerverbindung – das Schloss reagiert sofort. Höchster Batterieverbrauch im Schloss.": "Permanent connection – the lock reacts immediately. Highest battery use in the lock.",
+      "Daumen": "Thumb",
+      "Dein Gerät wünscht weniger Bewegung – die Animationen laufen deshalb langsam.": "Your device asks for less motion – so the animations run slowly.",
+      "Den Text (beginnt mit <b>M001A…</b>) kopieren.": "Copy the text (starts with <b>M001A…</b>).",
+      "Der ESP ist noch mit keinem WLAN verbunden. Stell zuerst die Hardware ein, dann verbinde ihn mit deinem WLAN.": "The ESP is not connected to any WiFi yet. First set up the hardware, then connect it to your WiFi.",
+      "Der ESP startet neu und verbindet sich mit deinem WLAN. Das Ersatz-WLAN verschwindet dann – verbinde dein Handy wieder mit deinem WLAN und öffne {0} (oder die IP-Adresse aus der Geräteliste deines Routers).": "The ESP restarts and connects to your WiFi. The fallback WiFi then disappears – connect your phone to your WiFi again and open {0} (or the IP address from your router’s device list).",
+      "Der ESP startet neu, die Seite verbindet sich danach von selbst.": "The ESP restarts, the page reconnects by itself afterwards.",
+      "Der ESP vergisst Schlüssel und MAC-Adresse und verbindet sich nicht mehr mit dem Schloss. Im Schloss bleibt er als Benutzer angelernt – dort per Eqiva-App (Benutzerverwaltung) oder Werksreset austragen.": "The ESP forgets the key and MAC address and no longer connects to the lock. It stays registered as a user in the lock – remove it there with the Eqiva app (user management) or a factory reset.",
+      "Der ESP wird als weiterer Benutzer angelernt. Alles andere im Schloss bleibt: Einstellungen, Eqiva-App auf den Handys, weitere Benutzer. Das Schloss vergibt den nächsten freien Platz (es hat 8, User 0–7).": "The ESP is registered as an additional user. Everything else in the lock stays: settings, the Eqiva app on the phones, other users. The lock assigns the next free slot (it has 8, users 0–7).",
+      "Di": "Tu",
+      "Diagnose": "Diagnostics",
+      "Die beiden Passwörter sind nicht gleich.": "The two passwords do not match.",
+      "Die bisherige Kopplung ist erhalten geblieben.": "The previous pairing has been kept.",
+      "Die Datei ({0} KB) ist zu groß für die Speicheraufteilung dieses Geräts ({1} KB). Erst einmalig per USB auf die große Aufteilung umstellen – vorher Sicherung herunterladen, danach neu anlernen (Anleitung Abschnitt 12a).": "The file ({0} KB) is too big for this device’s flash layout ({1} KB). First switch once via USB to the large layout – download a backup before, pair again afterwards (guide section 12a).",
+      "Die Datei ist keine ESP32-Firmware.": "The file is not ESP32 firmware.",
+      "Die Datei ist keine gültige Sicherung (kein JSON).": "The file is not a valid backup (no JSON).",
+      "Die Datei ist keine Sicherung dieser Web-App.": "The file is not a backup of this web app.",
+      "Die Datei ist zu groß für eine Sicherung.": "The file is too big for a backup.",
+      "Die Datei konnte nicht gelesen werden.": "The file could not be read.",
+      "Die eingestellte User-ID passt nicht zum Pairing.": "The configured user ID does not match the pairing.",
+      "Die eingestellte User-ID passt nicht – bitte übernehmen.": "The configured user ID does not match – please apply it.",
+      "Die Seite lädt neu – dann mit Benutzer „{0}“ und dem neuen Passwort anmelden.": "The page reloads – then log in with user “{0}” and the new password.",
+      "Die Sicherung stammt von „{0}“, dieses Gerät heißt „{1}“.": "The backup is from “{0}”, this device is called “{1}”.",
+      "die Web-App": "the web app",
+      "Die Web-App verliert dabei die Verbindung. Im neuen WLAN bekommt der ESP meist eine andere IP-Adresse (siehe Router bzw. Home Assistant). Klappt es nicht, ist er nach etwa einer Minute wieder im bisherigen WLAN.": "The web app loses the connection meanwhile. On the new WiFi the ESP usually gets a different IP address (see router or Home Assistant). If it fails, it is back on the previous WiFi after about a minute.",
+      "Die Zähler werden auf 0 gesetzt, der jetzige Satz kommt in den Verlauf ({0}{1} Motorläufe · {2} Verbindungen).": "The counters are reset to 0, the current set goes into the history ({0}{1} motor runs · {2} connections).",
+      "Dieses Gerät hat noch die Standard-Aufteilung ({0} KB). Einmalig per USB umstellen – vorher Sicherung herunterladen, danach neu anlernen.": "This device still has the standard layout ({0} KB). Switch once via USB – download a backup before, pair again afterwards.",
+      "Do": "Th",
+      "Dunkel": "Dark",
+      "Ein neu gekoppeltes Schloss meldet „unbekannt“, bis es sich einmal bewegt hat – dann einmal Zu oder Auf drücken.": "A newly paired lock reports “unknown” until it has moved once – then press Lock or Unlock once.",
+      "Einen Moment – der Stand wird noch aktualisiert": "One moment – the status is still being updated",
+      "Eingelegt am": "Inserted on",
+      "eingerichtet (verschlüsselt), nicht verbunden": "set up (encrypted), not connected",
+      "Einmal Zu oder Auf drücken": "Press Lock or Unlock once",
+      "Einrichtung": "Setup",
+      "Einspielen": "Restore",
+      "Einspielen nicht möglich": "Cannot restore",
+      "Einstellungen": "Settings",
+      "Energie": "Power",
+      "Energiemodus": "Power mode",
+      "Ereignisse": "Events",
+      "Ereignisse und Reaktionszeit": "Events and response time",
+      "Erneut koppeln legt im Schloss einen <b>weiteren Benutzer</b> an (das Schloss hat nur wenige Plätze, User 0–7).": "Pairing again creates <b>another user</b> in the lock (the lock has only a few slots, users 0–7).",
+      "Erst einen Finger auflegen": "Place a finger first",
+      "ESP kennt keine Uhrzeit – Zeitplan pausiert": "ESP has no time – schedule paused",
+      "ESP neu starten": "Restart ESP",
+      "ESP startet neu …": "ESP restarting …",
+      "ESP Temperatur": "ESP temperature",
+      "Etwa ein Drittel der normalen Geschwindigkeit.": "About a third of normal speed.",
+      "Expertenansicht": "Expert view",
+      "Expertenansicht braucht Internet (ESPHome-Oberfläche nicht erreichbar)": "Expert view needs internet (ESPHome interface not reachable)",
+      "Exportieren": "Export",
+      "Exportiert alle Einstellungen, Zeitpläne und den Batterie-Verlauf als Datei – <b>ohne Schlüssel</b> und ohne Kopplung. Mit der Datei lässt sich also keine Tür öffnen. Nach dem Einspielen das Schloss bei Bedarf neu pairen; die Finger bleiben im Sensor gespeichert.": "Exports all settings, schedules and the battery history as a file – <b>without keys</b> and without pairing. So the file cannot open a door. After restoring, pair the lock again if needed; the fingers stay stored in the sensor.",
+      "Fahrzeit": "Travel time",
+      "Farben für verriegelt und aufgeschlossen in der App, an der Status-LED und am Fingerprint-Ring. Grün und Rot für gut und schlecht (z. B. Reaktionszeit, Bluetooth) bleiben.": "Colours for locked and unlocked in the app, on the status LED and on the fingerprint ring. Green and red for good and bad (e.g. response time, Bluetooth) stay.",
+      "Fehler: ": "Error: ",
+      "Fertig": "Done",
+      "Finger anlernen": "Enroll finger",
+      "Finger auflegen (Ring lila)": "Place finger (ring purple)",
+      "Finger einmal zur Prüfung auflegen": "Place the finger once for the check",
+      "Finger nicht gefunden": "Finger not found",
+      "Finger nicht gefunden – erst anlernen": "Finger not found – enroll it first",
+      "Finger, Plätze und Aktionen bleiben. Gibt es den neuen Namen schon, werden beide Personen nach Rückfrage zusammengeführt.": "Fingers, slots and actions stay. If the new name already exists, both people are merged after confirmation.",
+      "Fingerabdrücke": "Fingerprints",
+      "Fingerprint (R503) angeschlossen": "Fingerprint (R503) connected",
+      "Fingerprint aktiv": "Fingerprint active",
+      "Fingerprint angeschlossen: an (Sensor wird beim Start eingerichtet) – ESP startet neu": "Fingerprint connected: on (sensor is set up at start) – ESP restarting",
+      "Firmware ohne Zugangsschutz gebaut (web_server: auth fehlt)": "Firmware built without access protection (web_server: auth missing)",
+      "Firmware v{0} – App v{1}: Dateien passen nicht zusammen.": "Firmware v{0} – app v{1}: files do not match.",
+      "Firmware-Update": "Firmware update",
+      "Format: Benutzer und Passwort": "Format: user and password",
+      "Fremder Sensor": "Foreign sensor",
+      "Früher": "Earlier",
+      "Für ein <b>anderes Schloss</b> vorher „Kopplung entfernen“. Scheitert das neue Pairing, bleibt die bisherige Kopplung erhalten.": "For a <b>different lock</b>, use “Remove pairing” first. If the new pairing fails, the previous pairing is kept.",
+      "Für ein gebrauchtes Schloss, wenn alle Plätze belegt sind oder sich das Schloss falsch verhält. <b>Alle Benutzer und Einstellungen im Schloss werden gelöscht</b> – auch die Eqiva-App auf den Handys muss danach neu gekoppelt werden. Die Keycard bleibt gültig.": "For a used lock, when all slots are taken or the lock misbehaves. <b>All users and settings in the lock are deleted</b> – the Eqiva app on the phones has to be paired again too. The key card stays valid.",
+      "Gefundene Netze (Suche beim letzten Start) – antippen oder unten den Namen eingeben:": "Networks found (scan at last start) – tap one or enter the name below:",
+      "Gefundene Netze – antippen oder unten den Namen eingeben:": "Networks found – tap one or enter the name below:",
+      "Gekoppelt": "Paired",
+      "Gelb/Grün Wechsel": "Yellow/green alternating",
+      "Gelöscht": "Deleted",
+      "Genau": "Exact",
+      "gerade eben": "just now",
+      "Gesperrt": "Blocked",
+      "Gezählt ab dem ersten Start mit Uhrzeit": "Counted from the first start with a clock time",
+      "Geöffnet": "Opened",
+      "Geöffnet · ": "Opened · ",
+      "Geöffnet · von Hand": "Opened · by hand",
+      "groß (1984 KB)": "large (1984 KB)",
+      "Groß-/Kleinschreibung beachten. Bei eigenen Builds mit WLAN in der YAML gilt das neue WLAN bis zum nächsten Install mit geänderter Konfiguration – dauerhaft in der <code>secrets.yaml</code> ändern.": "Mind upper/lower case. With own builds that have WiFi in the YAML, the new WiFi applies until the next install with a changed configuration – change it permanently in <code>secrets.yaml</code>.",
+      "Groß-/Kleinschreibung beachten. Nach „Speichern“ startet der ESP neu und verbindet sich mit diesem WLAN.": "Mind upper/lower case. After “Save” the ESP restarts and connects to this WiFi.",
+      "Hat nicht geklappt": "Did not work",
+      "Hell": "Light",
+      "Hier einfügen (lange tippen → Einfügen).": "Paste it here (long press → Paste).",
+      "Hochladen und installieren": "Upload and install",
+      "Home Assistant aus – ESP startet neu": "Home Assistant off – ESP restarting",
+      "Home Assistant verwenden": "Use Home Assistant",
+      "Home Assistant verwenden: an": "Use Home Assistant: on",
+      "Home Assistant verwenden: aus": "Use Home Assistant: off",
+      "Home Assistant verwenden: aus – Kopplung gelöscht": "Use Home Assistant: off – pairing deleted",
+      "Im Sensor gespeichert, aber keiner Person zugeordnet.": "Stored in the sensor but not assigned to a person.",
+      "Im Sensor ist keine Zuordnung gespeichert": "No assignment is stored in the sensor",
+      "Im Sensor ohne Zuordnung": "In the sensor without assignment",
+      "Immer normale Geschwindigkeit, auch wenn das Gerät weniger Bewegung wünscht.": "Always normal speed, even if the device asks for less motion.",
+      "immer verbunden": "always connected",
+      "Installiert": "Installed",
+      "Ja, gewechselt": "Yes, changed",
+      "Jetzt den Finger von Platz {0} auflegen": "Now place the finger of slot {0}",
+      "Jetzt koppeln": "Pair now",
+      "Kein freier Speicherplatz im Fingerprint-Sensor": "No free slot in the fingerprint sensor",
+      "Kein Platz für weitere Personen (max. 16)": "No room for more people (max. 16)",
+      "Kein Platz mehr für die Sicherung im Sensor – kürzere Namen verwenden oder Finger löschen": "No room left for the backup in the sensor – use shorter names or delete fingers",
+      "Kein Platz mehr für die Sicherung im Sensor – kürzeren Namen verwenden": "No room left for the backup in the sensor – use a shorter name",
+      "Kein Sabotage-Alarm aktiv": "No tamper alarm active",
+      "Keine Antwort vom ESP – bitte nochmal versuchen": "No answer from the ESP – please try again",
+      "Keine Lichtimpulse und kein Leuchten, der Bügel springt ohne Fahrt.": "No light pulses and no glow, the shackle jumps without moving.",
+      "Keine Netzliste vorhanden (beim Start wurde nicht gesucht, z. B. mit <code>fast_connect</code>) – Namen bitte eingeben.": "No network list (no scan at start, e.g. with <code>fast_connect</code>) – please enter the name.",
+      "Keine Rückmeldung vom ESP – bitte nochmal versuchen.": "No reply from the ESP – please try again.",
+      "keine Schlossaktion, nur Klingel": "no lock action, doorbell only",
+      "Keine Verbindung ({0})": "No connection ({0})",
+      "Klappt die Verbindung nicht (falsches Passwort?), ist das Ersatz-WLAN nach etwa 30 s wieder da – dann nochmal versuchen.": "If the connection fails (wrong password?), the fallback WiFi is back after about 30 s – then try again.",
+      "Klein": "Little",
+      "Kleiner Finger": "Little finger",
+      "Klingel bei unbekanntem Finger": "Doorbell on unknown finger",
+      "Klingel · ": "Doorbell · ",
+      "Klingel-Anzeige": "Doorbell display",
+      "Klingel-Pause": "Doorbell pause",
+      "Klingel-Verzögerung": "Doorbell delay",
+      "Knauf": "Knob",
+      "Koppeln geht erst, wenn für die Web-App Benutzer und Passwort eingerichtet sind.": "Pairing is only possible once a user and password are set up for the web app.",
+      "Kopplung entfernen": "Remove pairing",
+      "Kopplung entfernt": "Pairing removed",
+      "Kopplung entfernt – Benutzer im Schloss per Eqiva-App oder Werksreset austragen": "Pairing removed – remove the user in the lock with the Eqiva app or a factory reset",
+      "Kopplung löschen": "Delete pairing",
+      "Kopplung wird gelöscht – ESP startet neu": "Deleting pairing – ESP restarting",
+      "Lade hoch … {0} %": "Uploading … {0} %",
+      "Lade …": "Loading …",
+      "Langsam": "Slow",
+      "Laufzeit": "Uptime",
+      "leer = bleibt bei {0}": "empty = stays at {0}",
+      "Lege zuerst Benutzername und Passwort für diese Web-App fest. Ohne Zugangsschutz könnte jeder im Netz das Schloss bedienen, den ESP koppeln oder eine fremde Firmware aufspielen – deshalb geht vorher nichts anderes.": "First set a user name and password for this web app. Without access protection, anyone on the network could operate the lock, pair the ESP or install foreign firmware – so nothing else works before that.",
+      "Letzte Aktion": "Last action",
+      "Letzte Batteriewechsel": "Recent battery changes",
+      "Links": "Left",
+      "Löschen": "Delete",
+      "MAC-Adresse": "MAC address",
+      "Max gesamt": "Max total",
+      "Max. Berührungsdauer": "Max. touch duration",
+      "Max. Fehlversuche": "Max. failed attempts",
+      "MDMDFSS": "MTWTFSS",
+      "Mi": "We",
+      "Min. Übereinstimmung": "Min. match score",
+      "Mindestens einen Wochentag wählen.": "Choose at least one weekday.",
+      "Minuten": "Minutes",
+      "Mit Werksreset": "With factory reset",
+      "Mittel": "Middle",
+      "Mittelfinger": "Middle finger",
+      "Motor läuft …": "Motor running …",
+      "Motorläufe": "Motor runs",
+      "Motorläufe bisher": "Motor runs so far",
+      "Mo–Fr": "Mon–Fri",
+      "Muster wird erstellt …": "Creating template …",
+      "Nach dem Start zuerst einmal zur Prüfung auflegen (Ring blau), dann die Bilder (Ring lila).": "After starting, place the finger once for the check (ring blue), then for the images (ring purple).",
+      "Nach einem Werksreset oder Umbau nötig. Das Schloss muss verbunden sein. Alle drei Werte werden zusammen ans Schloss geschickt – falsche Werte vertauschen Auf/Zu oder lassen den Motor lange laufen.": "Needed after a factory reset or rebuild. The lock must be connected. All three values are sent to the lock together – wrong values swap lock/unlock or make the motor run for a long time.",
+      "Netze suchen": "Scan networks",
+      "Neu anlernen": "Re-enroll",
+      "Neue Person (Kürzel empfohlen, max. 15 Zeichen)": "New person (short name recommended, max. 15 characters)",
+      "Neue Version v{0} verfügbar": "New version v{0} available",
+      "Neue Version v{0} – bei eigenem Build im ESPHome Builder „Install“ drücken.": "New version v{0} – with an own build press “Install” in the ESPHome Builder.",
+      "Neue Version v{0}: Datei herunterladen und unten hochladen.": "New version v{0}: download the file and upload it below.",
+      "Neuer Name": "New name",
+      "Neuer Name ist gleich dem alten": "New name is the same as the old one",
+      "neuer Versuch …": "retrying …",
+      "Neueste Version": "Latest version",
+      "Nicht ausgeführt · ": "Not done · ",
+      "Nicht erkannt – abheben und noch einmal auflegen": "Not recognised – lift and place again",
+      "Nicht erkannt – Finger abheben und zur Sicherheit noch einmal auflegen": "Not recognised – lift the finger and place it once more to be sure",
+      "Nicht gekoppelt": "Not paired",
+      "Noch kein Zeitplan angelegt.": "No schedule yet.",
+      "Noch keine Ereignisse seit dem Start.": "No events since start yet.",
+      "Noch keine Ereignisse und Messungen seit dem Start.": "No events or measurements since start yet.",
+      "Noch keine Finger angelernt. Mit „+ Anlernen“ geht es los.": "No fingers enrolled yet. Start with “+ Enroll”.",
+      "Noch keine Netze gefunden – „Netze suchen“ tippen oder den Namen unten eingeben.": "No networks found yet – tap “Scan networks” or enter the name below.",
+      "noch unbekannt": "not known yet",
+      "Nochmal": "Again",
+      "Nochmal versuchen": "Try again",
+      "Normale Geschwindigkeit. Wünscht das Gerät weniger Bewegung, laufen sie langsam statt gar nicht.": "Normal speed. If the device asks for less motion, they run slowly instead of not at all.",
+      "Notizspeicher seit dem letzten Start verändert (Sensor getauscht?)": "Notepad memory changed since the last start (sensor swapped?)",
+      "Notizspeicher verändert (fremder Sensor?)": "Notepad memory changed (foreign sensor?)",
+      "nur aufschließen": "unlock only",
+      "nur aufschließen (Türgriff außen = Türklinke)": "unlock only (outside handle = lever handle)",
+      "Nur die <b>.ota.bin</b> für dieses Gerät verwenden (nicht die .factory.bin). Einstellungen, Kopplung und Finger bleiben erhalten.": "Only use the <b>.ota.bin</b> for this device (not the .factory.bin). Settings, pairing and fingers are kept.",
+      "Nur einschalten, wenn am LED-Pin eine WS2812 hängt – viele C3-Boards haben keine.": "Only switch on if a WS2812 is connected to the LED pin – many C3 boards don’t have one.",
+      "Nur Klingel": "Doorbell only",
+      "nur zuschließen": "lock only",
+      "nutzt die Standard-Aktion": "uses the default action",
+      "Ohne Reset koppeln": "Pair without reset",
+      "Pairing abbrechen": "Cancel pairing",
+      "Pairing abgebrochen": "Pairing cancelled",
+      "Pairing abgebrochen – bisherige Kopplung bleibt": "Pairing cancelled – previous pairing stays",
+      "Pairing gesperrt": "Pairing blocked",
+      "Pairing gesperrt – zuerst Web-Zugang einrichten": "Pairing blocked – set up web access first",
+      "Pairing läuft …": "Pairing …",
+      "Pairing nicht bestätigt": "Pairing not confirmed",
+      "Pairing nicht bestätigt – bisherige Kopplung bleibt": "Pairing not confirmed – previous pairing stays",
+      "Pairing starten": "Start pairing",
+      "Passwort (8–64 Zeichen)": "Password (8–64 characters)",
+      "Passwort vergessen? In Home Assistant „Web-Zugangsschutz zurücksetzen“ drücken oder am ESP die BOOT-Taste 10 s halten – danach erscheint wieder diese Seite.": "Forgot the password? Press “Web-Zugangsschutz zurücksetzen” (reset web access) in Home Assistant or hold the BOOT button on the ESP for 10 s – then this page appears again.",
+      "Passwort vergessen? In Home Assistant „Web-Zugangsschutz zurücksetzen“ oder BOOT-Taste am ESP 10 s halten.": "Forgot the password? “Web-Zugangsschutz zurücksetzen” (reset web access) in Home Assistant or hold the BOOT button on the ESP for 10 s.",
+      "Passwort wiederholen": "Repeat password",
+      "Passwort: 8–64 Zeichen, ohne Anführungszeichen und Backslash": "Password: 8–64 characters, no quotes or backslash",
+      "Passwort: 8–64 Zeichen, ohne Umlaute, Anführungszeichen und Backslash.": "Password: 8–64 characters, no umlauts, quotes or backslash.",
+      "Personen &amp; Finger": "People &amp; fingers",
+      "Platz {0}": "Slot {0}",
+      "Platz {0} gelöscht": "Slot {0} deleted",
+      "Platz {0} zuordnen": "Assign slot {0}",
+      "Position unbekannt (z. B. nach Pairing oder halber Drehung) – einmal Zu oder Auf drücken": "Position unknown (e.g. after pairing or a half turn) – press Lock or Unlock once",
+      "Position unbekannt – z. B. nach dem Pairing, einer halben Drehung oder wenn der Riegel klemmt.": "Position unknown – e.g. after pairing, a half turn or when the bolt is stuck.",
+      "Prüfintervall": "Check interval",
+      "QR-Code auf der Keycard mit der Handy-Kamera oder Google Lens scannen.": "Scan the QR code on the key card with the phone camera or Google Lens.",
+      "QR-Text der Keycard": "QR text of the key card",
+      "Quittieren": "Acknowledge",
+      "Reaktionszeit: Auslöser → Motor dreht · letzte {0} Messungen": "Response time: trigger → motor turns · last {0} measurements",
+      "Reaktionszeit: noch keine Messung seit dem Start.": "Response time: no measurement since start yet.",
+      "Rechts": "Right",
+      "Regenbogen": "Rainbow",
+      "Releases auf GitHub": "Releases on GitHub",
+      "Reset erledigt – weiter": "Reset done – next",
+      "Richtung, in die der Knauf zum Zuschließen gedreht wird (von innen gesehen).": "Direction in which the knob is turned to lock (seen from inside).",
+      "Ring bei Bedienung ohne Finger": "Ring on operation without finger",
+      "Ringfinger": "Ring finger",
+      "Rot/Blau Wechsel": "Red/blue alternating",
+      "Sa+So": "Sat+Sun",
+      "Sabotage quittiert": "Tamper acknowledged",
+      "Sabotage-Alarm": "Tamper alarm",
+      "Sabotage-Erkennung": "Tamper detection",
+      "Scan-Pause nach Aktion": "Scan pause after action",
+      "Schließen": "Close",
+      "Schließrichtung": "Closing direction",
+      "Schloss": "Lock",
+      "Schloss behalten (ohne Reset)": "Keep lock (no reset)",
+      "Schloss erreichbar": "Lock reachable",
+      "Schloss in den Pairing-Modus bringen": "Put the lock into pairing mode",
+      "Schloss ist bereits gekoppelt": "Lock is already paired",
+      "Schloss koppeln": "Pair lock",
+      "Schloss koppeln (Pairing)": "Pair lock",
+      "Schloss nicht erreichbar": "Lock not reachable",
+      "Schloss nicht gefunden": "Lock not found",
+      "Schloss Signal": "Lock signal",
+      "Schloss wieder erreichbar": "Lock reachable again",
+      "Schloss zurücksetzen (Werksreset)": "Reset lock (factory reset)",
+      "Schlossantrieb einstellen": "Lock drive settings",
+      "Schlossantrieb übernommen": "Lock drive settings applied",
+      "Schlüsselposition": "Key position",
+      "Schnell": "Fast",
+      "Schon angelernt": "Already enrolled",
+      "Schritt {0} von {1}": "Step {0} of {1}",
+      "Schwach": "Low",
+      "schwach": "low",
+      "seit {0}": "since {0}",
+      "Seite offen lassen, ESP nicht vom Strom trennen.": "Keep the page open, do not disconnect the ESP from power.",
+      "Senkrecht": "Vertical",
+      "Sensor antwortet nicht": "Sensor not responding",
+      "Seriennummer": "Serial number",
+      "Sicherung": "Backup",
+      "Sicherung eingespielt ({0} Einstellungen)": "Backup restored ({0} settings)",
+      "Sicherung eingespielt ({0} Einstellungen, Batterie-Daten)": "Backup restored ({0} settings, battery data)",
+      "Sicherung einspielen?": "Restore backup?",
+      "So": "Su",
+      "Sparsam": "Economy",
+      "Sparsam – verbindet bei Bedarf": "Economy – connects when needed",
+      "Sparsam: Status alle": "Economy: status every",
+      "Sparsam: trennen nach": "Economy: disconnect after",
+      "Speicheraufteilung": "Flash layout",
+      "Speichere …": "Saving …",
+      "Speichern": "Save",
+      "Speichern und verbinden": "Save and connect",
+      "Speicherplatz {0}": "Memory slot {0}",
+      "Sperrzeit": "Lockout time",
+      "Sprache": "Language",
+      "Später": "Later",
+      "Später – erst die Web-App ansehen": "Later – look at the web app first",
+      "Stand von vorhin · aktualisiere …": "Earlier status · updating …",
+      "Stand: ": "Status: ",
+      "Standard": "Default",
+      "Standard (1792 KB)": "standard (1792 KB)",
+      "Standard-Aktion": "Default action",
+      "Standard-Speicheraufteilung ({0} KB): Ab v{1} passt die Firmware nicht mehr – Update per Datei geht dann nicht. Einmalig per USB umstellen:": "Standard flash layout ({0} KB): from v{1} the firmware no longer fits – update by file is not possible then. Switch once via USB:",
+      "Startet den ESP neu (ca. 15 s). Einstellungen und Finger bleiben erhalten.": "Restarts the ESP (about 15 s). Settings and fingers are kept.",
+      "Status-LED (WS2812) vorhanden": "Status LED (WS2812) present",
+      "Stellung des Schlüssels, in der er sich abziehen lässt.": "Position in which the key can be pulled out.",
+      "Suche …": "Scanning …",
+      "Tage": "Days",
+      "Taste <b>Verriegeln</b> gedrückt halten und dabei die Batterie wieder einsetzen. Halten, bis die LED <b>schnell orange blinkt</b> (ca. 4 s), dann loslassen.": "Hold the <b>lock</b> button while putting the battery back in. Hold until the LED <b>flashes orange quickly</b> (about 4 s), then release.",
+      "Testmodus": "Test mode",
+      "Testmodus (Simulation)": "Test mode (simulation)",
+      "Trotzdem koppeln": "Pair anyway",
+      "Täglich": "Daily",
+      "Türgriff außen": "Outside handle",
+      "Türgriff außen = Knauf": "Outside handle = knob",
+      "Türgriff außen = Türklinke: „Öffnen“ schließt nur auf.": "Outside handle = lever handle: “Open” only unlocks.",
+      "Türklinke": "Lever handle",
+      "Uhrzeit": "Time",
+      "Uhrzeit des ESP": "ESP time",
+      "Umbenennen": "Rename",
+      "Umdrehungen": "Turns",
+      "Umschalten": "Toggle",
+      "Unbekannt": "Unknown",
+      "unbekannt (kein Internet?)": "unknown (no internet?)",
+      "Unbekannt / blockiert": "Unknown / blocked",
+      "unbekannter Finger": "unknown finger",
+      "Unbekannter Finger": "Unknown finger",
+      "Unmöglicher Treffer": "Impossible match",
+      "unverschlüsselt, nicht verbunden": "unencrypted, not connected",
+      "Update erfolgreich": "Update successful",
+      "Update fehlgeschlagen ({0}).": "Update failed ({0}).",
+      "User {0} übernehmen": "Use user {0}",
+      "User-ID {0} übernommen": "User ID {0} applied",
+      "Verbinde mit dem ESP …": "Connecting to the ESP …",
+      "Verbinde mit „{0}“ …": "Connecting to “{0}” …",
+      "Verbinde …": "Connecting …",
+      "Verbinden": "Connect",
+      "verbindet bei Bedarf": "connects when needed",
+      "Verbindet nur bei Bedarf – der erste Befehl dauert ca. 3–5 s, weil erst die Verbindung aufgebaut wird. Handbedienung sieht der ESP erst bei der nächsten Statusabfrage.": "Connects only when needed – the first command takes about 3–5 s because the connection is set up first. The ESP only sees manual operation at the next status query.",
+      "Verbindung": "Connection",
+      "Verbindung beim Hochladen abgebrochen.": "Connection lost while uploading.",
+      "Verbindung langsam – Batterie oder Empfang prüfen": "Slow connection – check battery or reception",
+      "Verbindung zum ESP unterbrochen – verbinde neu …": "Connection to the ESP lost – reconnecting …",
+      "Verbindungen": "Connections",
+      "Verbindungen bisher <i>(optional)</i>": "Connections so far <i>(optional)</i>",
+      "Verbindungsaufbau": "Connecting",
+      "Verbindungsfehler": "Connection error",
+      "Verbunden": "Connected",
+      "verbunden": "connected",
+      "verbunden (unverschlüsselt)": "connected (unencrypted)",
+      "verbunden (verschlüsselt)": "connected (encrypted)",
+      "Vermutlich war der Pairing-Modus schon vorbei. Öffnen-Taste erneut ca. 5 s halten, bis die LED schnell orange blinkt, und <b>sofort</b> „Pairing starten“ drücken. Der ESP sollte nah am Schloss sein.": "Pairing mode had probably already ended. Hold the open button again for about 5 s until the LED flashes orange quickly and press “Start pairing” <b>right away</b>. The ESP should be close to the lock.",
+      "Verriegelt": "Locked",
+      "Verriegelt grün": "Locked green",
+      "Verriegelt rot": "Locked red",
+      "Volle Umdrehungen von ganz auf bis ganz zu.": "Full turns from fully open to fully locked.",
+      "Vom ": "From ",
+      "von Hand": "by hand",
+      "Von Hand drehen": "Turn by hand",
+      "vor {0} h {1} min": "{0} h {1} min ago",
+      "vor {0} min": "{0} min ago",
+      "vorübergehend deaktiviert": "temporarily disabled",
+      "v{0} herunterladen (.ota.bin)": "Download v{0} (.ota.bin)",
+      "Waagerecht": "Horizontal",
+      "war verbunden": "was connected",
+      "Was soll der Finger tun?": "What should the finger do?",
+      "Web-Zugang": "Web access",
+      "Web-Zugang geändert": "Web access changed",
+      "Web-Zugang steht in der YAML – nicht zurückgesetzt": "Web access is in the YAML – not reset",
+      "Web-Zugangsschutz zurückgesetzt": "Web access protection reset",
+      "Wechsel {0} löschen?": "Delete change {0}?",
+      "Weiter": "Next",
+      "Weiß atmen": "White breathing",
+      "Welcher Finger?": "Which finger?",
+      "Wer?": "Who?",
+      "Werksreset am Schloss": "Factory reset on the lock",
+      "Wie soll gekoppelt werden?": "How should it be paired?",
+      "Wird gestartet …": "Starting …",
+      "Wirklich ALLE Finger löschen? Zum Bestätigen innerhalb von 10 s erneut drücken": "Really delete ALL fingers? Press again within 10 s to confirm",
+      "Wirklich entfernen": "Really remove",
+      "Wirklich löschen": "Really delete",
+      "Wirklich neu starten": "Really restart",
+      "WLAN": "WiFi",
+      "WLAN gewechselt": "WiFi changed",
+      "WLAN Signal": "WiFi signal",
+      "WLAN wechseln": "Change WiFi",
+      "WLAN „{0}“ gespeichert": "WiFi “{0}” saved",
+      "WLAN-Name (SSID)": "WiFi name (SSID)",
+      "WLAN-Name fehlt": "WiFi name missing",
+      "WLAN-Passwort": "WiFi password",
+      "WLAN-Passwort: 8–63 Zeichen (leer = offenes WLAN)": "WiFi password: 8–63 characters (empty = open WiFi)",
+      "WLAN-Passwort: 8–63 Zeichen (oder leer für offenes WLAN)": "WiFi password: 8–63 characters (or empty for open WiFi)",
+      "Wochentage": "Weekdays",
+      "Während der Suche (einige Sekunden) kann die Verbindung zum Handy kurz hängen.": "During the scan (a few seconds) the connection to the phone may hang briefly.",
+      "z. B. Kind2": "e.g. Kid2",
+      "Z. B. wenn die Batterien schon vor dem Update drin waren. Der ESP zählt von diesen Werten aus weiter.": "E.g. if the batteries were already in before the update. The ESP keeps counting from these values.",
+      "Zeige": "Index",
+      "Zeigefinger": "Index finger",
+      "Zeitfenster abgelaufen – ESP neu starten, dann in HA hinzufügen": "Time window expired – restart the ESP, then add it in HA",
+      "Zeitfenster für Home Assistant öffnen – ESP startet neu": "Opening the Home Assistant time window – ESP restarting",
+      "Zeitplan": "Schedule",
+      "Zeitplan ausgeschaltet": "Schedule switched off",
+      "Zeitplan eingeschaltet": "Schedule switched on",
+      "Zeitplan gelöscht": "Schedule deleted",
+      "Zeitplan gespeichert: {0}": "Schedule saved: {0}",
+      "Zeitplan {0} aktiv": "Schedule {0} active",
+      "Zeitplan {0} anlegen": "Create schedule {0}",
+      "Zeitplan {0} bearbeiten": "Edit schedule {0}",
+      "Zeitplan {0} löschen": "Delete schedule {0}",
+      "Zeitplan {0} löschen?": "Delete schedule {0}?",
+      "Zeitplan {0} ungültig": "Schedule {0} invalid",
+      "Zeitplan {0}: {1} – bearbeiten": "Schedule {0}: {1} – edit",
+      "Zu": "Lock",
+      "Zu · ": "Locked · ",
+      "Zu · von Hand": "Locked · by hand",
+      "zu → aufschließen, offen → zuschließen": "locked → unlock, open → lock",
+      "zu → öffnen (Falle ziehen), offen → zuschließen": "locked → open (pull latch), open → lock",
+      "zu → öffnen, offen → zuschließen": "locked → open, open → lock",
+      "Zufällige Abweichung": "Random offset",
+      "Zugang einrichten": "Set up access",
+      "Zugang gespeichert": "Access saved",
+      "Zugang speichern": "Save access",
+      "Zugang steht fest in der YAML – dort ändern": "Access is fixed in the YAML – change it there",
+      "Zugang und WLAN": "Access and WiFi",
+      "Zugeordnet: {0}": "Assigned: {0}",
+      "Zuordnen": "Assign",
+      "Zuordnen …": "Assign …",
+      "Zuordnung wird geladen …": "Loading assignment …",
+      "Zur Einrichtung": "Go to setup",
+      "Zurück": "Back",
+      "Zusammenführen bestätigen": "Confirm merge",
+      "Zuschließen": "Lock",
+      "zuschließen": "lock",
+      "Zustandsfarben": "State colours",
+      "{0} bearbeiten": "Edit {0}",
+      "{0} Einstellungen gesichert (ohne Schlüssel)": "{0} settings saved (without keys)",
+      "{0} Einträge gibt es auf diesem Gerät nicht (z. B. Paket nicht aktiv) – werden übersprungen.": "{0} entries do not exist on this device (e.g. package not active) – skipped.",
+      "{0} Finger": "{0} fingers",
+      "{0} Finger · noch ca. {1} möglich": "{0} fingers · about {1} more possible",
+      "{0} genau um {1} Uhr.": "{0} exactly at {1}.",
+      "{0} Tage": "{0} days",
+      "{0} umbenennen": "Rename {0}",
+      "{0} zufällig zwischen <b>{1}</b> und <b>{2}</b> Uhr, jeden Tag neu ausgewürfelt.": "{0} randomly between <b>{1}</b> and <b>{2}</b>, rolled anew every day.",
+      "Öffnen": "Open",
+      "Ø gesamt": "Ø total",
+      "Ø Verbindung": "Ø connection",
+      "– (Ersatz-WLAN)": "– (fallback WiFi)",
+      "„{0}“ – antippen zum Korrigieren": "“{0}” – tap to correct",
+      "„Öffnen“ und der Finger (Umschalten/Öffnen) ziehen die Falle – die Tür wird komplett geöffnet. „Auf“ schließt nur auf.": "“Open” and the finger (Toggle/Open) pull the latch – the door is opened completely. “Unlock” only unlocks.",
+      "„Öffnen“ und „Umschalten“ per Finger ziehen die Falle. Der Motor dreht über „auf“ hinaus, bis die Tür frei ist – ohne eingebautes Schloss läuft er dabei lange.": "“Open” and “Toggle” by finger pull the latch. The motor turns beyond “unlocked” until the door is free – without the lock installed it runs for a long time.",
+      "„Öffnen“ und „Umschalten“ schließen nur auf, die Klinke drückt man selbst.": "“Open” and “Toggle” only unlock, you press the handle yourself.",
+      "← Zur App": "← Back to app",
+      "① Nicht eingerichtet: Card Key eintragen (Schritt 2)": "① Not set up: enter the card key (step 2)",
+      "② Nicht gekoppelt: Pairing durchführen (Schritt 3)": "② Not paired: run pairing (step 3)",
+      "⚠️ Schloss nicht erreichbar – Batterie und Reichweite prüfen": "⚠️ Lock not reachable – check battery and range",
+      "✅ Gekoppelt (Sparsam) – Zustand folgt beim nächsten Verbinden": "✅ Paired (economy) – status follows at the next connection",
+      "✅ Gekoppelt und verbunden": "✅ Paired and connected",
+      "✅ Gekoppelt – Zustand wird abgefragt …": "✅ Paired – querying status …",
+      "📶 BOOT-Taste: Notfall-WLAN – ESP startet neu, Ersatz-WLAN 10 min": "📶 BOOT button: emergency WiFi – ESP restarts, fallback WiFi for 10 min",
+      "📶 BOOT-Taste: WLAN ist verbunden – kein Notfall-WLAN nötig": "📶 BOOT button: WiFi is connected – no emergency WiFi needed",
+      "📶 BOOT-Taste: WLAN wird gelöscht – ESP startet neu ins Ersatz-WLAN (Einrichtung)": "📶 BOOT button: deleting WiFi – ESP restarts into the fallback WiFi (setup)",
+      "🔄 Keine Verbindung: Empfang prüfen oder ESP neu starten (nicht gleich neu pairen)": "🔄 No connection: check reception or restart the ESP (don’t re-pair right away)",
+      "🔄 Verbinde mit dem Schloss …": "🔄 Connecting to the lock …",
+      "🧪 TESTMODUS – kein echtes Schloss (use_simulation: false zum Betrieb)": "🧪 TEST MODE – no real lock (use_simulation: false for operation)"
+    };
+  }
+  // Firmware-Texte mit Werten: Ersetzungen der Reihe nach (deutsche Teile → englisch), Werte bleiben stehen
+  function enFw() {
+    const F = { Daumen: 'thumb', Zeigefinger: 'index finger', Mittelfinger: 'middle finger', Ringfinger: 'ring finger', 'Kleiner Finger': 'little finger', 'kleiner Finger': 'little finger' };
+    const FS = { Daumen: 'Thumb', Zeige: 'Index', Mittel: 'Middle', Ring: 'Ring', Klein: 'Little' };
+    const ACT = { zu: 'lock', auf: 'unlock', 'öffnen': 'open', zuschließen: 'lock', aufschließen: 'unlock' };
+    const ST = { zu: 'locked', auf: 'unlocked', 'geöffnet': 'opened' };
+    const VB = { Aufgeschlossen: 'Unlocked', Zugeschlossen: 'Locked', 'Geöffnet': 'Opened' };
+    const AC = { Standard: 'Default', Umschalten: 'Toggle', 'Aufschließen': 'Unlock', 'Zuschließen': 'Lock', 'Öffnen': 'Open', 'Nur Klingel': 'Doorbell only', Gesperrt: 'Blocked' };
+    const WD = { Mo: 'Mon', Di: 'Tue', Mi: 'Wed', Do: 'Thu', Fr: 'Fri', Sa: 'Sat', So: 'Sun' };
+    const WHY = { 'Fingerprint aus': 'fingerprint off', gesperrt: 'blocked', 'Sabotage-Alarm': 'tamper alarm', 'Übereinstimmung zu gering': 'match too low', 'Finger gesperrt': 'finger blocked' };
+    const FN = '(Daumen|Zeigefinger|Mittelfinger|Ringfinger|[Kk]leiner Finger)';
+    return [
+      // Finger, Hände, Aktionen, Wochentage (überall)
+      [new RegExp('(rechter|linker) ' + FN, 'g'), (m, s, f) => (s === 'rechter' ? 'right ' : 'left ') + F[f]],
+      [new RegExp(', (Links|Rechts), ' + FN, 'g'), (m, h, f) => ', ' + (h === 'Rechts' ? 'right' : 'left') + ', ' + F[f]],
+      [/\b([RL])-(Daumen|Zeige|Mittel|Ring|Klein)\b/g, (m, s, f) => s + '-' + FS[f]],
+      [/\((Standard|Umschalten|Aufschließen|Zuschließen|Öffnen|Nur Klingel|Gesperrt)\)/g, (m, a) => '(' + AC[a] + ')'],
+      [/→ (Standard|Umschalten|Aufschließen|Zuschließen|Öffnen|Nur Klingel|Gesperrt)$/, (m, a) => '→ ' + AC[a]],
+      [/\bPlatz (\d+) \(ohne Zuordnung\)/g, 'slot $1 (without assignment)'],
+      [/\bPlatz (\d+)\b/g, 'slot $1'],
+      [/\bZeitplan (\d)\b/g, 'Schedule $1'],
+      // Ereignisse
+      [/^(zu|auf|öffnen) (.+) \(jetzt (auf|zu|geöffnet)\)$/, (m, a, w, s) => ACT[a] + ' ' + w + ' (now ' + ST[s] + ')'],
+      [/^(zu|auf|öffnen) (.+) \((Schloss nicht erreichbar|keine Bestätigung)\)$/, (m, a, w, y) => ACT[a] + ' ' + w + ' (' + (y === 'keine Bestätigung' ? 'no confirmation' : 'lock not reachable') + ')'],
+      [/ – war schon (zu|auf)$/, (m, s) => ' – was already ' + ST[s]],
+      [/^Gekoppelt \(User (\d+)\)$/, 'Paired (user $1)'],
+      [/^⚠️ Motor lief (\d+) s – Schlossantrieb prüfen\/kalibrieren$/, '⚠️ Motor ran $1 s – check/calibrate the lock drive'],
+      [/^Motor lief (\d+) s – Schlossantrieb prüfen\/kalibrieren$/, 'Motor ran $1 s – check/calibrate the lock drive'],
+      [/^📶 WLAN gespeichert: (.*) – ESP startet neu$/, '📶 WiFi saved: $1 – ESP restarting'],
+      [/^📶 WLAN gewechselt: /, '📶 WiFi changed: '],
+      [/^📶 WLAN-Wechsel fehlgeschlagen: (.*) nicht erreichbar – altes WLAN$/, '📶 WiFi change failed: $1 not reachable – old WiFi'],
+      [/^📶 WLAN-Wechsel nach /, '📶 WiFi change to '],
+      [/ \((Fingerprint aus|gesperrt|Sabotage-Alarm|Übereinstimmung zu gering|Finger gesperrt)\)$/, (m, w) => ' (' + WHY[w] + ')'],
+      [/^Fingerprint gesperrt \((\d+) Fehlversuche\)$/, 'Fingerprint blocked ($1 failed attempts)'],
+      [/^unbekannter Finger$/, 'unknown finger'],
+      [/ – ESP startet neu$/, ' – ESP restarting'],
+      // Sabotage
+      [/^(⚠️ )?Sabotage: /, '$1Tamper: '],
+      [/^⚠️ Sabotage-Alarm aktiv \(seit vor dem Neustart\): (.*) – prüfen und „Sabotage quittieren“$/, '⚠️ Tamper alarm active (since before the restart): $1 – check and acknowledge'],
+      [/Belegung im Sensor verändert/g, 'slots in the sensor changed'],
+      [/Notizspeicher verändert/g, 'notepad memory changed'],
+      [/Treffer auf leerem slot (\d+) – nichts ausgeführt/, 'match on empty slot $1 – nothing done'],
+      [/Treffer auf leerem Platz/g, 'match on empty slot'],
+      [/Berührungsleitung seit über (\d+) s aktiv \(Kabel kurzgeschlossen oder Sensor blockiert\?\)/, 'touch line active for over $1 s (cable shorted or sensor blocked?)'],
+      [/Berührungsleitung dauerhaft aktiv/g, 'touch line permanently active'],
+      [/Sensor antwortet nicht/g, 'sensor not responding'],
+      [/Zu viele Fehlversuche/g, 'too many failed attempts'],
+      [/(\d+) Fehlversuche hintereinander/, '$1 failed attempts in a row'],
+      // Fingerprint "Letzte Aktion"
+      [/^Verbinde mit Schloss … – /, 'Connecting to lock … – '],
+      [/^Wird ausgeführt – verbinde mit Schloss … – /, 'Running – connecting to lock … – '],
+      [/^Nichts ausgeführt: keine Aktion – /, 'Nothing done: no action – '],
+      [/^Nichts ausgeführt: /, 'Nothing done: '],
+      [/^(Aufgeschlossen|Zugeschlossen|Geöffnet) – /, (m, v) => VB[v] + ' – '],
+      [/^Fehlgeschlagen \((Aufgeschlossen|Zugeschlossen|Geöffnet), Schloss nicht erreicht\) – /, (m, v) => 'Failed (' + VB[v].toLowerCase() + ', lock not reached) – '],
+      [/^Abgewiesen \((Fingerprint aus|gesperrt|Sabotage-Alarm|Übereinstimmung zu gering)\) – /, (m, w) => 'Rejected (' + WHY[w] + ') – '],
+      [/^Finger gesperrt – /, 'Finger blocked – '],
+      [/^Klingel-Pause aktiv – /, 'Doorbell pause active – '],
+      [/^🔔 Klingel – /, '🔔 Doorbell – '],
+      [/^Zuordnung aus dem Sensor (übernommen|geladen): (\d+) Finger$/, (m, w, n) => 'Assignment ' + (w === 'geladen' ? 'loaded' : 'taken over') + ' from the sensor: ' + n + ' fingers'],
+      [/^Abgebrochen: dieser Finger ist schon angelernt als (.*) ohne Zuordnung – mit „Letzten Finger zuordnen“ zuordnen$/, 'Cancelled: this finger is already enrolled as $1 without assignment – assign it with “Letzten Finger zuordnen”'],
+      [/^Abgebrochen: dieser Finger ist schon angelernt als /, 'Cancelled: this finger is already enrolled as '],
+      [/^Anlernen: Bild (\d+) von (\d+) ok – Finger abheben und erneut auflegen$/, 'Enrolling: image $1 of $2 ok – lift the finger and place it again'],
+      [/^Anlernen: Bild (\d+) von (\d+) ok – Muster wird erstellt …$/, 'Enrolling: image $1 of $2 ok – creating template …'],
+      [/^Angelernt auf slot (\d+) \(ohne Zuordnung\)$/, 'Enrolled on slot $1 (without assignment)'],
+      [/^Doppelt: dieser Finger ist schon (.*) – nicht gespeichert$/, 'Duplicate: this finger is already $1 – not saved'],
+      [/^(⚠️ )?Angelernt: /, '$1Enrolled: '],
+      [/ auf slot (\d+)( – |$)/, ' on slot $1$2'],
+      [/ – noch ca\. (\d+) Finger möglich$/, ' – about $1 more fingers possible'],
+      [/Fingerprint-Speicher fast voll \((\d+) Plätze frei\)\. ?/, 'Fingerprint memory almost full ($1 slots free). '],
+      [/^Prüfung: Finger einmal auflegen – ist er schon angelernt\? /, 'Check: place the finger once – is it already enrolled? '],
+      [/^Finger ist neu – /, 'Finger is new – '],
+      [/^Gleicher Finger/, 'Same finger'],
+      [/^Aktion geändert: /, 'Action changed: '],
+      [/^slot (\d+) liegt außerhalb 0-39 – bitte neu anlernen$/, 'Slot $1 is outside 0-39 – please enroll again'],
+      [/^Dieser Finger ist schon slot (\d+) – dort erst löschen$/, 'This finger is already slot $1 – delete it there first'],
+      [/^Zugeordnet: slot (\d+) = /, 'Assigned: slot $1 = '],
+      [/^Speicherplatz (\d+) gelöscht$/, 'Memory slot $1 deleted'],
+      [/^Sensor-Speicher nicht lesbar \(Code (-?\d+)\)$/, 'Sensor memory not readable (code $1)'],
+      [/^Sensor-Speicher ungültig: /, 'Sensor memory invalid: '],
+      [/^Person „(.*)“ nicht gefunden$/, 'Person “$1” not found'],
+      [/^Umbenannt: (.*) \((\d+) Finger\)$/, 'Renamed: $1 ($2 fingers)'],
+      [/^„(.*)“ existiert bereits – zum Zusammenführen innerhalb von 10 s erneut drücken$/, '“$1” already exists – press again within 10 s to merge'],
+      [/^Zusammenführen nicht möglich – beide haben (.*)\. Erst einen davon löschen\.$/, 'Merging not possible – both have $1. Delete one of them first.'],
+      [/^Zusammengeführt: (.*) \((\d+) Finger\)$/, 'Merged: $1 ($2 fingers)'],
+      [/^Gelöscht: /, 'Deleted: '],
+      // Zeitplan, Pairing-Info, Speicheraufteilung, Home Assistant
+      [/^Keine Uhrzeit \(SNTP\/HA\) – Zeitplan pausiert/, 'No time (SNTP/HA) – schedule paused'],
+      [/^Kein Zeitplan aktiv/, 'No schedule active'],
+      [/Schedule (\d) ungültig! /g, 'Schedule $1 invalid! '],
+      [/Nächstes: (Mo|Di|Mi|Do|Fr|Sa|So) /, (m, d) => 'Next: ' + WD[d] + ' '],
+      [/ · Zuletzt: (Mo|Di|Mi|Do|Fr|Sa|So) /, (m, d) => ' · Last: ' + WD[d] + ' '],
+      [/ nicht (zuschließen|aufschließen) ✗/, (m, a) => ' not ' + ACT[a] + ' ✗'],
+      [/ (zuschließen|aufschließen)\b/g, (m, a) => ' ' + ACT[a]],
+      [/ am (\d\d)\.(\d\d)\.(\d{4})$/, ' on $1.$2.$3'],
+      [/ \(nachträglich erkannt\)$/, ' (detected later)'],
+      [/^(\d+) KB – für große Aufteilung gebaut: einmal per USB flashen$/, '$1 KB – built for the large layout: flash once via USB'],
+      [/ – für große Aufteilung gebaut: einmal per USB flashen$/, ' – built for the large layout: flash once via USB'],
+      [/^⚠️ Schloss nicht erreichbar seit (\d\d:\d\d) – Batterie und Reichweite prüfen$/, '⚠️ Lock not reachable since $1 – check battery and range'],
+      [/^bereit zum Hinzufügen \(noch (\d+) min\)$/, 'ready to be added ($1 min left)'],
+      [/^an \(Benutzer (.*)\)$/, 'on (user $1)'],
+      [/^aus \(ohne Zugangsschutz gebaut\)$/, 'off (built without access protection)'],
+      [/ – neuer Versuch …$/, ' – retrying …']
+    ];
+  }
+  // @@i18n-end
+
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

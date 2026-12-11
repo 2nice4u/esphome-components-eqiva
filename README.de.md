@@ -17,6 +17,9 @@ Protokoll und Verschlüsselung sind unverändert. Die wichtigsten Änderungen:
 
 **Zuletzt im Betrieb mit ESPHome 2026.11.2** (je Version im [CHANGELOG](CHANGELOG.md); die laufende Version zeigt die Web-App unter Diagnose).
 
+**Sprache:** Die Web-App gibt es ab 3.9.0 auf Deutsch und Englisch (Einstellungen → Darstellung auf diesem Gerät → Sprache,
+ohne Wahl nach der Browsersprache). Namen in Home Assistant, Log und Anleitung bleiben deutsch.
+
 Alle Details: [FORK-CHANGES.md](FORK-CHANGES.md)
 Versionen und Änderungen: [CHANGELOG.md](CHANGELOG.md)
 
