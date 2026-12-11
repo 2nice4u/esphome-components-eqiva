@@ -84,7 +84,9 @@ Im Builder steht nur eine kurze Gerätedatei, alles andere lädt ESPHome direkt 
 **BOOT-Taste am ESP** (die Taste, die beim Flashen für den Flash-Modus gebraucht wird):
 - **3–8 s** halten und loslassen: **neues WLAN einrichten.** Fertiges Image: Das gespeicherte WLAN wird gelöscht (auch wenn es gerade
   verbunden ist), der ESP startet neu ins Ersatz-WLAN `http://192.168.4.1/` und zeigt die Einrichtung (30 Minuten offen, danach Strom
-  aus/ein). Kopplung, Finger, Zeitpläne und Einstellungen bleiben. Eigener Build: nur ohne WLAN-Verbindung, Ersatz-WLAN für 10 Minuten.
+  aus/ein). Kopplung, Finger, Zeitpläne und Einstellungen bleiben. Eigener Build: nur ohne WLAN-Verbindung, Ersatz-WLAN für 10 Minuten. Weil das WLAN dort in der YAML steht,
+  versucht der ESP es weiter, und das Ersatz-WLAN kann dabei immer wieder abbrechen. Das WLAN änderst du bei eigenen Builds über
+  `secrets.yaml` und neues Flashen.
 - **10 s** halten: Web-Zugangsschutz zurücksetzen (Benutzer und Passwort). Kopplung und Einstellungen bleiben.
 - Andere Dauern haben keine Wirkung.
 

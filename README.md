@@ -88,7 +88,8 @@ The builder only holds a short device file; ESPHome loads everything else straig
 **BOOT button on the ESP** (the button used for flash mode when flashing):
 - **Hold 3–8 s and release**: **set up a new WiFi.** Ready-made image: the stored WiFi is deleted (even while connected), the ESP restarts
   into the fallback WiFi `http://192.168.4.1/` and shows the setup page (open for 30 minutes, then power-cycle). Pairing, fingers,
-  schedules and settings stay. Own build: only without a WiFi connection, fallback WiFi for 10 minutes.
+  schedules and settings stay. Own build: only without a WiFi connection, fallback WiFi for 10 minutes. Because the WiFi is in the YAML
+  there, the ESP keeps trying it and the fallback WiFi may drop repeatedly. With own builds, change the WiFi in `secrets.yaml` and reflash.
 - **Hold 10 s**: reset web access protection (user and password). Pairing and settings stay.
 - Other durations have no effect.
 
