@@ -47,7 +47,7 @@ Der einfachste Weg: Im [neuesten Release](https://github.com/2nice4u/esphome-com
 WLAN **`eqiva-smart-lock-xxxxxx`**, `http://192.168.4.1/` öffnen, Zugang festlegen, Hardware (Fingerprint, Status-LED) und
 Home Assistant einstellen, WLAN wählen. Updates: die `.ota.bin` aus dem Release in der Web-App hochladen.
 Im Image steht nichts Persönliches (kein WLAN, Passwort oder Schlüssel), HA übergibt seinen Schlüssel beim Hinzufügen.
-Pins fest nach Standardbelegung. Schritt für Schritt: [Anleitung, „Fertiges Image“](docs/ANLEITUNG.md#fertiges-image-ohne-esphome).
+Pins fest nach Standardbelegung ([Fingerprint anschließen](docs/ANLEITUNG.md#7b-fingerprint-sensor-anschließen-r503)). Schritt für Schritt: [Anleitung, „Fertiges Image“](docs/ANLEITUNG.md#fertiges-image-ohne-esphome).
 
 ## Installation (ESPHome Builder in Home Assistant)
 
@@ -79,7 +79,7 @@ Im Builder steht nur eine kurze Gerätedatei, alles andere lädt ESPHome direkt 
 2. Die Secrets aus [`secrets.example.yaml`](examples/secrets.example.yaml) in der `secrets.yaml` des Builders anlegen.
    Ein bestehendes Gerät: den bisherigen `name` und die bisherigen Secrets behalten, dann bleiben Einstellungen,
    Kopplung und Home-Assistant-Entitäten erhalten.
-3. Abweichende Pins unter `substitutions` eintragen (Standardbelegung: siehe Kommentare in der Beispieldatei).
+3. Abweichende Pins unter `substitutions` eintragen (Standardbelegung: siehe [Anleitung, Abschnitt 7b](docs/ANLEITUNG.md#7b-fingerprint-sensor-anschließen-r503)).
 4. **Install** – beim ersten Mal per USB, danach übers WLAN. Dann `http://<IP des ESP>/` öffnen, zuerst **Benutzer und
    Passwort festlegen** (Pflicht) und der [Anleitung](docs/ANLEITUNG.md) folgen (MAC-Adresse und Schlüssel werden in der
    Web-App eingetragen, nicht in der YAML). Passwort vergessen: in HA „Web-Zugangsschutz zurücksetzen“ oder BOOT-Taste 10 s.

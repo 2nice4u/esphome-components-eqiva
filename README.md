@@ -48,7 +48,7 @@ The easiest way: download **`eqiva-smart-lock-c3-v….factory.bin`** from the [l
 and flash it via USB with [web.esphome.io](https://web.esphome.io). Then join the open WiFi **`eqiva-smart-lock-xxxxxx`**, open
 `http://192.168.4.1/`, set a user name and password, configure the hardware (fingerprint, status LED) and Home Assistant, and pick
 your WiFi. Updates: upload the `.ota.bin` from the release in the web app. The image contains nothing personal (no WiFi, password
-or key); Home Assistant hands over its key when you add the device. Pins follow the default wiring.
+or key); Home Assistant hands over its key when you add the device. Pins follow the default wiring ([fingerprint sensor wiring](docs/GUIDE.md#7b-connecting-the-fingerprint-sensor-r503)).
 Step by step: [user guide, "Ready-made image"](docs/GUIDE.md#ready-made-image-without-esphome).
 
 ## Installation (ESPHome Builder in Home Assistant)
@@ -80,7 +80,7 @@ The builder only holds a short device file; ESPHome loads everything else straig
 
 2. Add the secrets from [`secrets.example.yaml`](examples/secrets.example.yaml) to the builder's `secrets.yaml`.
    For an existing device, keep its current `name` and secrets; settings, pairing and Home Assistant entities stay.
-3. Put pins that differ from the default wiring under `substitutions` (defaults: see comments in the example file).
+3. Put pins that differ from the default wiring under `substitutions` (defaults: see the [wiring section](docs/GUIDE.md#7b-connecting-the-fingerprint-sensor-r503) of the guide).
 4. **Install** – the first time via USB, then over WiFi. Open `http://<ESP IP address>/`, **set a user name and password**
    first (mandatory) and follow the [user guide](docs/GUIDE.md). The MAC address and keys are entered in the
    web app, not in the YAML. Forgot the password: press "Web-Zugangsschutz zurücksetzen" in HA or hold the BOOT button for 10 s.

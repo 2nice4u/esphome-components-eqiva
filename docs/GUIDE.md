@@ -18,7 +18,7 @@ Changes: [CHANGELOG.md](../CHANGELOG.md)
 ### Ready-made image (without ESPHome)
 
 For an **ESP32-C3 with 4 MB flash**. The image contains nothing personal (no WiFi, no password, no key) –
-everything is set up in the web app after flashing. Pins are fixed to the default assignment (section 8 and status LED GPIO8).
+everything is set up in the web app after flashing. Pins are fixed to the default assignment (fingerprint: section 7b, status LED GPIO8).
 
 1. **Get the file:** in the [latest release](https://github.com/2nice4u/esphome-components-eqiva/releases/latest) under “Assets”
    take **`eqiva-smart-lock-c3-v….factory.bin`**.
@@ -294,6 +294,35 @@ The time is split into three parts, which are also counted when the connection s
 - There is no measurement if the lock answers the command without a motor run (e.g. already in the target state), no motor run arrives within 15 s after sending, or a manual operation is detected in between – so no false values (e.g. 65 s) end up in the statistics.
 
 The motor run to the end state (about 3–4 s) is mechanics and not included.
+
+## 7b. Connecting the fingerprint sensor (R503)
+
+The default wiring is for the ESP32-C3 and is fixed in the ready-made image. With own builds the pins can be changed in the device file under `substitutions` (`fp_tx_pin`, `fp_rx_pin`, `fp_sensing_pin`, `fp_power_pin`).
+
+**Sensor connector (pins 1 to 6):**
+
+| Pin | Colour | Connection |
+|---|---|---|
+| 1 | red (VCC) | collector (C) of the PNP transistor (see below) |
+| 2 | black (GND) | ground (GND) of the ESP |
+| 3 | yellow (TXD) | **GPIO21** (RX of the ESP) |
+| 4 | green or brown (RXD) | **GPIO20** (TX of the ESP) |
+| 5 | blue (WAKEUP) | **GPIO7** (reports the touch) |
+| 6 | white (3.3VT, touch supply) | permanently 3.3 V |
+
+The data lines are crossed: TX of the ESP goes to RXD of the sensor, RX of the ESP to TXD of the sensor. Wire colours can differ between manufacturers, the labelling of the pins is what counts.
+
+**Power switching (recommended):** At idle the sensor draws about 20 mA. So that it only draws current when needed, the ESP switches its supply (VCC) through a **PNP transistor** (e.g. BC327 or BC559C) and a **10 kΩ resistor**:
+
+- **Emitter (E)** to 3.3 V
+- **Base (B)** through the 10 kΩ resistor to **GPIO6**
+- **Collector (C)** to VCC (red) of the sensor
+
+The ESP pulls GPIO6 LOW to switch the sensor on (`inverted: true` in the package). The pin order of the transistor seen from the round back with the leads pointing down is E · B · C (BC327, BC559C); check the data sheet if in doubt. The sensor goes to sleep a few seconds after the last use and wakes up on touch via WAKEUP.
+
+**Without a transistor:** connect VCC (red) directly to 3.3 V. Then remove `sensor_power_pin` and `idle_period_to_sleep` in your own copy of the package; the sensor then runs permanently at about 20 mA.
+
+The wiring follows the [ESPHome documentation for the fingerprint sensor](https://esphome.io/components/fingerprint_grow/) (section “Sleep Mode”, which also has a wiring picture). For safe mounting see section 11, “Mounting”.
 
 ## 8. Fingerprint (R503 only)
 
