@@ -381,6 +381,7 @@
     cog: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
     wifiLock: '<path d="M2 9a15 15 0 0 1 20 0"/><path d="M5 12.5a10 10 0 0 1 14 0"/><rect x="9" y="15" width="6" height="5" rx="1"/><path d="M10.5 15v-1.5a1.5 1.5 0 0 1 3 0V15"/>',
     homeWifi: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M9 15a4 4 0 0 1 6 0"/><path d="M12 18h.01"/>',
+    stopwatch: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5"/><path d="M9.5 3h5M12 3v3"/>',
     cloudUp: '<path d="M7 18a4 4 0 0 1-.6-8A6 6 0 0 1 18 9a4 4 0 0 1 0 9"/><path d="M12 12v8M9 15l3-3 3 3"/>',
     save: '<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h8V3"/><rect x="8" y="13" width="8" height="6"/>',
     keyhole: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="2"/><path d="M11 12l-1 5h4l-1-5"/>',
@@ -575,7 +576,7 @@
     const f1 = (v) => v.toFixed(1).replace('.', DEC) + ' s';
     const evTop = Math.max(5, ...ev.filter((e) => isFinite(e.rt)).map((e) => e.rt));   // Balkenlänge relativ, mind. 5 s Skala
     const withRt = has('text_sensor/Reaktionszeiten');   // Titel bleibt gleich, auch ohne Messung (z. B. nach Neustart)
-    const evHtml = has('text_sensor/Ereignisse') || withRt ? card('<h2>' + T(withRt ? 'Ereignisse und Reaktionszeit' : 'Ereignisse') + '</h2>' + rtHead +
+    const evHtml = has('text_sensor/Ereignisse') || withRt ? card('<h2 class="hic"><span class="hi">' + icon('stopwatch', 20) + '</span>' + T(withRt ? 'Ereignisse und Reaktionszeit' : 'Ereignisse') + '</h2>' + rtHead +
       (withRt && !rtHead && ev.length ? '<p class="muted small">' + T('Reaktionszeit: noch keine Messung seit dem Start.') + '</p>' : '') +
       (ev.length ? '<ul class="ev evrt">' + ev.map((e, i) => {
         // Liste = Diagramm: jede Bedienung mit Messung bekommt Kapseln mit Anteilen, Handbedienung ✋, sonst nur der Eintrag
@@ -1831,7 +1832,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
 #eqa .badge{padding:1px 7px;border-radius:999px;font-size:11px;font-weight:600;background:var(--mvb);color:var(--mv)}
 #eqa .a1{background:var(--accs);color:var(--acci)}#eqa .a2{background:var(--sub);color:var(--su)}#eqa .a3{background:var(--slb);color:var(--sl)}#eqa .a4{background:var(--opb);color:var(--op)}#eqa .a5{background:var(--wrb);color:var(--wr)}
 #eqa .lbl{display:block;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--acci);margin-bottom:8px}#eqa .la{font-size:14px;margin:0}
-#eqa .row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:50px;border-top:1px solid var(--line)}#eqa h3.hic{display:flex;align-items:center;gap:10px}#eqa h3 .hi{display:inline-flex;align-items:center;justify-content:center;flex:none;width:22px;height:22px;color:var(--acc)}#eqa h3 .hi svg{width:20px;height:20px}#eqa h3+.row,#eqa .sum .row:first-child{border-top:0}
+#eqa .row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:50px;border-top:1px solid var(--line)}#eqa h2.hic,#eqa h3.hic{display:flex;align-items:center;gap:10px}#eqa .hi{display:inline-flex;align-items:center;justify-content:center;flex:none;width:22px;height:22px;color:var(--acc)}#eqa h3 .hi svg{width:20px;height:20px}#eqa h3+.row,#eqa .sum .row:first-child{border-top:0}
 #eqa .row>span:first-child{font-weight:600}#eqa .row .v{font-weight:400;color:var(--muted);text-align:right;overflow-wrap:anywhere}
 #eqa .fld{display:block;padding:8px 0}
 #eqa input[type=text],#eqa input[type=password],#eqa input[type=number],#eqa input[type=date],#eqa select{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif;width:100%}
