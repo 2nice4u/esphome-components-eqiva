@@ -44,6 +44,8 @@ Zuletzt im Betrieb mit **ESPHome 2026.11.2** (das Image wird mit genau dieser Ve
 - **Web-App auf Deutsch und Englisch:** Einstellungen → Darstellung auf diesem Gerät → **Sprache**. Voreinstellung nach der
   Sprache des Browsers (Deutsch nur bei deutschem Browser), gemerkt im Browser. Die Firmware bleibt deutsch: Meldungen,
   Ereignisse und Auswahlwerte übersetzt die App; Home Assistant und das Log bleiben deutsch. Kostet rund 20 KB Flash.
+- **Anleitung auch auf Englisch:** [docs/GUIDE.md](docs/GUIDE.md) (gleiche Abschnitte wie die deutsche Anleitung). Der Knopf „Anleitung“ und
+  der Hinweis zur großen Speicheraufteilung in der Web-App öffnen die Anleitung in der gewählten Sprache.
 - **Home Assistant ohne festen Schlüssel (Image):** HA übergibt den API-Schlüssel beim Hinzufügen, danach nur noch verschlüsselt.
   Möglich in den ersten 30 min nach dem Start (ESPHome `provisioning`), sonst lehnt die API ab. Schalter **„Home Assistant
   verwenden“**: aus = Kopplung löschen (Schlüssel von HA wird gelöscht, mit Rückfrage) und Neustart – danach keine

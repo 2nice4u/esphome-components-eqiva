@@ -49,7 +49,7 @@ and flash it via USB with [web.esphome.io](https://web.esphome.io). Then join th
 `http://192.168.4.1/`, set a user name and password, configure the hardware (fingerprint, status LED) and Home Assistant, and pick
 your WiFi. Updates: upload the `.ota.bin` from the release in the web app. The image contains nothing personal (no WiFi, password
 or key); Home Assistant hands over its key when you add the device. Pins follow the default wiring.
-Step by step: [user guide, "Fertiges Image"](docs/ANLEITUNG.md#fertiges-image-ohne-esphome) (German).
+Step by step: [user guide, "Ready-made image"](docs/GUIDE.md#ready-made-image-without-esphome).
 
 ## Installation (ESPHome Builder in Home Assistant)
 
@@ -82,7 +82,7 @@ The builder only holds a short device file; ESPHome loads everything else straig
    For an existing device, keep its current `name` and secrets; settings, pairing and Home Assistant entities stay.
 3. Put pins that differ from the default wiring under `substitutions` (defaults: see comments in the example file).
 4. **Install** – the first time via USB, then over WiFi. Open `http://<ESP IP address>/`, **set a user name and password**
-   first (mandatory) and follow the [user guide](docs/ANLEITUNG.md) (German). The MAC address and keys are entered in the
+   first (mandatory) and follow the [user guide](docs/GUIDE.md). The MAC address and keys are entered in the
    web app, not in the YAML. Forgot the password: press "Web-Zugangsschutz zurücksetzen" in HA or hold the BOOT button for 10 s.
 
 **BOOT button on the ESP** (the button used for flash mode when flashing):
@@ -96,18 +96,18 @@ The builder only holds a short device file; ESPHome loads everything else straig
 **Larger flash layout** (package `eqiva-smart-lock-large-flash.yaml`): +192 KB for the firmware, **required from 3.9.0 on**
 (without it, compiling stops with a hint). An existing device has to be flashed **once via USB** and
 **paired again** – **export the backup first**. After that, OTA updates work as before.
-Step by step: [user guide, section 12a](docs/ANLEITUNG.md) (German).
+Step by step: [user guide, section 12a](docs/GUIDE.md#12a-switch-to-the-large-flash-layout-usb).
 
 **Switch versions:** replace `ref: main` with a tag, e.g. `ref: v3.9.0`, and press **Install**. Pre-releases can be tested
 the same way (e.g. `ref: v3.9.0-test1`) – packages and component always come from the same state.
 **Without loading from GitHub (offline builder):** copy [`examples/eqiva-smart-lock-1-lokal.yaml`](examples/eqiva-smart-lock-1-lokal.yaml) and the
 [`packages/`](packages/) and [`components/`](components/) folders into your ESPHome folder – step by step in the
-[user guide](docs/ANLEITUNG.md#offline-builder-alles-lokal) (German).
+[user guide](docs/GUIDE.md#offline-builder-everything-local).
 
 ## Guide and help
 
 The full user guide covers factory reset, pairing, operation, events, power modes, reaction time, fingerprint,
-schedules, simulation mode, security and troubleshooting: **[docs/ANLEITUNG.md](docs/ANLEITUNG.md)** (German; English planned).
+schedules, simulation mode, security and troubleshooting: **[docs/GUIDE.md](docs/GUIDE.md)** (also in German: [docs/ANLEITUNG.md](docs/ANLEITUNG.md)).
 The web app links to it under Settings → "Anleitung".
 
 ## Intended use and limits

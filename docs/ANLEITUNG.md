@@ -1,5 +1,7 @@
 # Eqiva Smart Lock – Anleitung & Hilfe
 
+[English](GUIDE.md) · **Deutsch**
+
 Gilt für Version 3.9.0 (Komponente, Pakete und Web-App mit gleicher Versionsnummer).
 
 Zwei Wege: **fertiges Image** für den ESP32-C3 (ohne ESPHome, alles in der Web-App einstellen) oder **eigener Build** im

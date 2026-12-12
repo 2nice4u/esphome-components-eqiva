@@ -9,7 +9,7 @@
   'use strict';
   const APP_VERSION = '3.9.0';
   const REPO = '2nice4u/esphome-components-eqiva';   // eigener Fork: nur diese Zeile ändern
-  const GUIDE_URL = 'https://github.com/' + REPO + '/blob/main/docs/ANLEITUNG.md';
+  const GUIDE_BASE = 'https://github.com/' + REPO + '/blob/main/docs/';
   const RELEASES_URL = 'https://github.com/' + REPO + '/releases';
 
   // ---------------------------------------------------------------- Zustand
@@ -45,6 +45,7 @@
   // fehlt eine Übersetzung, erscheint der deutsche Text. Platzhalter {0}, {1}, … für Werte.
   const LANG = (() => { const l = load('eqa-lang', ''); return l === 'de' || l === 'en' ? l : (/^de/i.test(navigator.language || 'de') ? 'de' : 'en'); })();
   const EN = LANG === 'en' ? enDict() : null;
+  const GUIDE_URL = GUIDE_BASE + (LANG === 'en' ? 'GUIDE.md' : 'ANLEITUNG.md');   // Anleitung in der Sprache der App
   const LOC = LANG === 'en' ? 'en-GB' : 'de-DE';
   const DEC = LANG === 'en' ? '.' : ',';
   function T(s) {
@@ -1104,7 +1105,7 @@
   const txInput = (c, label, v, max, ac) => '<label class="fld"><span class="lbl">' + esc(label) + '</span><input type="text" maxlength="' + max + '" autocomplete="' + ac +
     '" autocapitalize="none" spellcheck="false" data-c="' + c + '" data-k="' + c + '" value="' + esc(v || '') + '"></label>';
   // Laufende App-Partition in KB (aus "Speicheraufteilung"); 0 = unbekannt. Ab v3.9.0 ist die große Aufteilung (1984 KB) Pflicht.
-  const LARGE_FROM = '3.9.0', LARGE_KB = 1984, FLASH_GUIDE = GUIDE_URL + '#12a-auf-die-große-speicheraufteilung-umstellen-usb';
+  const LARGE_FROM = '3.9.0', LARGE_KB = 1984, FLASH_GUIDE = GUIDE_URL + (LANG === 'en' ? '#12a-switch-to-the-large-flash-layout-usb' : '#12a-auf-die-große-speicheraufteilung-umstellen-usb');
   function layoutKb() {
     const t = txt('text_sensor/Speicheraufteilung');
     if (/^groß/.test(t)) return LARGE_KB;
@@ -1991,8 +1992,8 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "An: In Home Assistant unter Geräte &amp; Dienste → ESPHome hinzufügen (wird meist automatisch gefunden). HA übergibt dabei den Schlüssel, danach ist die Verbindung verschlüsselt. Möglich in den ersten 30 Minuten nach dem Start, sonst ESP neu starten. Aus: Ohne Schlüssel nimmt die HA-Schnittstelle keine Verbindung an – Bedienung nur hier in der Web-App. War HA schon hinzugefügt, kommt nur dieses HA mit seinem Schlüssel herein (zum Trennen in HA löschen).": "On: in Home Assistant add it under Devices &amp; services → ESPHome (usually discovered automatically). HA hands over the key, after that the connection is encrypted. Possible in the first 30 minutes after start, otherwise restart the ESP. Off: without a key the HA interface accepts no connection – operation only here in the web app. If HA was already added, only that HA gets in with its key (delete it in HA to disconnect).",
       "Angelernt": "Enrolled",
       "Animationen (Schloss)": "Animations (lock)",
-      "Anleitung": "Guide (German)",
-      "Anleitung: per USB umstellen": "Guide: switch via USB (German)",
+      "Anleitung": "Guide",
+      "Anleitung: per USB umstellen": "Guide: switch via USB",
       "Anlern-Scans": "Enroll scans",
       "Anlernen abbrechen": "Cancel enrolling",
       "Anlernen abgebrochen": "Enrolling cancelled",
