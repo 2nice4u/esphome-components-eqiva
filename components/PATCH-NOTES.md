@@ -1,6 +1,6 @@
 # Eqiva Key-BLE – gepatchte Version
 
-**Version 3.9.1** (2026-12-12) – unverändert gegenüber 3.8.0 bis auf die Versionsnummer (Neues in 3.9.x steckt in Paketen und Web-App); Web-Zugang zur Laufzeit (`web_access`, Pairing erst mit Zugang), Zu/Auf im Zielzustand überspringen (vorher Statusabfrage), Speicheraufteilung (`running_app_partition_kb()`) – Komponente mit Testmodus (simulate) und Ereignisprotokoll (`events`), Reaktionszeit (`reaction_time`, `reaction_list`, jetzt mit Aufschlüsselung Verbindung/Fingerprint/Motor), Zähler (`motor_runs`, `connects`, `battery_info`, `battery_changed()`, `battery_command()` zum Bearbeiten/Löschen), passend zu den Beispiel-YAMLs und der Anleitung mit gleicher Version.
+**Version 3.9.2** (2026-12-12) – unverändert gegenüber 3.8.0 bis auf die Versionsnummer (Neues in 3.9.x steckt in Paketen und Web-App); Web-Zugang zur Laufzeit (`web_access`, Pairing erst mit Zugang), Zu/Auf im Zielzustand überspringen (vorher Statusabfrage), Speicheraufteilung (`running_app_partition_kb()`) – Komponente mit Testmodus (simulate) und Ereignisprotokoll (`events`), Reaktionszeit (`reaction_time`, `reaction_list`, jetzt mit Aufschlüsselung Verbindung/Fingerprint/Motor), Zähler (`motor_runs`, `connects`, `battery_info`, `battery_changed()`, `battery_command()` zum Bearbeiten/Löschen), passend zu den Beispiel-YAMLs und der Anleitung mit gleicher Version.
 
 Basis: github.com/digaus/esphome-components-eqiva, Stand `main` vom 22.08.2026 (Fix für ESPHome 2026.8).
 

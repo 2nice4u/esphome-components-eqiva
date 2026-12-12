@@ -1,5 +1,5 @@
 // Eqiva Smart Lock – Web-App für die ESPHome-Web-GUI
-// Version 3.9.1 (2026-12-12) – alle Dateien mit gleicher Version gehören zusammen (inkl. eqiva_components)
+// Version 3.9.2 (2026-12-12) – alle Dateien mit gleicher Version gehören zusammen (inkl. eqiva_components)
 // Wird über "web_server: js_include: eqiva-smart-lock-app.js" in die Firmware eingebettet (gzip, ca. 15 KB).
 // Liest alle Werte live über /events (Server-Sent Events) und bedient über die REST-Schnittstelle
 // des ESP (POST /<domain>/<Name>/<aktion>). Läuft ohne Internet. Die ESPHome-Tabelle bleibt als
@@ -7,7 +7,7 @@
 // Fehlt ein Paket (Fingerprint, Zeitplan, …), blendet die App den Bereich einfach aus.
 (function () {
   'use strict';
-  const APP_VERSION = '3.9.1';
+  const APP_VERSION = '3.9.2';
   const REPO = '2nice4u/esphome-components-eqiva';   // eigener Fork: nur diese Zeile ändern
   const GUIDE_BASE = 'https://github.com/' + REPO + '/blob/main/docs/';
   const RELEASES_URL = 'https://github.com/' + REPO + '/releases';
@@ -1252,22 +1252,25 @@
     const img = has('switch/Home Assistant verwenden');   // nur im fertigen Image; eigene Builds aktualisiert man im ESPHome Builder
     if (newer) h += S.latestOta && img
       ? '<p class="note">' + T('Neue Version v{0}: Datei herunterladen und unten hochladen.', esc(S.latest)) + '</p><div class="foot"><a class="b lnk" href="' + esc(S.latestOta) + '" rel="noopener">' + icon('download', 18) + T('v{0} herunterladen (.ota.bin)', esc(S.latest)) + '</a></div>'
-      : '<p class="muted small">' + T('Neue Version v{0} – bei eigenem Build im ESPHome Builder „Install“ drücken.', esc(S.latest)) + '</p>';
+      : '<p class="muted small">' + T('Neue Version v{0} verfügbar.', esc(S.latest)) + '</p>';
+    if (!img && u.state !== 'run' && u.state !== 'ok' && !u.rel) h += '<div class="knauf sm">' + icon('alert', 18) + '<span><b>' + T('Eigener Build') + '</b>' +
+      T('Im ESPHome Builder „Install“ drücken. Die .ota.bin aus dem Release ist das fertige Image und würde deinen Build ersetzen – hier nicht hochladen.') + '</span></div>';
     if (u.state === 'run') h += '<div class="live"><div class="ring2 pulse">' + icon('upload', 40) + '</div><p class="hl2">' + T('Lade hoch … {0} %', u.pct || 0) + '</p>' +
       '<div class="prog"><div style="width:' + (u.pct || 0) + '%"></div></div><p class="muted small">' + T('Seite offen lassen, ESP nicht vom Strom trennen.') + '</p></div>';
     else if (u.state === 'ok') h += '<div class="live"><div class="ring2 rs-ok">' + icon('check', 44) + '</div><p class="hl2">' + T('Update erfolgreich') + '</p><p class="muted">' + T('Der ESP startet neu, die Seite verbindet sich danach von selbst.') + '</p></div>';
     else {
-      h += (u.msg ? '<p class="note">' + esc(u.msg) + '</p>' : '') +
+      h += (u.msg ? '<div class="knauf sm">' + icon('alert', 18) + '<span>' + esc(u.msg) + '</span></div>' : '') +
         (u.name ? row(T('Datei'), u.name) : '') +
         '<div class="foot">' + btn('up-pick', icon('upload', 18) + T('Datei wählen'), 'b') + (u.file ? btn('up-go', T('Hochladen und installieren'), 'b pri') : '') + '</div>' +
-        '<p class="muted small">' + (img ? T('Nur die <b>.ota.bin</b> für dieses Gerät verwenden (nicht die .factory.bin). Einstellungen, Kopplung und Finger bleiben erhalten.') :
-          T('Eigener Build: normalerweise im ESPHome Builder „Install“ drücken. Hier nur eine selbst gebaute <b>.ota.bin</b> hochladen – nicht die .ota.bin aus dem Release, die ist für das fertige Image.')) + '</p>';
+        (img ? '<p class="muted small">' + T('Nur die <b>.ota.bin</b> für dieses Gerät verwenden (nicht die .factory.bin). Einstellungen, Kopplung und Finger bleiben erhalten.') + '</p>' : '');
     }
     return card(h);
   }
   async function upPick(f) {
     const u = S.upd = { name: f.name, file: null, msg: '' };
-    if (/factory/i.test(f.name)) u.msg = T('Das ist eine .factory.bin – für das Update die .ota.bin nehmen.');
+    if (!has('switch/Home Assistant verwenden') && /^eqiva-smart-lock-c3-.*\.ota\.bin$/i.test(f.name)) { u.rel = true;
+      u.msg = T('Das ist das fertige Release-Image (eqiva-smart-lock-c3-….ota.bin). Auf einem eigenen Build würde es eigene YAML, WLAN und API-Schlüssel ersetzen – nicht hochgeladen.'); }
+    else if (/factory/i.test(f.name)) u.msg = T('Das ist eine .factory.bin – für das Update die .ota.bin nehmen.');
     else if (!/\.bin$/i.test(f.name) || f.size < 100000 || f.size > LARGE_KB * 1024) u.msg = T('Das ist keine passende Firmware-Datei (.ota.bin, höchstens {0} KB).', LARGE_KB);
     else if (layoutKb() && f.size > layoutKb() * 1024) u.msg = T('Die Datei ({0} KB) ist zu groß für die Speicheraufteilung dieses Geräts ({1} KB). Erst einmalig per USB auf die große Aufteilung umstellen – vorher Sicherung herunterladen, danach neu anlernen (Anleitung Abschnitt 12a).',
       Math.ceil(f.size / 1024), layoutKb());
@@ -2062,6 +2065,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Darstellung auf diesem Gerät": "Display on this device",
       "Darstellung automatisch": "Theme automatic",
       "Das dauert länger als üblich – ist der ESP eingeschaltet und im selben Netz erreichbar?": "This takes longer than usual – is the ESP switched on and reachable in the same network?",
+      "Das ist das fertige Release-Image (eqiva-smart-lock-c3-….ota.bin). Auf einem eigenen Build würde es eigene YAML, WLAN und API-Schlüssel ersetzen – nicht hochgeladen.": "This is the ready-made release image (eqiva-smart-lock-c3-….ota.bin). On an own build it would replace your own YAML, WiFi and API key – not uploaded.",
       "Das ist eine .factory.bin – für das Update die .ota.bin nehmen.": "That is a .factory.bin – use the .ota.bin for the update.",
       "Das ist kein vollständiger QR-Text – er beginnt mit „M“, enthält ein „K“ an Stelle 14 und ist mindestens 46 Zeichen lang.": "That is not a complete QR text – it starts with “M”, has a “K” at position 14 and is at least 46 characters long.",
       "Das ist keine passende Firmware-Datei (.ota.bin, höchstens {0} KB).": "That is not a suitable firmware file (.ota.bin, at most {0} KB).",
@@ -2100,7 +2104,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Dieses Gerät hat noch die Standard-Aufteilung ({0} KB). Einmalig per USB umstellen – vorher Sicherung herunterladen, danach neu anlernen.": "This device still has the standard layout ({0} KB). Switch once via USB – download a backup before, pair again afterwards.",
       "Do": "Th",
       "Dunkel": "Dark",
-      "Eigener Build: normalerweise im ESPHome Builder „Install“ drücken. Hier nur eine selbst gebaute <b>.ota.bin</b> hochladen – nicht die .ota.bin aus dem Release, die ist für das fertige Image.": "Own build: normally press “Install” in the ESPHome Builder. Only upload a self-built <b>.ota.bin</b> here – not the .ota.bin from the release, which is for the ready-made image.",
+      "Eigener Build": "Own build",
       "Ein neu gekoppeltes Schloss meldet „unbekannt“, bis es sich einmal bewegt hat – dann einmal Zu oder Auf drücken.": "A newly paired lock reports “unknown” until it has moved once – then press Lock or Unlock once.",
       "Einen Moment – der Stand wird noch aktualisiert": "One moment – the status is still being updated",
       "Eingelegt am": "Inserted on",
@@ -2171,6 +2175,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Home Assistant verwenden: an": "Use Home Assistant: on",
       "Home Assistant verwenden: aus": "Use Home Assistant: off",
       "Home Assistant verwenden: aus – Kopplung gelöscht": "Use Home Assistant: off – pairing deleted",
+      "Im ESPHome Builder „Install“ drücken. Die .ota.bin aus dem Release ist das fertige Image und würde deinen Build ersetzen – hier nicht hochladen.": "Press “Install” in the ESPHome Builder. The .ota.bin from the release is the ready-made image and would replace your build – do not upload it here.",
       "Im Sensor gespeichert, aber keiner Person zugeordnet.": "Stored in the sensor but not assigned to a person.",
       "Im Sensor ist keine Zuordnung gespeichert": "No assignment is stored in the sensor",
       "Im Sensor ohne Zuordnung": "In the sensor without assignment",
@@ -2239,7 +2244,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Neu anlernen": "Re-enroll",
       "Neue Person (Kürzel empfohlen, max. 15 Zeichen)": "New person (short name recommended, max. 15 characters)",
       "Neue Version v{0} verfügbar": "New version v{0} available",
-      "Neue Version v{0} – bei eigenem Build im ESPHome Builder „Install“ drücken.": "New version v{0} – with an own build press “Install” in the ESPHome Builder.",
+      "Neue Version v{0} verfügbar.": "New version v{0} available.",
       "Neue Version v{0}: Datei herunterladen und unten hochladen.": "New version v{0}: download the file and upload it below.",
       "Neuer Name": "New name",
       "Neuer Name ist gleich dem alten": "New name is the same as the old one",

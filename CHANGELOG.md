@@ -24,6 +24,14 @@ Die Nummern bis 1.3.0 wurden nicht ganz nach diesen Regeln vergeben; der Handlun
 dort nur die unter „Handlungsbedarf“ genannten Stellen übernehmen. Pakete, `app.js` und `eqiva_components/`
 werden von allen Schlössern gemeinsam genutzt und einfach ersetzt.
 
+## 3.9.2 – 2026-12-12
+
+Nur Web-App und Anleitung; die Firmware verhält sich unverändert (**ESPHome 2026.11.2**).
+
+- **Web-App:** Firmware-Update bei eigenen Builds: gelber Hinweisrahmen über der Dateiauswahl. Die Release-`.ota.bin`
+  (`eqiva-smart-lock-c3-….ota.bin`) wird am Dateinamen erkannt und nicht hochgeladen – sie würde den eigenen Build
+  durch das fertige Image ersetzen. Meldungen zur gewählten Datei erscheinen ebenfalls im gelben Rahmen.
+
 ## 3.9.1 – 2026-12-12
 
 Nur Web-App und Anleitung; die Firmware verhält sich unverändert (**ESPHome 2026.11.2**).

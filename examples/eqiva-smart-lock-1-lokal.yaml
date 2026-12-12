@@ -1,6 +1,6 @@
 # ---------------------------------------------------------------
 # Eqiva Smart Lock – Gerätedatei, Variante "alles lokal" (ohne Laden von GitHub)
-# Version 3.9.1 – Pakete, Web-App und Komponente kommen aus den Ordnern neben dieser Datei.
+# Version 3.9.2 – Pakete, Web-App und Komponente kommen aus den Ordnern neben dieser Datei.
 #
 # 1. Diese Datei und die Ordner packages/ UND components/ aus dem Release in den ESPHome-Ordner
 #    kopieren (meist /config/esphome/), also:

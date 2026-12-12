@@ -2,7 +2,7 @@
 
 **English** · [Deutsch](ANLEITUNG.md)
 
-Applies to version 3.9.1 (component, packages and web app share the same version number).
+Applies to version 3.9.2 (component, packages and web app share the same version number).
 
 Two ways: a **ready-made image** for the ESP32-C3 (no ESPHome needed, everything is set up in the web app) or **your own build**
 in the ESPHome Builder (device file, pins and packages freely selectable).
@@ -169,7 +169,7 @@ In the fallback WiFi without a stored WiFi (first setup) “Save and connect” 
 Settings → **Firmware update** shows the installed and the latest version. With own builds you update as usual in the
 ESPHome Builder (“Install”). With the ready-made image (file **`.ota.bin`** from the release):
 “Choose file” → “Upload and install”. The ESP restarts afterwards; settings, pairing and fingers are kept.
-If the latest release contains an `.ota.bin` the web app links it directly – but only on the ready-made image; with an own build never upload the release `.ota.bin` (it would replace your build with the image). The app checks that it is ESP32 firmware
+If the latest release contains an `.ota.bin` the web app links it directly – but only on the ready-made image; with an own build never upload the release `.ota.bin` (it would replace your build with the image). From 3.9.2 the app recognises the release file by its name `eqiva-smart-lock-c3-….ota.bin` and refuses to upload it on own builds. The app checks that it is ESP32 firmware
 and rejects the `.factory.bin` (only for the first flash via USB). Uploading is protected by the web access.
 
 ## 1. Factory reset (optional)
