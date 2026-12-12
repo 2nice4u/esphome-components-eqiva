@@ -15,7 +15,7 @@
   // ---------------------------------------------------------------- Zustand
   const E = {};                      // "domain/Name" -> letzter JSON-Stand vom ESP
   const S = {
-    tab: 'start', title: '', conn: 'connecting', expert: false,
+    tab: ['start', 'finger', 'plan', 'more'].includes(sload('eqa-tab')) ? sload('eqa-tab') : 'start', title: '', conn: 'connecting', expert: false,
     theme: load('eqa-theme', 'auto'),
     flashHide: load('eqa-flashhide', '') === '1',
     anim: load('eqa-anim', 'auto'),  // Animationen auf diesem Gerät: auto / on / slow / off
@@ -37,6 +37,9 @@
     latest: ''                       // neueste Release auf GitHub (Browser fragt höchstens alle 12 h)
   };
   function load(k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } }
+  // Nur für diesen Browser-Tab (Neuladen mit F5 bleibt im Bereich, neuer Tab startet wieder auf „Schloss“)
+  function sload(k) { try { return sessionStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function ssave(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { /* gesperrt */ } }
   function save(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* privat/gesperrt */ } }
 
   // ---------------------------------------------------------------- Sprache (de/en)
@@ -1369,8 +1372,13 @@
 
   function page() {
     const TB = tabs();
-    if (!TB.some((x) => x[0] === S.tab)) S.tab = 'start';
-    const nav = TB.map((x) => '<button type="button" class="' + (S.tab === x[0] ? 'act' : '') + '" data-a="tab" data-x="' + x[0] + '"' + (S.tab === x[0] ? ' aria-current="page"' : '') + '>' +
+    // Weitere Bereiche (Fingerprint, Zeitplan) gibt es erst, wenn der ESP seine Entitäten geliefert hat: bis dahin
+    // nur anzeigen, den gemerkten Bereich aber nicht verwerfen (sonst landet man nach dem Neuladen immer auf „Schloss“).
+    const known = TB.some((x) => x[0] === S.tab);
+    if (!known && Object.keys(E).length) S.tab = 'start';
+    const cur = known ? S.tab : 'start';
+    ssave('eqa-tab', S.tab);
+    const nav = TB.map((x) => '<button type="button" class="' + (cur === x[0] ? 'act' : '') + '" data-a="tab" data-x="' + x[0] + '"' + (cur === x[0] ? ' aria-current="page"' : '') + '>' +
       icon(x[1], 22) + '<span>' + x[2] + '</span></button>').join('');
     const fw = txt('text_sensor/Konfiguration Version');
     // Noch keine echten Werte: mit gemerktem Stand abgedunkelt + Hinweis, sonst (nach 0,5 s) die Karte "Verbinde mit dem ESP"
@@ -1407,7 +1415,7 @@
       '<div class="brand"><h1>' + esc(S.title || T('Schloss')) + '</h1><div class="hsub"><span class="hstate t' + sk + '">' + esc(LS.label) + '</span>' + verChip + '</div></div>' + sim +
       '<nav class="top" aria-label="' + T('Bereiche') + '">' + nav + '</nav><div class="hright">' + seg + clock + '</div></header>' + conn + (waiting ? '' : sab + ver + fl) + stale +
       '<main' + (stale ? ' class="stale"' : '') + '>' + (waiting ? viewConnecting() : accMode() === 'off' || (S.acc && S.acc.first && (S.acc.wait || S.acc.done)) ? viewAccessSetup() :
-        apMode() || (S.wifi && S.wifi.first) ? viewFirstSetup() : views[S.tab]()) + '</main><nav class="bottom" aria-label="' + T('Bereiche') + '">' + nav + '</nav>' +
+        apMode() || (S.wifi && S.wifi.first) ? viewFirstSetup() : views[cur]()) + '</main><nav class="bottom" aria-label="' + T('Bereiche') + '">' + nav + '</nav>' +
       viewSheet() + (S.toast ? '<div class="toast" role="status">' + esc(S.toast) + '</div>' : '');
   }
 

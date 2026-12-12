@@ -31,6 +31,10 @@ Nur Web-App und Anleitung; die Firmware verhält sich unverändert (**ESPHome 20
 - **Web-App:** Firmware-Update bei eigenen Builds: gelber Hinweisrahmen über der Dateiauswahl. Die Release-`.ota.bin`
   (`eqiva-smart-lock-c3-….ota.bin`) wird am Dateinamen erkannt und nicht hochgeladen – sie würde den eigenen Build
   durch das fertige Image ersetzen. Meldungen zur gewählten Datei erscheinen ebenfalls im gelben Rahmen.
+- **Web-App:** Einstellungen: Kacheln fließen am Desktop in zwei Spalten, keine leeren Flächen neben hohen Kacheln mehr.
+- **Web-App:** Startseite: Stoppuhr-Symbol in der Kachel „Ereignisse und Reaktionszeit“.
+- **Web-App:** Neuladen (F5) bleibt im gewählten Bereich (Schloss / Fingerprint / Zeitplan / Einstellungen), statt auf „Schloss“ zu springen.
+  Der Bereich wird nur für den offenen Browser-Tab gemerkt, ein neuer Tab startet wieder auf „Schloss“.
 
 ## 3.9.1 – 2026-12-12
 
