@@ -1295,7 +1295,7 @@
   function viewMore() {
     if (S.pair) return viewPair();
     const grp = (title, items) => { const inner = items.filter(Boolean).join(''); return inner ? card('<h3>' + title + '</h3>' + inner) : ''; };
-    let h = '<h2>' + T('Einstellungen') + '</h2><div class="cards">';
+    let h = '<h2>' + T('Einstellungen') + '</h2><div class="cards cmas">';
     h += viewSetup();
     h += viewAccess();
     h += viewHardware();
@@ -1735,7 +1735,7 @@ html.eqa-expert #eqa-back{display:block}
 #eqa nav button{flex:1;min-height:54px;border:0;background:transparent;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:600 11px system-ui,sans-serif;cursor:pointer;border-radius:10px}
 #eqa nav button.act{color:var(--acc)}
 @media (min-width:900px){#eqa nav.bottom{display:none}#eqa nav.top{display:flex;margin:0 8px 0 auto}#eqa .brand{flex:0 1 auto;min-width:200px}#eqa nav.top button{flex-direction:row;gap:8px;font-size:14px;padding:0 14px;min-height:44px}
-#eqa nav.top button.act{background:var(--accs);color:var(--acci)}#eqa main{padding-bottom:32px}#eqa .grid2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#eqa .cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#eqa nav.top button.act{background:var(--accs);color:var(--acci)}#eqa main{padding-bottom:32px}#eqa .grid2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#eqa .cards{grid-template-columns:repeat(2,minmax(0,1fr))}#eqa .cards.cmas{display:block;column-count:2;column-gap:14px}#eqa .cards.cmas>*{break-inside:avoid;margin-bottom:14px}}
 #eqa .grid2{display:grid;gap:16px}#eqa .col{display:flex;flex-direction:column;gap:16px;min-width:0}#eqa .cards{display:grid;gap:14px;margin-bottom:14px}
 #eqa .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;min-width:0;overflow:hidden}
 #eqa .card,#eqa .tile,#eqa .srow{box-shadow:0 1px 2px rgba(16,24,40,.06),0 4px 14px rgba(16,24,40,.07)}
