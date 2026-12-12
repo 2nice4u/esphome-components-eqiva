@@ -1,6 +1,6 @@
 # ---------------------------------------------------------------
 # Eqiva Smart Lock – fertiges Image für ESP32-C3 (4 MB Flash)
-# Version 3.9.0 – wird bei jedem Release von der GitHub Action gebaut (.github/workflows/firmware.yml)
+# Version 3.9.1 – wird bei jedem Release von der GitHub Action gebaut (.github/workflows/firmware.yml)
 # und als .factory.bin (USB) und .ota.bin (Update in der Web-App) ans Release gehängt.
 #
 # Im Image steht nichts Persönliches: kein WLAN, kein Passwort, kein Schlüssel.

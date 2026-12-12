@@ -24,6 +24,15 @@ Die Nummern bis 1.3.0 wurden nicht ganz nach diesen Regeln vergeben; der Handlun
 dort nur die unter „Handlungsbedarf“ genannten Stellen übernehmen. Pakete, `app.js` und `eqiva_components/`
 werden von allen Schlössern gemeinsam genutzt und einfach ersetzt.
 
+## 3.9.1 – 2026-12-12
+
+Nur Web-App und Anleitung; die Firmware verhält sich unverändert (**ESPHome 2026.11.2**).
+
+- **Web-App:** Einstellungen → Firmware-Update verlinkt die `.ota.bin` aus dem Release nur noch beim **fertigen Image**.
+  Bei eigenen Builds steht dort der Hinweis „im ESPHome Builder ‚Install‘ drücken“ – die Release-`.ota.bin` würde den
+  eigenen Build durch das Image ersetzen (eigene YAML, WLAN und API-Schlüssel gingen verloren).
+- Anleitung (DE/EN): Hinweis dazu im Abschnitt Firmware-Update.
+
 ## 3.9.0 – 2026-12-05
 
 Zuletzt im Betrieb mit **ESPHome 2026.11.2** (das Image wird mit genau dieser Version gebaut).

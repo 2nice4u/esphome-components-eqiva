@@ -1,5 +1,5 @@
 // Eqiva Smart Lock – Web-App für die ESPHome-Web-GUI
-// Version 3.9.0 (2026-12-05) – alle Dateien mit gleicher Version gehören zusammen (inkl. eqiva_components)
+// Version 3.9.1 (2026-12-12) – alle Dateien mit gleicher Version gehören zusammen (inkl. eqiva_components)
 // Wird über "web_server: js_include: eqiva-smart-lock-app.js" in die Firmware eingebettet (gzip, ca. 15 KB).
 // Liest alle Werte live über /events (Server-Sent Events) und bedient über die REST-Schnittstelle
 // des ESP (POST /<domain>/<Name>/<aktion>). Läuft ohne Internet. Die ESPHome-Tabelle bleibt als
@@ -7,7 +7,7 @@
 // Fehlt ein Paket (Fingerprint, Zeitplan, …), blendet die App den Bereich einfach aus.
 (function () {
   'use strict';
-  const APP_VERSION = '3.9.0';
+  const APP_VERSION = '3.9.1';
   const REPO = '2nice4u/esphome-components-eqiva';   // eigener Fork: nur diese Zeile ändern
   const GUIDE_BASE = 'https://github.com/' + REPO + '/blob/main/docs/';
   const RELEASES_URL = 'https://github.com/' + REPO + '/releases';
@@ -1249,7 +1249,8 @@
     let h = '<h3>' + T('Firmware-Update') + '</h3>' + row(T('Installiert'), fw ? 'v' + fw : '–') + row(T('Neueste Version'), S.latest ? 'v' + S.latest : T('unbekannt (kein Internet?)'));
     if (smallFlash()) h += '<div class="knauf sm">' + icon('alert', 18) + '<span>' + T('Standard-Speicheraufteilung ({0} KB): Ab v{1} passt die Firmware nicht mehr – Update per Datei geht dann nicht. Einmalig per USB umstellen:', layoutKb(), LARGE_FROM) + '</span></div>' + flashSteps() +
       '<div class="foot"><a class="b lnk" href="' + FLASH_GUIDE + '" target="_blank" rel="noopener">' + icon('book', 18) + T('Anleitung: per USB umstellen') + '</a></div>';
-    if (newer) h += S.latestOta
+    const img = has('switch/Home Assistant verwenden');   // nur im fertigen Image; eigene Builds aktualisiert man im ESPHome Builder
+    if (newer) h += S.latestOta && img
       ? '<p class="note">' + T('Neue Version v{0}: Datei herunterladen und unten hochladen.', esc(S.latest)) + '</p><div class="foot"><a class="b lnk" href="' + esc(S.latestOta) + '" rel="noopener">' + icon('download', 18) + T('v{0} herunterladen (.ota.bin)', esc(S.latest)) + '</a></div>'
       : '<p class="muted small">' + T('Neue Version v{0} – bei eigenem Build im ESPHome Builder „Install“ drücken.', esc(S.latest)) + '</p>';
     if (u.state === 'run') h += '<div class="live"><div class="ring2 pulse">' + icon('upload', 40) + '</div><p class="hl2">' + T('Lade hoch … {0} %', u.pct || 0) + '</p>' +
@@ -1259,7 +1260,8 @@
       h += (u.msg ? '<p class="note">' + esc(u.msg) + '</p>' : '') +
         (u.name ? row(T('Datei'), u.name) : '') +
         '<div class="foot">' + btn('up-pick', icon('upload', 18) + T('Datei wählen'), 'b') + (u.file ? btn('up-go', T('Hochladen und installieren'), 'b pri') : '') + '</div>' +
-        '<p class="muted small">' + T('Nur die <b>.ota.bin</b> für dieses Gerät verwenden (nicht die .factory.bin). Einstellungen, Kopplung und Finger bleiben erhalten.') + '</p>';
+        '<p class="muted small">' + (img ? T('Nur die <b>.ota.bin</b> für dieses Gerät verwenden (nicht die .factory.bin). Einstellungen, Kopplung und Finger bleiben erhalten.') :
+          T('Eigener Build: normalerweise im ESPHome Builder „Install“ drücken. Hier nur eine selbst gebaute <b>.ota.bin</b> hochladen – nicht die .ota.bin aus dem Release, die ist für das fertige Image.')) + '</p>';
     }
     return card(h);
   }
@@ -2098,6 +2100,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Dieses Gerät hat noch die Standard-Aufteilung ({0} KB). Einmalig per USB umstellen – vorher Sicherung herunterladen, danach neu anlernen.": "This device still has the standard layout ({0} KB). Switch once via USB – download a backup before, pair again afterwards.",
       "Do": "Th",
       "Dunkel": "Dark",
+      "Eigener Build: normalerweise im ESPHome Builder „Install“ drücken. Hier nur eine selbst gebaute <b>.ota.bin</b> hochladen – nicht die .ota.bin aus dem Release, die ist für das fertige Image.": "Own build: normally press “Install” in the ESPHome Builder. Only upload a self-built <b>.ota.bin</b> here – not the .ota.bin from the release, which is for the ready-made image.",
       "Ein neu gekoppeltes Schloss meldet „unbekannt“, bis es sich einmal bewegt hat – dann einmal Zu oder Auf drücken.": "A newly paired lock reports “unknown” until it has moved once – then press Lock or Unlock once.",
       "Einen Moment – der Stand wird noch aktualisiert": "One moment – the status is still being updated",
       "Eingelegt am": "Inserted on",

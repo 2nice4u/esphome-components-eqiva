@@ -1,6 +1,6 @@
 # ---------------------------------------------------------------
 # Testmodus (Simulation) – Paket zum Kernpaket eqiva-smart-lock-core.yaml
-# Version 3.9.0 (2026-12-05) – alle Dateien mit gleicher Version gehören zusammen (inkl. eqiva_components)
+# Version 3.9.1 (2026-12-12) – alle Dateien mit gleicher Version gehören zusammen (inkl. eqiva_components)
 # Einbinden: in der Gerätedatei unter files: - packages/eqiva-smart-lock-simulation.yaml
 # UND unter substitutions use_simulation: "true" setzen.
 #
@@ -77,6 +77,6 @@ script:
   - id: ver_check_simulation
     then:
       - lambda: |-
-          static_assert(!(${version_check}) || __builtin_strcmp("${config_version}", "3.9.0") == 0,
-                        "Versionskonflikt: eqiva-smart-lock-simulation.yaml ist 3.9.0, Kernpaket ist ${config_version} "
+          static_assert(!(${version_check}) || __builtin_strcmp("${config_version}", "3.9.1") == 0,
+                        "Versionskonflikt: eqiva-smart-lock-simulation.yaml ist 3.9.1, Kernpaket ist ${config_version} "
                         "(alle Dateien gleicher Version verwenden oder version_check: false)");

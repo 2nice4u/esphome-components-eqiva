@@ -2,7 +2,7 @@
 
 [English](GUIDE.md) · **Deutsch**
 
-Gilt für Version 3.9.0 (Komponente, Pakete und Web-App mit gleicher Versionsnummer).
+Gilt für Version 3.9.1 (Komponente, Pakete und Web-App mit gleicher Versionsnummer).
 
 Zwei Wege: **fertiges Image** für den ESP32-C3 (ohne ESPHome, alles in der Web-App einstellen) oder **eigener Build** im
 ESPHome Builder (Gerätedatei, Pins und Pakete frei wählbar).
@@ -169,7 +169,7 @@ Im Ersatz-WLAN ohne gespeichertes WLAN (Ersteinrichtung) speichert „Speichern 
 Einstellungen → **Firmware-Update** zeigt die installierte und die neueste Version. Bei eigenen Builds aktualisiert man wie gewohnt im
 ESPHome Builder („Install“). Mit dem fertigen Image (Datei **`.ota.bin`** aus dem Release):
 „Datei wählen“ → „Hochladen und installieren“. Der ESP startet danach neu, Einstellungen, Kopplung und Finger bleiben.
-Gibt es im neuesten Release eine `.ota.bin`, verlinkt die Web-App sie direkt. Die App prüft, dass es eine ESP32-Firmware ist,
+Gibt es im neuesten Release eine `.ota.bin`, verlinkt die Web-App sie direkt – aber nur beim fertigen Image; bei eigenen Builds nie die `.ota.bin` aus dem Release hochladen (sie würde den eigenen Build durch das Image ersetzen). Die App prüft, dass es eine ESP32-Firmware ist,
 und lehnt die `.factory.bin` (nur für das erste Flashen per USB) ab. Das Hochladen ist durch den Web-Zugang geschützt.
 
 ## 1. Werksreset (optional)

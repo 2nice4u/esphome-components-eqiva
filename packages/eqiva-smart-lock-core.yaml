@@ -1,6 +1,6 @@
 # ---------------------------------------------------------------
 # Eqiva Smart Lock – Kernpaket (ESP32-C3 + Eqiva Key-BLE)
-# Version 3.9.0 (2026-12-05) – alle Dateien mit gleicher Version gehören zusammen (inkl. Komponente)
+# Version 3.9.1 (2026-12-12) – alle Dateien mit gleicher Version gehören zusammen (inkl. Komponente)
 # Zuletzt im Betrieb mit ESPHome 2026.11.2 (Verlauf: CHANGELOG.md). Läuft eine neuere ESPHome-Version
 # nicht, mit dieser Version kompilieren. Die laufende Version steht in der Web-App unter Diagnose.
 #
@@ -10,7 +10,7 @@
 # Schloss-spezifisches (MAC, Keys) wird nur in der Web-App eingetragen.
 # ---------------------------------------------------------------
 substitutions:
-  config_version: "3.9.0"   # Version dieses Pakets – nicht ändern (Prüfung gegen die Komponente)
+  config_version: "3.9.1"   # Version dieses Pakets – nicht ändern (Prüfung gegen die Komponente)
   # TESTMODUS: in der Gerätedatei auf "true" setzen und zusätzlich das Paket
   # eqiva-smart-lock-simulation.yaml einbinden. Für den Betrieb am Schloss "false"!
   use_simulation: "false"
