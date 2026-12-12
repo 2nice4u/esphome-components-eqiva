@@ -33,7 +33,7 @@ Nur Web-App und Anleitung; die Firmware verhält sich unverändert (**ESPHome 20
   eigenen Build durch das Image ersetzen (eigene YAML, WLAN und API-Schlüssel gingen verloren).
 - Anleitung (DE/EN): Hinweis dazu im Abschnitt Firmware-Update.
 
-## 3.9.0 – 2026-12-05
+## 3.9.0 – 2026-12-12
 
 Zuletzt im Betrieb mit **ESPHome 2026.11.2** (das Image wird mit genau dieser Version gebaut).
 
