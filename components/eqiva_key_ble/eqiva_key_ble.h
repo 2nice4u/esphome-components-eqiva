@@ -29,7 +29,7 @@ namespace eqiva_key_ble {
 using namespace esp32_ble_client;
 
 // Version der gepatchten Komponente (gehört zu den Beispiel-YAMLs mit gleicher Version)
-#define EQIVA_PATCH_VERSION "3.9.2"
+#define EQIVA_PATCH_VERSION "3.10.0"
 
 // Patch-Konstanten
 static const uint32_t SEND_TIMEOUT_MS = 3000;      // Timeout für Fragment-Write / Nonce-Antwort
@@ -119,13 +119,20 @@ class EqivaKeyBle : public BLEClientBase {
     void persist_load_();
     void persist_save_();
     void publish_reaction_list_();
-    // Zähler seit dem letzten Batteriewechsel + Verlauf der letzten 3 Wechsel (eigener NVS-Eintrag)
-    struct BattSet { uint32_t start; uint32_t end; uint32_t motor; uint32_t connects; };
-    struct PersistCnt { uint8_t ver; uint8_t n_hist; uint8_t pad[2]; uint32_t since; uint32_t motor; uint32_t connects; BattSet hist[3]; };
+    // Zähler seit dem letzten Batteriewechsel + Verlauf der letzten 10 Wechsel mit Notiz (eigener NVS-Eintrag)
+    static constexpr uint8_t BATT_HIST_MAX = 10;   // Verlauf: letzte 10 Wechsel
+    static constexpr uint8_t BATT_NOTE_LEN = 21;    // Notiz (Hersteller/Typ): 20 Bytes + Ende
+    struct BattSet { uint32_t start; uint32_t end; uint32_t motor; uint32_t connects; char note[BATT_NOTE_LEN]; };
+    struct PersistCnt { uint8_t ver; uint8_t n_hist; uint8_t pad[2]; uint32_t since; uint32_t motor; uint32_t connects;
+                        char note[BATT_NOTE_LEN]; uint8_t pad2[3]; BattSet hist[BATT_HIST_MAX]; };
+    // frühere Version (Verlauf 3, keine Notiz) – wird beim ersten Start übernommen
+    struct BattSet1 { uint32_t start; uint32_t end; uint32_t motor; uint32_t connects; };
+    struct PersistCnt1 { uint8_t ver; uint8_t n_hist; uint8_t pad[2]; uint32_t since; uint32_t motor; uint32_t connects; BattSet1 hist[3]; };
     uint32_t cnt_since_{0};
     uint32_t cnt_motor_{0};
     uint32_t cnt_connects_{0};
-    BattSet batt_hist_[3]{};
+    BattSet batt_hist_[BATT_HIST_MAX]{};
+    char cnt_note_[BATT_NOTE_LEN]{};
     uint8_t batt_n_{0};
     ESPPreferenceObject cnt_pref_;
     void cnt_load_();
@@ -309,21 +316,25 @@ class EqivaKeyBle : public BLEClientBase {
         // Zähler seit dem letzten Batteriewechsel: Motorläufe (jeder Wechsel auf MOVING) und Verbindungsaufbauten
         void set_motor_runs_sensor(sensor::Sensor *s) { this->motor_runs_sensor_ = s; }
         void set_connects_sensor(sensor::Sensor *s) { this->connects_sensor_ = s; }
-        // "1|seit|Motorläufe|Verbindungen;Start|Ende|Motorläufe|Verbindungen;…" (Unix-Zeit, 0 = unbekannt)
+        // Info: "1|seit|Motorläufe|Verbindungen|Notiz" (Unix-Zeit, 0 = unbekannt)
+        // Verlauf (Sensoren 1 und 2, je 5 Einträge): "StartTag|EndeTag|Motorläufe|Verbindungen|Notiz;…" (Tage seit 1970, 0 = unbekannt)
         void set_battery_info_sensor(text_sensor::TextSensor *s) { this->battery_info_sensor_ = s; }
-        // Batterien gewechselt: jetzigen Satz in den Verlauf (max. 3), Zähler auf 0, Datum merken
-        void battery_changed();
+        void set_battery_hist1_sensor(text_sensor::TextSensor *s) { this->battery_hist_sensor_[0] = s; }
+        void set_battery_hist2_sensor(text_sensor::TextSensor *s) { this->battery_hist_sensor_[1] = s; }
+        // Batterien gewechselt: jetzigen Satz in den Verlauf (max. 10), Zähler auf 0, Datum merken; note = Hersteller/Typ der neuen Batterien
+        void battery_changed(const std::string &note = "");
         // Befehlskanal der Web-App (Text "Batterie-Befehl"):
-        //   "set|Eingelegt (Unix)|Motorläufe|Verbindungen"  aktuellen Satz bearbeiten (Verbindungen leer = bleibt)
-        //   "del|Nr|Start|Ende (Unix)"                    vergangenen Wechsel Nr (0 = jüngster) löschen
-        //   "hist|Start|Ende|Motorläufe|Verbindungen"     Wechsel aus einer Sicherung wiederherstellen (nur Import)
+        //   "set|Eingelegt (Unix)|Motorläufe|Verbindungen[|Notiz]"  aktuellen Satz bearbeiten (Verbindungen leer = bleibt, ohne Notiz-Feld bleibt die Notiz)
+        //   "chg[|Notiz]"                                 Batterien gewechselt (Notiz = neue Batterien)
+        //   "del|Nr|StartTag|EndeTag"                     vergangenen Wechsel Nr (0 = jüngster) löschen (Tage seit 1970)
+        //   "hist|Start|Ende|Motorläufe|Verbindungen[|Notiz]"  Wechsel aus einer Sicherung wiederherstellen (nur Import, Unix-Zeit)
         void battery_command(const std::string &cmd);
         // aktuellen Satz bearbeiten: eingelegt seit (Unix-Zeit), Zählerstände; connects < 0 = unverändert
-        bool battery_edit(uint32_t since, uint32_t motor, int64_t connects);
+        bool battery_edit(uint32_t since, uint32_t motor, int64_t connects, const std::string *note = nullptr);
         // vergangenen Wechsel löschen (0 = jüngster); Start und Ende müssen passen, sonst wird nichts gelöscht
-        bool battery_delete(uint8_t idx, uint32_t start, uint32_t end);
-        // Wechsel aus einer Sicherung in den Verlauf übernehmen (neuester zuerst, max. 3, keine Doppelten)
-        bool battery_restore_hist(uint32_t start, uint32_t end, uint32_t motor, uint32_t connects);
+        bool battery_delete(uint8_t idx, uint32_t start_day, uint32_t end_day);
+        // Wechsel aus einer Sicherung in den Verlauf übernehmen (neuester zuerst, max. 10, keine Doppelten)
+        bool battery_restore_hist(uint32_t start, uint32_t end, uint32_t motor, uint32_t connects, const std::string &note = "");
         // Ereignisprotokoll: Eintrag mit Uhrzeit (sofern bekannt) hinzufügen
         void log_event(const std::string &text);
         // Auslöser für den nächsten Befehl setzen (z. B. "Max", "Zeitplan 1"); gilt 3 s, sonst "HA/Web"
@@ -386,6 +397,7 @@ class EqivaKeyBle : public BLEClientBase {
         sensor::Sensor *motor_runs_sensor_{nullptr};
         sensor::Sensor *connects_sensor_{nullptr};
         text_sensor::TextSensor *battery_info_sensor_{nullptr};
+        text_sensor::TextSensor *battery_hist_sensor_[2]{nullptr, nullptr};
         uint32_t reaction_started_{0};
         bool reaction_pending_{false};
         bool reaction_cmd_sent_{false};      // Befehl ist wirklich beim Schloss (nicht nur zurückgehalten)

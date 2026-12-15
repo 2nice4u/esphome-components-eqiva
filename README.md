@@ -13,7 +13,7 @@ The lock protocol and encryption are unchanged. Main changes:
 - **Event log:** who locked or unlocked and when, manual operation, doorbell, tamper alerts (last 10 events, kept across restarts)
 - **Reaction time:** time from trigger to motor start, split into connection, fingerprint and motor, with average, maximum and traffic-light colours
 - **Safe pairing:** a failed or cancelled pairing keeps the previous pairing; "lock unreachable" detection
-- **Counters:** motor runs and connections since the last battery change, with a history of the last 3 battery sets
+- **Counters:** motor runs and connections since the last battery change, with a history of the last 10 battery sets (with a brand/type note for comparing)
 - **Additions to the component:** RSSI sensor, `on_paired` trigger, clear messages when pairing is missing or the lock is not in pairing mode
 - **One short device file** in the ESPHome Builder; the packages in [`packages/`](packages/) are loaded straight from GitHub: power modes, simulation mode without a lock, and optional packages for an R503 fingerprint sensor, a WS2812 status LED and up to 6 schedules (optionally randomised, offline via SNTP)
 

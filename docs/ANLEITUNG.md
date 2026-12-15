@@ -2,7 +2,7 @@
 
 [English](GUIDE.md) · **Deutsch**
 
-Gilt für Version 3.9.2 (Komponente, Pakete und Web-App mit gleicher Versionsnummer).
+Gilt für Version 3.10.0 (Komponente, Pakete und Web-App mit gleicher Versionsnummer).
 
 Zwei Wege: **fertiges Image** für den ESP32-C3 (ohne ESPHome, alles in der Web-App einstellen) oder **eigener Build** im
 ESPHome Builder (Gerätedatei, Pins und Pakete frei wählbar).
@@ -104,7 +104,7 @@ Sie läuft direkt auf dem ESP, auch ohne Internet, am Handy und am PC.
 - **Sprache** (Einstellungen → Darstellung auf diesem Gerät): **Deutsch** oder **English**. Ohne Wahl nach der Sprache des Browsers. Gilt nur für den jeweiligen Browser; Home Assistant, das Log und die Namen der Einstellungen in HA bleiben deutsch.
 - **Animationen** (Einstellungen → Darstellung auf diesem Gerät): **Automatisch** (normal; wünscht das Gerät „weniger Bewegung“, laufen die Lichtimpulse langsam statt gar nicht) · **An** · **Langsam** (etwa ⅓ Tempo) · **Aus** (keine Impulse, kein Leuchten, der Bügel springt). Die Wahl gilt nur für den jeweiligen Browser.
 - **Motorläufe und Verbindungen** (Kacheln auf der Startseite): seit dem letzten Batteriewechsel gezählt – jeder Motorlauf (auch über die Tasten am Schloss) und jeder Verbindungsaufbau. Die Werte bleiben über Neustarts erhalten und sind als Sensoren „Motorläufe“ und „Verbindungsaufbauten“ auch in Home Assistant.
-- **Batterie** (Einstellungen): seit wann die Batterien drin sind, Motorläufe, Verbindungen und Tage. **„Batterien gewechselt“** (mit Rückfrage) setzt die Zähler auf 0 und legt den bisherigen Satz in den Verlauf; die **letzten 3 Wechsel** stehen darunter mit Zeitraum, Tagen, Motorläufen und Verbindungen – so lassen sich Batterien und Akkus vergleichen.
+- **Batterie** (Einstellungen): seit wann die Batterien drin sind, Motorläufe, Verbindungen und Tage. **„Batterien gewechselt“** (mit Rückfrage) setzt die Zähler auf 0 und legt den bisherigen Satz in den Verlauf; die **letzten 10 Wechsel** stehen darunter mit Zeitraum, Tagen, Motorläufen und Verbindungen – so lassen sich Batterien und Akkus vergleichen. Zu jedem Satz kannst du eine **Notiz mit Hersteller/Typ** (z. B. „Duracell Plus“, bis 20 Zeichen) eintragen: beim Wechseln für die neuen Batterien, beim aktuellen Satz über „Bearbeiten“. Der Verlauf liegt nur auf dem ESP (Sensoren „Batterie-Verlauf 1/2“, in Home Assistant standardmäßig ausgeblendet).
   - **„Bearbeiten“** (oben rechts): aktuellen Satz nachtragen – **Eingelegt am** (daneben „= vor X Tagen“), **Motorläufe bisher** und optional **Verbindungen bisher** (leer = bleibt). Praktisch, wenn die Batterien schon vor dem Update drin waren; der ESP zählt von dort weiter.
   - **Mülleimer** hinter einem vergangenen Wechsel: löscht ihn nach Rückfrage (springt nach 5 s ohne Antwort zurück). Vergangene Wechsel lassen sich nicht nachtragen oder bearbeiten.
 - **Zustandsfarben** (Einstellungen → Schloss): „Verriegelt grün“ (Standard) oder „Verriegelt rot“. Gilt für Schloss, Knöpfe, Kopfzeile, Ereignis-Symbole, Status-LED und die Bestätigung am Fingerprint-Ring. Grün/Rot für gut/schlecht (Reaktionszeit, Bluetooth, ✓/✗, Finger erkannt/abgewiesen) bleibt.

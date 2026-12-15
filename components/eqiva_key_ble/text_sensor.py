@@ -22,6 +22,8 @@ CONF_REACTION_LIST = "reaction_list"
 CONF_BLE_STATUS = "ble_status"
 CONF_LAST_STATUS = "last_status"
 CONF_BATTERY_INFO = "battery_info"
+CONF_BATTERY_HIST1 = "battery_hist1"
+CONF_BATTERY_HIST2 = "battery_hist2"
 
 CONFIG_SCHEMA = cv.Schema(
     {
@@ -60,9 +62,18 @@ CONFIG_SCHEMA = cv.Schema(
             icon="mdi:clock-check-outline",
             entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
         ),
-        # Batteriesatz: eingelegt seit, Zähler und die letzten 3 Wechsel (für die App)
+        # Batteriesatz: eingelegt seit, Zähler, Notiz (für die App)
         cv.Optional(CONF_BATTERY_INFO): text_sensor.text_sensor_schema(
             icon="mdi:battery-sync",
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+        ),
+        # Verlauf der letzten 10 Wechsel, je 5 pro Sensor (Zustand von HA höchstens 255 Zeichen). Nur für die App.
+        cv.Optional(CONF_BATTERY_HIST1): text_sensor.text_sensor_schema(
+            icon="mdi:battery-clock",
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+        ),
+        cv.Optional(CONF_BATTERY_HIST2): text_sensor.text_sensor_schema(
+            icon="mdi:battery-clock",
             entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
         ),
         # Reaktionszeiten der letzten 10 Bedienungen (Aktion|Sekunden|Quelle, mit "; " getrennt)
@@ -89,6 +100,8 @@ async def to_code(config):
         CONF_BLE_STATUS,
         CONF_LAST_STATUS,
         CONF_BATTERY_INFO,
+        CONF_BATTERY_HIST1,
+        CONF_BATTERY_HIST2,
     ]:
         if key not in config:
             continue

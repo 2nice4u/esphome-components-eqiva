@@ -1349,22 +1349,54 @@ void EqivaKeyBle::persist_save_() {
   persist_pref_.save(&p);
 }
 
-static const uint32_t COUNTER_KEY = 0xE91A3601;   // Zähler + Batteriewechsel (Version 1)
+static const uint32_t COUNTER_KEY = 0xE91A3601;    // Zähler + Batteriewechsel (Version 1: Verlauf 3, ohne Notiz)
+static const uint32_t COUNTER_KEY2 = 0xE91A3602;   // Version 2: Verlauf 10, mit Notiz
+
+// Notiz (Hersteller/Typ) säubern: keine Steuerzeichen und keine Trennzeichen "|" ";", höchstens 20 Bytes (nicht mitten im UTF-8-Zeichen kürzen)
+static void batt_note_set(char *dst, size_t cap, const std::string &in) {
+  std::string t;
+  for (unsigned char ch : in) {
+    if (ch == '|' || ch == ';' || ch < 0x20 || ch == 0x7F) ch = ' ';
+    if (ch == ' ' && (t.empty() || t.back() == ' ')) continue;   // keine Leerzeichen am Anfang/doppelt
+    t += (char) ch;
+  }
+  while (!t.empty() && t.back() == ' ') t.pop_back();
+  size_t n = std::min(t.size(), cap - 1);
+  while (n > 0 && n < t.size() && ((unsigned char) t[n] & 0xC0) == 0x80) n--;   // nicht mitten in ein UTF-8-Zeichen
+  memset(dst, 0, cap);
+  memcpy(dst, t.data(), n);
+}
 
 void EqivaKeyBle::cnt_load_() {
-  cnt_pref_ = global_preferences->make_preference<PersistCnt>(COUNTER_KEY);
+  cnt_pref_ = global_preferences->make_preference<PersistCnt>(COUNTER_KEY2);
   PersistCnt p{};
-  if (cnt_pref_.load(&p) && p.ver == 1 && p.n_hist <= 3) {
+  if (cnt_pref_.load(&p) && p.ver == 2 && p.n_hist <= BATT_HIST_MAX) {
     cnt_since_ = p.since; cnt_motor_ = p.motor; cnt_connects_ = p.connects; batt_n_ = p.n_hist;
-    for (uint8_t i = 0; i < 3; i++) batt_hist_[i] = p.hist[i];
+    memcpy(cnt_note_, p.note, BATT_NOTE_LEN); cnt_note_[BATT_NOTE_LEN - 1] = 0;
+    for (uint8_t i = 0; i < BATT_HIST_MAX; i++) { batt_hist_[i] = p.hist[i]; batt_hist_[i].note[BATT_NOTE_LEN - 1] = 0; }
     ESP_LOGI(TAG, "Zähler seit Batteriewechsel: %u Motorläufe, %u Verbindungen", (unsigned) cnt_motor_, (unsigned) cnt_connects_);
+    return;
+  }
+  // Version 1 (Verlauf 3, ohne Notiz) übernehmen und gleich im neuen Format ablegen
+  auto old_pref = global_preferences->make_preference<PersistCnt1>(COUNTER_KEY);
+  PersistCnt1 o{};
+  if (old_pref.load(&o) && o.ver == 1 && o.n_hist <= 3) {
+    cnt_since_ = o.since; cnt_motor_ = o.motor; cnt_connects_ = o.connects; batt_n_ = o.n_hist;
+    for (uint8_t i = 0; i < 3; i++) {
+      batt_hist_[i].start = o.hist[i].start; batt_hist_[i].end = o.hist[i].end;
+      batt_hist_[i].motor = o.hist[i].motor; batt_hist_[i].connects = o.hist[i].connects;
+    }
+    ESP_LOGI(TAG, "Zähler aus altem Format übernommen: %u Motorläufe, %u Verbindungen, %u Wechsel", (unsigned) cnt_motor_,
+             (unsigned) cnt_connects_, (unsigned) batt_n_);
+    this->cnt_save_();
   }
 }
 
 void EqivaKeyBle::cnt_save_() {
   PersistCnt p{};
-  p.ver = 1; p.n_hist = batt_n_; p.since = cnt_since_; p.motor = cnt_motor_; p.connects = cnt_connects_;
-  for (uint8_t i = 0; i < 3; i++) p.hist[i] = batt_hist_[i];
+  p.ver = 2; p.n_hist = batt_n_; p.since = cnt_since_; p.motor = cnt_motor_; p.connects = cnt_connects_;
+  memcpy(p.note, cnt_note_, BATT_NOTE_LEN);
+  for (uint8_t i = 0; i < BATT_HIST_MAX; i++) p.hist[i] = batt_hist_[i];
   cnt_pref_.save(&p);
 }
 
@@ -1373,34 +1405,44 @@ void EqivaKeyBle::publish_counters_() {
     this->motor_runs_sensor_->publish_state(cnt_motor_);
   if (this->connects_sensor_ != nullptr && this->connects_sensor_->get_state() != (float) cnt_connects_)
     this->connects_sensor_->publish_state(cnt_connects_);
-  if (this->battery_info_sensor_ == nullptr) return;
-  char buf[48];
-  snprintf(buf, sizeof(buf), "1|%u|%u|%u", (unsigned) cnt_since_, (unsigned) cnt_motor_, (unsigned) cnt_connects_);
-  std::string s = buf;
-  for (uint8_t i = 0; i < batt_n_; i++) {
-    snprintf(buf, sizeof(buf), ";%u|%u|%u|%u", (unsigned) batt_hist_[i].start, (unsigned) batt_hist_[i].end,
-             (unsigned) batt_hist_[i].motor, (unsigned) batt_hist_[i].connects);
-    s += buf;
+  if (this->battery_info_sensor_ != nullptr) {
+    char buf[96];
+    snprintf(buf, sizeof(buf), "1|%u|%u|%u|%s", (unsigned) cnt_since_, (unsigned) cnt_motor_, (unsigned) cnt_connects_, cnt_note_);
+    this->publish_(this->battery_info_sensor_, std::string(buf));
   }
-  this->publish_(this->battery_info_sensor_, s);
+  // Verlauf: je 5 Wechsel pro Sensor, Zeiten als Tage seit 1970 (kurz genug für HAs Grenze von 255 Zeichen)
+  for (uint8_t sidx = 0; sidx < 2; sidx++) {
+    if (this->battery_hist_sensor_[sidx] == nullptr) continue;
+    std::string s;
+    for (uint8_t i = sidx * 5; i < batt_n_ && i < sidx * 5 + 5; i++) {
+      char buf[64];
+      snprintf(buf, sizeof(buf), "%s%u|%u|%u|%u|%s", s.empty() ? "" : ";", (unsigned) (batt_hist_[i].start / 86400),
+               (unsigned) (batt_hist_[i].end / 86400), (unsigned) batt_hist_[i].motor, (unsigned) batt_hist_[i].connects,
+               batt_hist_[i].note);
+      s += buf;
+    }
+    this->publish_(this->battery_hist_sensor_[sidx], s);
+  }
 }
 
-void EqivaKeyBle::battery_changed() {
+void EqivaKeyBle::battery_changed(const std::string &note) {
   time_t now = ::time(nullptr);
   const uint32_t t = now > 1600000000 ? (uint32_t) now : 0;
   // jetzigen Satz vorne in den Verlauf, ältester fällt raus
-  for (int i = 2; i > 0; i--) batt_hist_[i] = batt_hist_[i - 1];
-  batt_hist_[0] = {cnt_since_, t, cnt_motor_, cnt_connects_};
-  if (batt_n_ < 3) batt_n_++;
+  for (int i = BATT_HIST_MAX - 1; i > 0; i--) batt_hist_[i] = batt_hist_[i - 1];
+  batt_hist_[0].start = cnt_since_; batt_hist_[0].end = t; batt_hist_[0].motor = cnt_motor_; batt_hist_[0].connects = cnt_connects_;
+  memcpy(batt_hist_[0].note, cnt_note_, BATT_NOTE_LEN);
+  if (batt_n_ < BATT_HIST_MAX) batt_n_++;
   ESP_LOGI(TAG, "Batterien gewechselt – bisher %u Motorläufe, %u Verbindungen", (unsigned) cnt_motor_, (unsigned) cnt_connects_);
   cnt_since_ = t; cnt_motor_ = 0; cnt_connects_ = 0;
+  batt_note_set(cnt_note_, BATT_NOTE_LEN, note);
   this->publish_counters_();
   this->cnt_save_();
   global_preferences->sync();
   this->log_event("🔋 Batterien gewechselt");
 }
 
-bool EqivaKeyBle::battery_edit(uint32_t since, uint32_t motor, int64_t connects) {
+bool EqivaKeyBle::battery_edit(uint32_t since, uint32_t motor, int64_t connects, const std::string *note) {
   const time_t now = ::time(nullptr);
   if (since < 1600000000 || (now > 1600000000 && since > (uint32_t) now + 86400) || motor > 9999999 || connects > 9999999) {
     ESP_LOGW(TAG, "Batteriesatz bearbeiten: ungültige Werte");
@@ -1409,6 +1451,7 @@ bool EqivaKeyBle::battery_edit(uint32_t since, uint32_t motor, int64_t connects)
   cnt_since_ = since;
   cnt_motor_ = motor;
   if (connects >= 0) cnt_connects_ = (uint32_t) connects;
+  if (note != nullptr) batt_note_set(cnt_note_, BATT_NOTE_LEN, *note);
   ESP_LOGI(TAG, "Batteriesatz bearbeitet: seit %u, %u Motorläufe, %u Verbindungen", (unsigned) cnt_since_,
            (unsigned) cnt_motor_, (unsigned) cnt_connects_);
   this->publish_counters_();
@@ -1418,13 +1461,13 @@ bool EqivaKeyBle::battery_edit(uint32_t since, uint32_t motor, int64_t connects)
   return true;
 }
 
-bool EqivaKeyBle::battery_delete(uint8_t idx, uint32_t start, uint32_t end) {
-  if (idx >= batt_n_ || batt_hist_[idx].start != start || batt_hist_[idx].end != end) {
+bool EqivaKeyBle::battery_delete(uint8_t idx, uint32_t start_day, uint32_t end_day) {
+  if (idx >= batt_n_ || batt_hist_[idx].start / 86400 != start_day || batt_hist_[idx].end / 86400 != end_day) {
     ESP_LOGW(TAG, "Batteriewechsel löschen: Eintrag %u nicht gefunden", idx);
     return false;
   }
-  for (uint8_t i = idx; i + 1 < 3; i++) batt_hist_[i] = batt_hist_[i + 1];
-  batt_hist_[2] = {};
+  for (uint8_t i = idx; i + 1 < BATT_HIST_MAX; i++) batt_hist_[i] = batt_hist_[i + 1];
+  batt_hist_[BATT_HIST_MAX - 1] = BattSet{};
   batt_n_--;
   ESP_LOGI(TAG, "Batteriewechsel %u aus dem Verlauf gelöscht", idx + 1);
   this->publish_counters_();
@@ -1433,20 +1476,21 @@ bool EqivaKeyBle::battery_delete(uint8_t idx, uint32_t start, uint32_t end) {
   return true;
 }
 
-bool EqivaKeyBle::battery_restore_hist(uint32_t start, uint32_t end, uint32_t motor, uint32_t connects) {
+bool EqivaKeyBle::battery_restore_hist(uint32_t start, uint32_t end, uint32_t motor, uint32_t connects, const std::string &note) {
   if (end < 1600000000 || (start != 0 && start > end) || motor > 9999999 || connects > 9999999) {
     ESP_LOGW(TAG, "Batteriewechsel wiederherstellen: ungültige Werte");
     return false;
   }
   for (uint8_t i = 0; i < batt_n_; i++)
-    if (batt_hist_[i].start == start && batt_hist_[i].end == end) return true;   // schon vorhanden
+    if (batt_hist_[i].start / 86400 == start / 86400 && batt_hist_[i].end / 86400 == end / 86400) return true;   // schon vorhanden
   // nach Ende sortiert einfügen (neuester zuerst); ist der Verlauf voll, fällt der älteste weg
   uint8_t pos = 0;
   while (pos < batt_n_ && batt_hist_[pos].end >= end) pos++;
-  if (pos >= 3) return false;   // älter als alle drei vorhandenen
-  for (int i = 2; i > pos; i--) batt_hist_[i] = batt_hist_[i - 1];
-  batt_hist_[pos] = {start, end, motor, connects};
-  if (batt_n_ < 3) batt_n_++;
+  if (pos >= BATT_HIST_MAX) return false;   // älter als alle vorhandenen
+  for (int i = BATT_HIST_MAX - 1; i > pos; i--) batt_hist_[i] = batt_hist_[i - 1];
+  batt_hist_[pos].start = start; batt_hist_[pos].end = end; batt_hist_[pos].motor = motor; batt_hist_[pos].connects = connects;
+  batt_note_set(batt_hist_[pos].note, BATT_NOTE_LEN, note);
+  if (batt_n_ < BATT_HIST_MAX) batt_n_++;
   ESP_LOGI(TAG, "Batteriewechsel aus Sicherung übernommen (%u Motorläufe, %u Verbindungen)", (unsigned) motor, (unsigned) connects);
   this->publish_counters_();
   this->cnt_save_();
@@ -1470,19 +1514,24 @@ void EqivaKeyBle::battery_command(const std::string &cmd) {
     return true;
   };
   int64_t x = 0, y = 0, z = -1, w = 0;
-  if (f.size() == 4 && f[0] == "set" && num(f[1], x) && num(f[2], y) && (f[3].empty() || num(f[3], z))) {
-    if (x <= 0xFFFFFFFFLL && y <= 0xFFFFFFFFLL) this->battery_edit((uint32_t) x, (uint32_t) y, f[3].empty() ? -1 : z);
+  if ((f.size() == 4 || f.size() == 5) && f[0] == "set" && num(f[1], x) && num(f[2], y) && (f[3].empty() || num(f[3], z))) {
+    if (x <= 0xFFFFFFFFLL && y <= 0xFFFFFFFFLL)
+      this->battery_edit((uint32_t) x, (uint32_t) y, f[3].empty() ? -1 : z, f.size() == 5 ? &f[4] : nullptr);
     return;
   }
-  if (f.size() == 4 && f[0] == "del" && num(f[1], x) && num(f[2], y) && num(f[3], w) && x < 3 && y <= 0xFFFFFFFFLL &&
+  if (f.size() >= 1 && f.size() <= 2 && f[0] == "chg") {
+    this->battery_changed(f.size() == 2 ? f[1] : std::string());
+    return;
+  }
+  if (f.size() == 4 && f[0] == "del" && num(f[1], x) && num(f[2], y) && num(f[3], w) && x < BATT_HIST_MAX && y <= 0xFFFFFFFFLL &&
       w <= 0xFFFFFFFFLL) {
     this->battery_delete((uint8_t) x, (uint32_t) y, (uint32_t) w);
     return;
   }
   int64_t v = 0;
-  if (f.size() == 5 && f[0] == "hist" && num(f[1], x) && num(f[2], y) && num(f[3], z) && num(f[4], v) &&
+  if ((f.size() == 5 || f.size() == 6) && f[0] == "hist" && num(f[1], x) && num(f[2], y) && num(f[3], z) && num(f[4], v) &&
       x <= 0xFFFFFFFFLL && y <= 0xFFFFFFFFLL && z <= 0xFFFFFFFFLL && v <= 0xFFFFFFFFLL) {
-    this->battery_restore_hist((uint32_t) x, (uint32_t) y, (uint32_t) z, (uint32_t) v);
+    this->battery_restore_hist((uint32_t) x, (uint32_t) y, (uint32_t) z, (uint32_t) v, f.size() == 6 ? f[5] : std::string());
     return;
   }
   if (!cmd.empty()) ESP_LOGW(TAG, "Batterie-Befehl nicht erkannt: %s", cmd.c_str());

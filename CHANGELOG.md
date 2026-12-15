@@ -24,6 +24,19 @@ Die Nummern bis 1.3.0 wurden nicht ganz nach diesen Regeln vergeben; der Handlun
 dort nur die unter „Handlungsbedarf“ genannten Stellen übernehmen. Pakete, `app.js` und `eqiva_components/`
 werden von allen Schlössern gemeinsam genutzt und einfach ersetzt.
 
+## 3.10.0 – 2026-12-15
+
+**Firmware-Änderung** (Speicherformat der Batterie-Zähler) – bitte vor dem Verteilen am Schloss testen.
+
+- **Batterie-Verlauf: letzte 10 Wechsel** statt 3.
+- **Notiz zu Hersteller/Typ** (bis 20 Zeichen, z. B. „Duracell Plus“) für jeden Batteriesatz: beim Wechseln für die neuen Batterien
+  („Batterien wechseln“ → Feld „Neue Batterien“), beim aktuellen Satz über „Bearbeiten“. Sie steht in der Kachel und im Verlauf und
+  ist in der Sicherung (Export/Import) enthalten.
+- Der Verlauf liegt nur auf dem ESP: neue Sensoren „Batterie-Verlauf 1“ und „2“ (je 5 Wechsel, in Home Assistant standardmäßig ausgeblendet,
+  weil HA höchstens 255 Zeichen pro Zustand zulässt). „Batterie-Info“ enthält nur noch den aktuellen Satz samt Notiz.
+- Bestehende Zähler und die letzten 3 Wechsel werden beim ersten Start übernommen (neues Format im Flash, Notizen leer).
+- Befehlskanal „Batterie-Befehl“ (nur App): neue Befehle `chg|Notiz`, `set|…|Notiz`, `hist|…|Notiz`; Löschen eines Wechsels nach Tagen.
+
 ## 3.9.2 – 2026-12-12
 
 Nur Web-App und Anleitung; die Firmware verhält sich unverändert (**ESPHome 2026.11.2**).

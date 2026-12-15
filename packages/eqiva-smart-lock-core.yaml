@@ -1,6 +1,6 @@
 # ---------------------------------------------------------------
 # Eqiva Smart Lock – Kernpaket (ESP32-C3 + Eqiva Key-BLE)
-# Version 3.9.2 (2026-12-12) – alle Dateien mit gleicher Version gehören zusammen (inkl. Komponente)
+# Version 3.10.0 (2026-12-15) – alle Dateien mit gleicher Version gehören zusammen (inkl. Komponente)
 # Zuletzt im Betrieb mit ESPHome 2026.11.2 (Verlauf: CHANGELOG.md). Läuft eine neuere ESPHome-Version
 # nicht, mit dieser Version kompilieren. Die laufende Version steht in der Web-App unter Diagnose.
 #
@@ -10,7 +10,7 @@
 # Schloss-spezifisches (MAC, Keys) wird nur in der Web-App eingetragen.
 # ---------------------------------------------------------------
 substitutions:
-  config_version: "3.9.2"   # Version dieses Pakets – nicht ändern (Prüfung gegen die Komponente)
+  config_version: "3.10.0"   # Version dieses Pakets – nicht ändern (Prüfung gegen die Komponente)
   # TESTMODUS: in der Gerätedatei auf "true" setzen und zusätzlich das Paket
   # eqiva-smart-lock-simulation.yaml einbinden. Für den Betrieb am Schloss "false"!
   use_simulation: "false"
@@ -515,7 +515,7 @@ button:
     on_press:
       - eqiva_key_ble.disconnect:
 
-  # Batterien gewechselt: Zähler (Motorläufe, Verbindungsaufbauten) auf 0, bisheriger Satz in den Verlauf (letzte 3)
+  # Batterien gewechselt: Zähler (Motorläufe, Verbindungsaufbauten) auf 0, bisheriger Satz in den Verlauf (letzte 10)
   - platform: template
     id: battery_changed_btn
     name: "Batterien gewechselt"
@@ -735,7 +735,7 @@ text:
     name: "Batterie-Befehl"
     id: battery_cmd
     icon: "mdi:battery-sync"
-    max_length: 64
+    max_length: 80
     entity_category: config
     disabled_by_default: true
     set_action:
@@ -1203,9 +1203,23 @@ text_sensor:
       icon: "mdi:bluetooth"
       web_server:
         sorting_group_id: sg_lock
-    battery_info:                    # Batteriesatz: seit wann, Zähler, letzte 3 Wechsel (für die App)
+    battery_info:                    # aktueller Batteriesatz: seit wann, Zähler, Notiz (für die App)
       name: "Batterie-Info"
       id: battery_info_txt
+      web_server:
+        sorting_group_id: sg_diag
+    # Verlauf der letzten 10 Wechsel (je 5 pro Sensor). Nur für die App, in HA standardmäßig ausgeblendet
+    # (HA nimmt für einen Zustand höchstens 255 Zeichen).
+    battery_hist1:
+      name: "Batterie-Verlauf 1"
+      id: battery_hist1_txt
+      disabled_by_default: true
+      web_server:
+        sorting_group_id: sg_diag
+    battery_hist2:
+      name: "Batterie-Verlauf 2"
+      id: battery_hist2_txt
+      disabled_by_default: true
       web_server:
         sorting_group_id: sg_diag
     last_status:                     # Zeitpunkt der letzten Statusmeldung (App: "Stand: vor … min")

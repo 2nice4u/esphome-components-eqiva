@@ -2,7 +2,7 @@
 
 **English** · [Deutsch](ANLEITUNG.md)
 
-Applies to version 3.9.2 (component, packages and web app share the same version number).
+Applies to version 3.10.0 (component, packages and web app share the same version number).
 
 Two ways: a **ready-made image** for the ESP32-C3 (no ESPHome needed, everything is set up in the web app) or **your own build**
 in the ESPHome Builder (device file, pins and packages freely selectable).
@@ -104,7 +104,7 @@ It runs directly on the ESP, also without internet, on phone and PC.
 - **Language** (Settings → Display on this device): **Deutsch** or **English**. Without a choice it follows the browser language. Applies only to the respective browser; Home Assistant, the log and the names of the settings in HA stay German.
 - **Animations** (Settings → Display on this device): **Automatic** (normal; if the device asks for “reduced motion” the light pulses run slowly instead of not at all) · **On** · **Slow** (about ⅓ speed) · **Off** (no pulses, no glow, the shackle jumps). The choice applies only to the respective browser.
 - **Motor runs and connections** (tiles on the home page): counted since the last battery change – every motor run (also via the buttons on the lock) and every connection setup. The values survive restarts and are also available as sensors “Motorläufe” and “Verbindungsaufbauten” in Home Assistant.
-- **Battery** (Settings): since when the batteries have been in, motor runs, connections and days. **“Change batteries”** (with confirmation) sets the counters to 0 and puts the previous set into the history; the **last 3 changes** are shown below with period, days, motor runs and connections – so batteries and rechargeables can be compared.
+- **Battery** (Settings): since when the batteries have been in, motor runs, connections and days. **“Change batteries”** (with confirmation) sets the counters to 0 and puts the previous set into the history; the **last 10 changes** are shown below with period, days, motor runs and connections – so batteries and rechargeables can be compared. Each set can carry a **note with brand/type** (e.g. “Duracell Plus”, up to 20 characters): enter it for the new batteries when changing, or for the current set via “Edit”. The history is kept on the ESP only (sensors “Batterie-Verlauf 1/2”, hidden in Home Assistant by default).
   - **“Edit”** (next to “Change batteries”): enter the current set afterwards – **Inserted on** (next to it “= X days ago”), **Motor runs so far** and optionally **Connections so far** (empty = stays). Handy if the batteries were already in before the update; the ESP counts on from there.
   - **Trash can** next to a past change: deletes it after confirmation (jumps back after 5 s without an answer). Past changes cannot be added or edited afterwards.
 - **State colours** (Settings → Lock): “Locked green” (default) or “Locked red”. Applies to lock, buttons, header, event symbols, status LED and the confirmation on the fingerprint ring. Green/red for good/bad (response time, Bluetooth, ✓/✗, finger recognised/rejected) stays.

@@ -1,5 +1,5 @@
 // Eqiva Smart Lock – Web-App für die ESPHome-Web-GUI
-// Version 3.9.2 (2026-12-12) – alle Dateien mit gleicher Version gehören zusammen (inkl. eqiva_components)
+// Version 3.10.0 (2026-12-15) – alle Dateien mit gleicher Version gehören zusammen (inkl. eqiva_components)
 // Wird über "web_server: js_include: eqiva-smart-lock-app.js" in die Firmware eingebettet (gzip, ca. 15 KB).
 // Liest alle Werte live über /events (Server-Sent Events) und bedient über die REST-Schnittstelle
 // des ESP (POST /<domain>/<Name>/<aktion>). Läuft ohne Internet. Die ESPHome-Tabelle bleibt als
@@ -7,7 +7,7 @@
 // Fehlt ein Paket (Fingerprint, Zeitplan, …), blendet die App den Bereich einfach aus.
 (function () {
   'use strict';
-  const APP_VERSION = '3.9.2';
+  const APP_VERSION = '3.10.0';
   const REPO = '2nice4u/esphome-components-eqiva';   // eigener Fork: nur diese Zeile ändern
   const GUIDE_BASE = 'https://github.com/' + REPO + '/blob/main/docs/';
   const RELEASES_URL = 'https://github.com/' + REPO + '/releases';
@@ -20,6 +20,7 @@
     flashHide: load('eqa-flashhide', '') === '1',
     anim: load('eqa-anim', 'auto'),  // Animationen auf diesem Gerät: auto / on / slow / off
     sc: load('eqa-sc', ''),          // zuletzt gesehene Zustandsfarben (gegen Farbsprung beim Neuladen)
+    bnote: '',                       // Notiz im Dialog „Batterien gewechselt?“
     bedit: null,                     // Batteriesatz bearbeiten (Formular)
     imp: null,                       // Sicherung einspielen: geprüfte Datei mit Änderungen
     wiz: null,                       // Anlern-/Zuordnungs-Assistent
@@ -399,12 +400,27 @@
     shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
     wifi: '<path d="M2 9a15 15 0 0 1 20 0"/><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M12 19.5h.01"/>'
   };
-  // "1|seit|Motorläufe|Verbindungen;Start|Ende|Motorläufe|Verbindungen;…" (Unix-Sekunden, 0 = unbekannt)
+  // Info: "1|seit|Motorläufe|Verbindungen|Notiz" (Unix-Sekunden, 0 = unbekannt)
+  // Verlauf: Sensoren "Batterie-Verlauf 1" und "…2", je bis zu 5 Wechsel "StartTag|EndeTag|Motorläufe|Verbindungen|Notiz;…" (Tage seit 1970)
   function battInfo() {
     const raw = txt('text_sensor/Batterie-Info');
     if (!/^1\|/.test(raw)) return null;
-    const parts = raw.split(';'), h = parts[0].split('|').map(Number);
-    return { since: h[1], motor: h[2], conn: h[3], hist: parts.slice(1).map((x) => { const v = x.split('|').map(Number); return { start: v[0], end: v[1], motor: v[2], conn: v[3] }; }) };
+    const h = raw.split('|'), hist = [];
+    ['text_sensor/Batterie-Verlauf 1', 'text_sensor/Batterie-Verlauf 2'].forEach((id) => {
+      (txt(id) || '').split(';').forEach((x) => {
+        const v = x.split('|');
+        if (v.length >= 4) hist.push({ start: (+v[0] || 0) * 86400, end: (+v[1] || 0) * 86400, motor: +v[2] || 0, conn: +v[3] || 0, note: v.slice(4).join('|') });
+      });
+    });
+    return { since: +h[1], motor: +h[2], conn: +h[3], note: h.slice(4).join('|'), hist };
+  }
+  // Notiz (Hersteller/Typ) wie im ESP säubern: keine Trennzeichen, höchstens 20 Bytes
+  const NOTE_MAX = 20;
+  function noteClean(v) {
+    let t = String(v || '').replace(/[|;\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+    const enc = new TextEncoder();
+    while (enc.encode(t).length > NOTE_MAX) t = Array.from(t).slice(0, -1).join('');
+    return t.trim();
   }
   const fmtInt = (v) => Math.round(Number(v) || 0).toLocaleString(LOC);
   const days = (a, b) => { if (!a || !b || b < a) return '–'; const d = Math.floor((b - a) / 86400); return d === 1 ? T('1 Tag') : T('{0} Tage', d); };
@@ -970,6 +986,7 @@
     const m = has('sensor/Motorläufe') ? val('sensor/Motorläufe', b.motor) : b.motor, c = has('sensor/Verbindungsaufbauten') ? val('sensor/Verbindungsaufbauten', b.conn) : b.conn;
     let h = '<h3>' + T('Batterie') + '</h3>' +
       '<p class="since">' + (b.since ? T('Aktuelle Batterien seit <b>{0}</b> · {1} im Gerät', fmtDate(b.since, true), days(b.since, now)) : T('Gezählt ab dem ersten Start mit Uhrzeit')) +
+      (b.note ? ' · <b class="bnote">' + esc(b.note) + '</b>' : '') +
       (has('binary_sensor/Batterie schwach') ? T(' · Zustand ') + '<b class="' + (low ? 'bad' : 'ok') + '">' + (low ? T('schwach') : 'OK') + '</b>' : '') + '</p>';
     if (S.bedit) {
       const e = S.bedit;
@@ -979,20 +996,24 @@
         '<label class="fld"><span class="lbl">' + T('Motorläufe bisher') + '</span><input type="number" inputmode="numeric" min="0" step="1" data-c="be-motor" data-k="be-motor" value="' + esc(e.motor) + '"></label>' +
         '<label class="fld"><span class="lbl">' + T('Verbindungen bisher <i>(optional)</i>') + '</span><input type="number" inputmode="numeric" min="0" step="1" data-c="be-conn" data-k="be-conn" value="' + esc(e.conn) +
           '" placeholder="' + esc(T('leer = bleibt bei {0}', fmtInt(c))) + '"></label>' +
+        '<label class="fld"><span class="lbl">' + T('Hersteller / Typ <i>(optional)</i>') + '</span><input type="text" maxlength="40" autocomplete="off" data-c="be-note" data-k="be-note" value="' + esc(e.note) +
+          '" placeholder="' + esc(T('z. B. Duracell Plus')) + '"></label>' +
         '<div class="foot">' + btn('be-cancel', T('Abbrechen'), 'b') + btn('be-save', T('Speichern'), 'b pri') + '</div></div>';
     } else {
       h += '<div class="bcur"><div><span>' + T('Motorläufe') + '</span><b>' + fmtInt(m) + '</b></div><div><span>' + T('Verbindungen') + '</span><b>' + fmtInt(c) + '</b></div><div><span>' + T('Tage') + '</span><b>' +
         (b.since ? Math.max(0, Math.floor((now - b.since) / 86400)) : '–') + '</b></div></div>';
       h += S.confirm === 'batt' ?
         '<div class="bconf"><b>' + T('Batterien gewechselt?') + '</b><span>' + T('Die Zähler werden auf 0 gesetzt, der jetzige Satz kommt in den Verlauf ({0}{1} Motorläufe · {2} Verbindungen).',
-          b.since ? fmtDate(b.since) + '–' + fmtDate(now, true) + ' · ' : '', fmtInt(m), fmtInt(c)) + '</span><div class="foot">' + btn('no-batt', T('Abbrechen'), 'b') + btn('batt', T('Ja, gewechselt'), 'b pri') + '</div></div>' :
+          b.since ? fmtDate(b.since) + '–' + fmtDate(now, true) + ' · ' : '', fmtInt(m), fmtInt(c)) + '</span>' +
+          '<label class="fld"><span class="lbl">' + T('Neue Batterien: Hersteller / Typ <i>(optional)</i>') + '</span><input type="text" maxlength="40" autocomplete="off" data-c="bn-note" data-k="bn-note" value="' + esc(S.bnote || '') +
+          '" placeholder="' + esc(T('z. B. Duracell Plus')) + '"></label><div class="foot">' + btn('no-batt', T('Abbrechen'), 'b') + btn('batt', T('Ja, gewechselt'), 'b pri') + '</div></div>' :
         '<div class="bfoot">' + btn('ask-batt', icon('battery', 18) + T('Batterien wechseln'), 'b bwide') + btn('be-open', icon('edit', 16) + T('Bearbeiten'), 'b') + '</div>';
     }
     if (b.hist.length) {
       const span = (x) => (x.start ? fmtDate(x.start, x.end && new Date(x.start * 1000).getFullYear() !== new Date(x.end * 1000).getFullYear()) : '?') + ' – ' + fmtDate(x.end, true);
       h += '<h4 class="bh">' + T('Letzte Batteriewechsel') + '</h4><div class="bhist">' + b.hist.map((x, i) => S.confirm === 'bdel' + i ?
         '<div class="ask"><span class="sq">' + T('Wechsel {0} löschen?', esc(span(x))) + '</span>' + btn('batt-nodel', T('Abbrechen'), 'b sm') + btn('batt-del', T('Löschen'), 'b sm danger', i) + '</div>' :
-        '<div><span class="bht"><b>' + span(x) + (x.start && x.end ? ' · ' + days(x.start, x.end) : '') + '</b><span>' + T('<strong>{0}</strong> Motorläufe · <strong>{1}</strong> Verbindungen', fmtInt(x.motor),
+        '<div><span class="bht"><b>' + span(x) + (x.start && x.end ? ' · ' + days(x.start, x.end) : '') + '</b>' + (x.note ? '<span class="bnote">' + esc(x.note) + '</span>' : '') + '<span>' + T('<strong>{0}</strong> Motorläufe · <strong>{1}</strong> Verbindungen', fmtInt(x.motor),
           fmtInt(x.conn)) + '</span></span>' +
           '<button type="button" class="sdel" data-a="batt-askdel" data-x="' + i + '" aria-label="' + esc(T('Batteriewechsel {0} löschen', span(x))) + '"' + (S.busy ? ' disabled' : '') + '>' + icon('trash', 18) + '</button></div>').join('') + '</div>';
     }
@@ -1016,7 +1037,7 @@
     const b = battInfo();
     return { format: 'eqiva-smart-lock-settings', version: 1, app: APP_VERSION, device: S.title || '', exported: new Date().toISOString(),
       note: 'Ohne Schlüssel und Kopplungsdaten – Schloss danach neu pairen', settings: set,
-      battery: b ? { since: b.since, motor: Math.round(Number(val('sensor/Motorläufe', b.motor))), conn: Math.round(Number(val('sensor/Verbindungsaufbauten', b.conn))), hist: b.hist } : null };
+      battery: b ? { since: b.since, motor: Math.round(Number(val('sensor/Motorläufe', b.motor))), conn: Math.round(Number(val('sensor/Verbindungsaufbauten', b.conn))), hist: b.hist, note: b.note || '' } : null };
   }
   function bkExport() {
     const d = bkCollect(), day = isoDay(Date.now() / 1000);
@@ -1048,9 +1069,9 @@
       return dom === 'switch' ? [c.id, c.v ? 'turn_on' : 'turn_off'] : dom === 'select' ? [c.id, 'set', { option: String(c.v) }] : [c.id, 'set', { value: String(c.v) }]; });
     const b = imp.battData;
     if (imp.batt && b && has('text/Batterie-Befehl')) {
-      st.push(['text/Batterie-Befehl', 'set', { value: 'set|' + b.since + '|' + Math.max(0, Math.round(b.motor || 0)) + '|' + Math.max(0, Math.round(b.conn || 0)) }]);
-      (b.hist || []).slice(0, 3).forEach((x) => { if (x && x.end > 1600000000)
-        st.push(['text/Batterie-Befehl', 'set', { value: 'hist|' + (x.start || 0) + '|' + x.end + '|' + Math.max(0, Math.round(x.motor || 0)) + '|' + Math.max(0, Math.round(x.conn || 0)) }]); });
+      st.push(['text/Batterie-Befehl', 'set', { value: 'set|' + b.since + '|' + Math.max(0, Math.round(b.motor || 0)) + '|' + Math.max(0, Math.round(b.conn || 0)) + (b.note !== undefined ? '|' + noteClean(b.note) : '') }]);
+      (b.hist || []).slice(0, 10).forEach((x) => { if (x && x.end > 1600000000)
+        st.push(['text/Batterie-Befehl', 'set', { value: 'hist|' + (x.start || 0) + '|' + x.end + '|' + Math.max(0, Math.round(x.motor || 0)) + '|' + Math.max(0, Math.round(x.conn || 0)) + (x.note ? '|' + noteClean(x.note) : '') }]); });
     }
     return st;
   }
@@ -1507,12 +1528,17 @@
       case 'sc-day': S.sheet.mask ^= 1 << +x; break;
       case 'sc-pre': S.sheet.mask = +x; break;
       case 'ask-sched': S.confirm = 'sched'; break;
-      case 'ask-batt': S.confirm = 'batt'; break;
-      case 'no-batt': S.confirm = ''; break;
-      case 'batt': S.confirm = ''; return run([['button/Batterien gewechselt', 'press']], T('Batterien gewechselt – Zähler auf 0'));
+      case 'ask-batt': S.confirm = 'batt'; S.bnote = ''; break;
+      case 'no-batt': S.confirm = ''; S.bnote = ''; break;
+      case 'batt': {
+        const nt = noteClean(S.bnote);
+        S.confirm = ''; S.bnote = '';
+        return run([has('text/Batterie-Befehl') ? ['text/Batterie-Befehl', 'set', { value: nt ? 'chg|' + nt : 'chg' }] : ['button/Batterien gewechselt', 'press']],
+          T('Batterien gewechselt – Zähler auf 0'));
+      }
       case 'be-open': {
         const bi = battInfo() || { since: 0, motor: 0 };
-        S.bedit = { date: bi.since ? isoDay(bi.since) : isoDay(Date.now() / 1000), motor: String(has('sensor/Motorläufe') ? Math.round(val('sensor/Motorläufe', bi.motor)) : bi.motor || 0), conn: '' };
+        S.bedit = { date: bi.since ? isoDay(bi.since) : isoDay(Date.now() / 1000), motor: String(has('sensor/Motorläufe') ? Math.round(val('sensor/Motorläufe', bi.motor)) : bi.motor || 0), conn: '', note: bi.note || '' };
         break;
       }
       case 'be-cancel': S.bedit = null; break;
@@ -1521,7 +1547,7 @@
         if (!t) { toast(T('Bitte ein Datum bis heute wählen')); return; }
         if (!/^\d{1,7}$/.test(mo) || (co && !/^\d{1,7}$/.test(co))) { toast(T('Bitte ganze Zahlen ab 0 eintragen')); return; }
         S.bedit = null;
-        return run([['text/Batterie-Befehl', 'set', { value: 'set|' + t + '|' + (+mo) + '|' + (co ? +co : '') }]], T('Batteriesatz gespeichert'));
+        return run([['text/Batterie-Befehl', 'set', { value: 'set|' + t + '|' + (+mo) + '|' + (co ? +co : '') + '|' + noteClean(e.note) }]], T('Batteriesatz gespeichert'));
       }
       case 'batt-askdel': {   // wie bei den Zeitplänen: Zeile fragt nach, springt nach 5 s ohne Antwort zurück
         S.confirm = 'bdel' + x; const c = S.confirm;
@@ -1533,7 +1559,7 @@
         const bi = battInfo(), hx = bi && bi.hist[+x];
         S.confirm = '';
         if (!hx) return draw();
-        return run([['text/Batterie-Befehl', 'set', { value: 'del|' + (+x) + '|' + hx.start + '|' + hx.end }]], T('Batteriewechsel gelöscht'));
+        return run([['text/Batterie-Befehl', 'set', { value: 'del|' + (+x) + '|' + Math.floor(hx.start / 86400) + '|' + Math.floor(hx.end / 86400) }]], T('Batteriewechsel gelöscht'));
       }
       case 'anim': S.anim = x; save('eqa-anim', x); break;
       case 'lang': if (x !== LANG) { save('eqa-lang', x); location.reload(); } return;
@@ -1665,6 +1691,7 @@
     if (n.dataset.c === 'pair-key' && S.pair) { S.pair.key = n.value; draw(); }
     if (/^acc-/.test(n.dataset.c || '') && S.acc) { S.acc[n.dataset.c.slice(4)] = n.value; S.acc.err = ''; draw(); }
     if (/^wf-/.test(n.dataset.c || '') && S.wifi) { S.wifi[n.dataset.c.slice(3)] = n.value; S.wifi.err = ''; draw(); }
+    if (n.dataset.c === 'bn-note') S.bnote = n.value;
     if (S.bedit && /^be-/.test(n.dataset.c || '')) {
       S.bedit[n.dataset.c.slice(3)] = n.value;
       if (n.dataset.c === 'be-date') { const d = document.querySelector('#eqa .bedays'); if (d) d.textContent = beDaysText(n.value); }
@@ -1885,7 +1912,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
 #eqa .bhist>div{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:8px 10px}#eqa .bhist .bht{flex:1;min-width:0}
 #eqa .bhist>div.ask{background:var(--ulb);border-color:var(--ul)}#eqa .bhist .sq{flex:1;font-weight:700;color:var(--ul);font-size:13.5px}
 #eqa .bedit{display:flex;flex-direction:column;gap:10px;background:var(--soft);border:1.5px solid var(--acc);border-radius:12px;padding:12px}#eqa .bedit .foot{margin-top:4px}
-#eqa .bedit input{width:100%;box-sizing:border-box}#eqa .bedit .lbl i{font-style:normal;font-weight:400;color:var(--muted)}
+#eqa .bconf input,#eqa .bedit input{width:100%;box-sizing:border-box}#eqa .bnote{display:block;font-weight:600;color:var(--acci);font-size:13.5px;overflow-wrap:anywhere}#eqa .since .bnote{display:inline}#eqa .bconf .lbl i,#eqa .bedit .lbl i{font-style:normal;font-weight:400;color:var(--muted)}
 #eqa .bedate{display:flex;align-items:center;gap:10px}#eqa .bedate input{flex:1;min-width:0}#eqa .bedays{flex:none;font-size:13px;font-weight:600;color:var(--acci)}
 #eqa .bedit .row{min-height:44px;border-top:0}#eqa .bedit .row small{display:block;font-size:12px;font-weight:400}
 #eqa .bkl{display:flex;flex-direction:column;max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
@@ -2177,6 +2204,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Groß-/Kleinschreibung beachten. Nach „Speichern“ startet der ESP neu und verbindet sich mit diesem WLAN.": "Mind upper/lower case. After “Save” the ESP restarts and connects to this WiFi.",
       "Hat nicht geklappt": "Did not work",
       "Hell": "Light",
+      "Hersteller / Typ <i>(optional)</i>": "Brand / type <i>(optional)</i>",
       "Hier einfügen (lange tippen → Einfügen).": "Paste it here (long press → Paste).",
       "Hochladen und installieren": "Upload and install",
       "Home Assistant aus – ESP startet neu": "Home Assistant off – ESP restarting",
@@ -2251,6 +2279,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Nach einem Werksreset oder Umbau nötig. Das Schloss muss verbunden sein. Alle drei Werte werden zusammen ans Schloss geschickt – falsche Werte vertauschen Auf/Zu oder lassen den Motor lange laufen.": "Needed after a factory reset or rebuild. The lock must be connected. All three values are sent to the lock together – wrong values swap lock/unlock or make the motor run for a long time.",
       "Netze suchen": "Scan networks",
       "Neu anlernen": "Re-enroll",
+      "Neue Batterien: Hersteller / Typ <i>(optional)</i>": "New batteries: brand / type <i>(optional)</i>",
       "Neue Person (Kürzel empfohlen, max. 15 Zeichen)": "New person (short name recommended, max. 15 characters)",
       "Neue Version v{0} verfügbar": "New version v{0} available",
       "Neue Version v{0} verfügbar.": "New version v{0} available.",
@@ -2464,6 +2493,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "WLAN-Passwort: 8–63 Zeichen (oder leer für offenes WLAN)": "WiFi password: 8–63 characters (or empty for open WiFi)",
       "Wochentage": "Weekdays",
       "Während der Suche (einige Sekunden) kann die Verbindung zum Handy kurz hängen.": "During the scan (a few seconds) the connection to the phone may hang briefly.",
+      "z. B. Duracell Plus": "e.g. Duracell Plus",
       "z. B. Kind2": "e.g. Kid2",
       "Z. B. wenn die Batterien schon vor dem Update drin waren. Der ESP zählt von diesen Werten aus weiter.": "E.g. if the batteries were already in before the update. The ESP keeps counting from these values.",
       "Zeige": "Index",
