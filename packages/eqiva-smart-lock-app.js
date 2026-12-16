@@ -216,12 +216,29 @@
     bus(7, [98, 172], [-1, 0], [0, 1], [0, 10], 10, (q) => [14 + ((q[1] * 7) % 22), q[1]]);
     bus(7, [202, 172], [1, 0], [0, 1], [0, 10], 10, (q) => [286 - ((q[1] * 5) % 22), q[1]]);
     bus(7, [114, 244], [0, 1], [1, 0], [12, 0], 6, (q) => [q[0], 286 - ((q[0] * 3) % 14)]);
-    let base = '', puls = '', vias = '';
+    let base = '', dots = '', kf = '', vias = '';
+    const VIS = 0.68, PCT = 35.7;   // Lichtpunkt läuft über 68 % der Bahn, dann Pause bis zum nächsten Durchlauf
     lines.forEach((pts, i) => {
       const d = 'M' + pts.map((q) => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' L');
       base += '<path d="' + d + '"/>';
-      puls += '<path class="pg" pathLength="100" d="' + d + '" style="animation-delay:calc(var(--ph,0ms) - ' + (i * 370) + 'ms)"/>' +
-        '<path pathLength="100" d="' + d + '" style="animation-delay:calc(var(--ph,0ms) - ' + (i * 370) + 'ms)"/>';
+      // Kurzer Strich („Wurm“) als eigenes HTML-Element: wandert nur per transform (Compositor), dreht sich an den Knicken mit
+      const P = pts.map((q) => [q[0], q[1] - 46]), Ls = [0];
+      for (let k = 1; k < P.length; k++) Ls.push(Ls[k - 1] + Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]));
+      const lim = Ls[Ls.length - 1] * VIS, wl = Math.max(8, Math.round(Ls[Ls.length - 1] * 0.08));
+      const lerp = (j, sl) => { const f = (sl - Ls[j - 1]) / (Ls[j] - Ls[j - 1] || 1); return [P[j - 1][0] + f * (P[j][0] - P[j - 1][0]), P[j - 1][1] + f * (P[j][1] - P[j - 1][1])]; };
+      let k1 = '@keyframes eqd' + i + '{', ang = null, last = -1, tail = '';
+      const fr = (pc, c, a) => { const tf = 'translate3d(' + c[0].toFixed(1) + 'px,' + c[1].toFixed(1) + 'px,0) rotate(' + a.toFixed(1) + 'deg)'; k1 += pc.toFixed(2) + '%{opacity:1;transform:' + tf + '}'; tail = tf; };
+      for (let j = 1; j < Ls.length && Ls[j - 1] < lim; j++) {
+        let a = Math.atan2(P[j][1] - P[j - 1][1], P[j][0] - P[j - 1][0]) * 180 / Math.PI;
+        if (ang !== null) { while (a - ang > 180) a -= 360; while (a - ang < -180) a += 360; }
+        ang = a;
+        const s0 = Ls[j - 1], s1 = Math.min(Ls[j], lim);
+        let p0 = s0 / lim * PCT; if (p0 <= last) p0 = last + 0.05; last = p0;
+        fr(p0, lerp(j, s0), a);
+        const p1 = s1 / lim * PCT; fr(p1, lerp(j, s1), a); last = p1;
+      }
+      kf += k1 + (PCT + 0.1) + '%,100%{opacity:0;transform:' + tail + '}}';
+      dots += '<i style="width:' + wl + 'px;margin:-1.3px 0 0 -' + (wl / 2) + 'px;animation-name:eqd' + i + ';animation-delay:calc(var(--ph,0ms) - ' + (i * 370) + 'ms)"></i>';
       const e = pts[3];
       vias += '<circle class="v" cx="' + e[0] + '" cy="' + e[1] + '" r="4.6"/><circle class="vd" cx="' + e[0] + '" cy="' + e[1] + '" r="1.4"/>';
       if (i % 3 === 1) vias += '<circle class="v" cx="' + pts[2][0] + '" cy="' + pts[2][1] + '" r="3.4"/>';
@@ -235,7 +252,7 @@
       '<clipPath id="eqnC"><rect x="0" y="0" width="300" height="164"/></clipPath></defs>';
     return {
       glow: '<defs><filter id="eqnS" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="14"/></filter></defs><circle class="ncore" cx="150" cy="200" r="70" filter="url(#eqnS)"/>',
-      puls: '<g class="ntr"><g class="npuls">' + puls + '</g></g>',
+      dots: '<div class="nlq">' + dots + '</div>', kf,
       main: defs +
       '<g class="ntr"><g class="nbase">' + base + '</g><g class="nvia">' + vias + '</g></g>' +
       '<g clip-path="url(#eqnC)"><g class="nshk">' +
@@ -265,6 +282,8 @@
       const r = document.getElementById('eqa'); if (r) r.classList.add('an-idle');
     }
   }
+  function fitLock() { const nl = document.querySelector('#eqa .nlock'); if (nl && nl.offsetWidth) nl.style.setProperty('--k', (nl.offsetWidth / 300).toFixed(4)); }
+  window.addEventListener('resize', fitLock);
   // Bügel: zu 0, halb -15 (unbekannt), offen -30 px; Wechsel als kurze Fahrt (700 ms), auch über Neuzeichnen hinweg
   const SHK_Y = { closed: 0, half: -15, open: -30 };
   function lockArt(state, pos) {
@@ -279,7 +298,7 @@
       'style="transform:translateY(' + SHK_Y[pos] + 'px)"';
     const vb = '<svg viewBox="0 46 300 254" aria-hidden="true"';
     return '<div class="nlock s-' + state + '">' + vb + ' class="nlg">' + LOCK_ART.glow + '</svg>' + vb + ' class="nlm">' + LOCK_ART.main.replace('<g class="nshk">', '<g class="nshk" ' + shk + '>') + '</svg>' +
-      vb + ' class="nlp">' + LOCK_ART.puls + '</svg></div>';
+      LOCK_ART.dots + '</div>';
   }
   const ACTIONS = ['Standard', 'Umschalten', 'Aufschließen', 'Zuschließen', 'Öffnen', 'Nur Klingel', 'Gesperrt'];
   const ACTION_HINT = ['nutzt die Standard-Aktion', 'zu → öffnen, offen → zuschließen', 'nur aufschließen',
@@ -1500,6 +1519,7 @@
       root.style.setProperty('--ph', -Math.round(performance.now() % 600000) + 'ms');   // Animationen laufen über Neuzeichnen hinweg weiter
       root.innerHTML = page();
       root.scrollTop = sy;
+      fitLock();
       if (key) {
         const n = root.querySelector('[data-k="' + CSS.escape(key) + '"]');
         if (n) { n.value = keepVal; n.focus(); try { if (sel) n.setSelectionRange(sel[0], sel[1]); } catch (e) { /* time/number */ } }
@@ -1810,28 +1830,27 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
 /* Neon-Glasschloss (Startseite) – ohne eigenen Hintergrund, Farben je Tag/Nacht über Variablen */
 #eqa{--nedge:currentColor;--npulse:currentColor;--nglass:.24;--nglow:.22;--nkey:#0F172A;--nfilt:url(#eqnL);--nbase:.55}
 #eqa .nlock{color:var(--sl);width:300px;max-width:100%;margin:6px auto 0}
-#eqa .nlock{position:relative}#eqa .nlock svg{display:block;width:100%;height:auto;overflow:visible}#eqa .nlock .nlg,#eqa .nlock .nlp{position:absolute;left:0;top:0}#eqa .nlock .nlm{position:relative}
-#eqa .nlock .nlg{opacity:var(--nglow);animation:eqnglow 2.2s ease-in-out infinite;animation-delay:var(--ph,0ms);will-change:opacity}#eqa .nlock .nlp{will-change:transform}
-#eqa .nlock .npuls .pg{stroke-width:7;stroke-opacity:.22}
+#eqa .nlock{position:relative}#eqa .nlock svg{display:block;width:100%;height:auto;overflow:visible}#eqa .nlock .nlg{position:absolute;left:0;top:0}#eqa .nlock .nlm{position:relative}
+#eqa .nlock .nlg{opacity:var(--nglow);animation:eqnglow 2.2s ease-in-out infinite;animation-delay:var(--ph,0ms);will-change:opacity}
+#eqa .nlock .nlq{position:absolute;left:0;top:0;width:300px;height:254px;transform-origin:0 0;transform:scale(var(--k,1));pointer-events:none}
+#eqa .nlock .nlq i{position:absolute;left:0;top:0;height:2.6px;border-radius:2px;background:var(--npulse);box-shadow:0 0 5px 1px var(--npulse);will-change:transform,opacity;animation:2.6s linear infinite both}
 #eqa .s-ul{color:var(--su)}#eqa .s-mv{color:#D97706}#eqa .s-wr{color:#CA8A04}#eqa .s-np,#eqa .s-ld{color:#9CA3AF}
 #eqa .nlock .ne{filter:var(--nfilt)}
 #eqa .nlock .ncore{fill:currentColor}
 #eqa .nlock .ntr{fill:none;stroke-linecap:round;stroke-linejoin:round}
 #eqa .nlock .nbase{stroke:currentColor;stroke-width:2.2;opacity:var(--nbase)}
 #eqa .nlock .nvia .v{fill:var(--card);stroke:currentColor;stroke-width:2}#eqa .nlock .nvia .vd{fill:currentColor}
-#eqa .nlock .npuls path{stroke:var(--npulse);stroke-width:2.6;stroke-dasharray:8 200;stroke-dashoffset:108;animation:eqflow 2.6s linear infinite}
-#eqa .nlock.s-mv .npuls path{animation-duration:1.3s}
+#eqa .nlock.s-mv .nlq i{animation-duration:1.3s}
 #eqa .nlock .nshk-f{fill:none;stroke:currentColor;stroke-width:15;stroke-opacity:.3}
 #eqa .nlock .nshk-e{fill:none;stroke:var(--nedge);stroke-width:2.2;stroke-linejoin:round}
 #eqa .nlock .nbg{fill:var(--card)}
 #eqa .nlock .nbody{fill:currentColor;fill-opacity:var(--nglass);stroke:var(--nedge);stroke-width:2.4}
 #eqa .nlock .nsp{fill:#fff}#eqa .nlock .nkey{fill:var(--nkey)}
-@keyframes eqflow{from{stroke-dashoffset:108}to{stroke-dashoffset:-60}}
 @keyframes eqnglow{0%,100%{opacity:calc(var(--nglow) * .4)}50%{opacity:var(--nglow)}}
 @keyframes eqshk{from{transform:translateY(var(--y0))}to{transform:translateY(var(--y1))}}
 /* Animationen je Gerät (Einstellung): langsam ≈ ⅓ Tempo, aus = keine Impulse/kein Leuchten */
-#eqa.an-slow .nlock .npuls path{animation-duration:7.8s}#eqa.an-slow .nlock.s-mv .npuls path{animation-duration:3.9s}#eqa.an-slow .nlock .nlg{animation-duration:6.6s}
-#eqa.an-off .nlock .nlp,#eqa.an-idle .nlock .nlp{display:none}#eqa.an-off .nlock .npuls path,#eqa.an-idle .nlock .npuls path{animation:none}#eqa.an-off .nlock .nlg,#eqa.an-idle .nlock .nlg{animation:none}
+#eqa.an-slow .nlock .nlq i{animation-duration:7.8s}#eqa.an-slow .nlock.s-mv .nlq i{animation-duration:3.9s}#eqa.an-slow .nlock .nlg{animation-duration:6.6s}
+#eqa.an-off .nlock .nlq,#eqa.an-idle .nlock .nlq{display:none}#eqa.an-off .nlock .nlq i,#eqa.an-idle .nlock .nlq i{animation:none}#eqa.an-off .nlock .nlg,#eqa.an-idle .nlock .nlg{animation:none}
 #eqa .nlbl{text-align:center;color:var(--sl);margin:2px 0 4px}#eqa .nlbl.s-ul{color:var(--su)}#eqa .nlbl.s-mv{color:#D97706}#eqa .nlbl.s-wr{color:#CA8A04}#eqa .nlbl.s-np,#eqa .nlbl.s-ld{color:#9CA3AF}
 #eqa .nlbl b{display:block;font-size:26px;font-weight:800;letter-spacing:-.01em}#eqa .nlbl small{display:block;font-size:13px;color:var(--muted);margin-top:2px}
 #eqa .hstand{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:2px}
@@ -1973,7 +1992,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
     if (!document.querySelector('meta[name="viewport"]')) {
       const v = document.createElement('meta'); v.name = 'viewport'; v.content = 'width=device-width, initial-scale=1'; document.head.appendChild(v);
     }
-    const st = document.createElement('style'); st.textContent = CSS_TEXT; document.head.appendChild(st);
+    const st = document.createElement('style'); st.textContent = CSS_TEXT + LOCK_ART.kf; document.head.appendChild(st);
     root = document.createElement('div'); root.id = 'eqa'; root.lang = LANG;
     document.body.appendChild(root);
     const back = document.createElement('button'); back.id = 'eqa-back'; back.type = 'button'; back.textContent = T('← Zur App');

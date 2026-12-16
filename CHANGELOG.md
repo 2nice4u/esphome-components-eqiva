@@ -36,9 +36,10 @@ werden von allen Schlössern gemeinsam genutzt und einfach ersetzt.
   weil HA höchstens 255 Zeichen pro Zustand zulässt). „Batterie-Info“ enthält nur noch den aktuellen Satz samt Notiz.
 - Bestehende Zähler und die letzten 3 Wechsel werden beim ersten Start übernommen (neues Format im Flash, Notizen leer).
 - Befehlskanal „Batterie-Befehl“ (nur App): neue Befehle `chg|Notiz`, `set|…|Notiz`, `hist|…|Notiz`; Löschen eines Wechsels nach Tagen.
-- **Startseite: weniger CPU durch die Animation.** Leuchten, festes Schloss und Lichtimpulse liegen auf getrennten Ebenen; das Leuchten
-  wird nur noch überblendet, die Impulse haben keinen Unschärfe-Filter mehr (breiter Schein statt Blur). Aussehen, Zustandsfarben,
-  Bügelfahrt, Tag/Nacht bleiben gleich.
+- **Startseite: weniger CPU durch die Animation.** Die Lichtimpulse sind jetzt kurze leuchtende Striche, die per `transform` über die
+  Leiterbahnen wandern und sich an den Knicken drehen (läuft im Compositor, kein Neuzeichnen pro Bild); vorher wurden gestrichelte
+  Pfade bei jedem Bild neu gezeichnet. Leuchten, festes Schloss und Impulse liegen auf getrennten Ebenen. Zustandsfarben, Tempo
+  (An/Langsam/Bewegung), Bügelfahrt und Tag/Nacht bleiben gleich. Auf einem N4120-Chromebook ca. 5 % statt rund 27 % im Tab.
 - **Ruhephase:** Nach 60 s ohne Bedienung (keine Maus, kein Tippen, keine Taste) stehen Impulse und Leuchten still (Leuchten statisch);
   ein offener, unbeachteter Tab kostet dann praktisch keine CPU. Sofort wieder aktiv bei Bedienung, beim Sichtbarwerden des Tabs und
   bei jedem Wechsel des Schlosszustands (z. B. Motorlauf).
