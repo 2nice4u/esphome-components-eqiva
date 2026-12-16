@@ -24,7 +24,7 @@ Die Nummern bis 1.3.0 wurden nicht ganz nach diesen Regeln vergeben; der Handlun
 dort nur die unter „Handlungsbedarf“ genannten Stellen übernehmen. Pakete, `app.js` und `eqiva_components/`
 werden von allen Schlössern gemeinsam genutzt und einfach ersetzt.
 
-## 3.10.0 – 2026-12-15
+## 3.10.0 – 2026-12-16
 
 **Firmware-Änderung** (Speicherformat der Batterie-Zähler) – bitte vor dem Verteilen am Schloss testen.
 
@@ -39,7 +39,7 @@ werden von allen Schlössern gemeinsam genutzt und einfach ersetzt.
 - **Startseite: weniger CPU durch die Animation.** Die Lichtimpulse sind jetzt kurze leuchtende Striche, die per `transform` über die
   Leiterbahnen wandern und sich an den Knicken drehen (läuft im Compositor, kein Neuzeichnen pro Bild); vorher wurden gestrichelte
   Pfade bei jedem Bild neu gezeichnet. Leuchten, festes Schloss und Impulse liegen auf getrennten Ebenen. Zustandsfarben, Tempo
-  (An/Langsam/Bewegung), Bügelfahrt und Tag/Nacht bleiben gleich. Auf einem N4120-Chromebook ca. 5 % statt rund 27 % im Tab.
+  (An/Langsam/Bewegung), Bügelfahrt und Tag/Nacht bleiben gleich. Auf einem N4120-Chromebook ca. 6–8 % statt rund 27 % im Tab.
 - **Ruhephase:** Nach 60 s ohne Bedienung (keine Maus, kein Tippen, keine Taste) stehen Impulse und Leuchten still (Leuchten statisch);
   ein offener, unbeachteter Tab kostet dann praktisch keine CPU. Sofort wieder aktiv bei Bedienung, beim Sichtbarwerden des Tabs und
   bei jedem Wechsel des Schlosszustands (z. B. Motorlauf).
