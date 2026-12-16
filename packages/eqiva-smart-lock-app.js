@@ -18,6 +18,7 @@
     tab: ['start', 'finger', 'plan', 'more'].includes(sload('eqa-tab')) ? sload('eqa-tab') : 'start', title: '', conn: 'connecting', expert: false,
     theme: load('eqa-theme', 'auto'),
     flashHide: load('eqa-flashhide', '') === '1',
+    idle: false, lastAct: Date.now(),  // Ruhephase der Animation (siehe wake())
     anim: load('eqa-anim', 'auto'),  // Animationen auf diesem Gerät: auto / on / slow / off
     sc: load('eqa-sc', ''),          // zuletzt gesehene Zustandsfarben (gegen Farbsprung beim Neuladen)
     bnote: '',                       // Notiz im Dialog „Batterien gewechselt?“
@@ -249,10 +250,27 @@
   // Animationen: Einstellung pro Gerät. "Automatisch" läuft normal, bei "weniger Bewegung" im System langsam statt aus.
   const ANIM = [['auto', T('Automatisch')], ['on', T('An')], ['slow', T('Langsam')], ['off', T('Aus')]];
   const animMode = () => S.anim !== 'auto' ? S.anim : (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'slow' : 'on');
+  // Ruhephase: nach 60 s ohne Bedienung stehen Impulse und Leuchten still (spart CPU, v. a. bei offenem Tab auf einem Zweitbildschirm).
+  // Aufgeweckt durch Maus/Tippen/Taste/Scrollen, durch Sichtbarwerden des Tabs und durch einen Wechsel des Schlosszustands.
+  const IDLE_MS = 60e3;
+  function wake() {
+    S.lastAct = Date.now();
+    if (!S.idle) return;
+    S.idle = false;
+    const r = document.getElementById('eqa'); if (r) r.classList.remove('an-idle');
+  }
+  function idleTick() {
+    if (!S.idle && !document.hidden && Date.now() - S.lastAct > IDLE_MS) {
+      S.idle = true;
+      const r = document.getElementById('eqa'); if (r) r.classList.add('an-idle');
+    }
+  }
   // Bügel: zu 0, halb -15 (unbekannt), offen -30 px; Wechsel als kurze Fahrt (700 ms), auch über Neuzeichnen hinweg
   const SHK_Y = { closed: 0, half: -15, open: -30 };
   function lockArt(state, pos) {
     const now = performance.now();
+    if (S.lockSt !== undefined && S.lockSt !== state) wake();   // Zustandswechsel (z. B. Motorlauf) weckt die Animation auf
+    S.lockSt = state;
     if (S.lockPos && S.lockPos !== pos) S.lockAnim = { from: SHK_Y[S.lockPos], to: SHK_Y[pos], t: now };
     S.lockPos = pos;
     const a = S.lockAnim, el = a ? now - a.t : 1e9, am = animMode(), dur = am === 'slow' ? 1400 : 700;
@@ -1478,7 +1496,7 @@
       if (sc && sc !== S.sc) { S.sc = sc; save('eqa-sc', sc); }
       root.classList.toggle('swapc', (sc || S.sc) === 'Verriegelt rot');
       const am = animMode();
-      root.classList.toggle('an-slow', am === 'slow'); root.classList.toggle('an-off', am === 'off');
+      root.classList.toggle('an-slow', am === 'slow'); root.classList.toggle('an-off', am === 'off'); root.classList.toggle('an-idle', S.idle);
       root.style.setProperty('--ph', -Math.round(performance.now() % 600000) + 'ms');   // Animationen laufen über Neuzeichnen hinweg weiter
       root.innerHTML = page();
       root.scrollTop = sy;
@@ -1787,10 +1805,8 @@ html.eqa-expert #eqa-back{display:block}
 #eqa .hver{display:inline-flex;align-items:center;gap:3px;flex:none;padding:1px 8px;border:1px solid var(--line);border-radius:999px;background:var(--card);
 color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabular-nums;text-decoration:none;white-space:nowrap}
 #eqa .hver:hover{color:var(--acc);border-color:var(--acc)}
-#eqa .hver.new{border-color:var(--acc);color:var(--acc);animation:eqglow 2s ease-in-out infinite}
+#eqa .hver.new{border-color:var(--acc);color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 30%,transparent)}
 #eqa .hver i{width:6px;height:6px;border-radius:50%;background:var(--acc);margin-left:2px}
-@keyframes eqglow{0%,100%{box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 25%,transparent)}50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 30%,transparent),0 0 12px color-mix(in srgb,var(--acc) 55%,transparent)}}
-@media (prefers-reduced-motion:reduce){#eqa .hver.new{animation:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 30%,transparent)}}
 /* Neon-Glasschloss (Startseite) – ohne eigenen Hintergrund, Farben je Tag/Nacht über Variablen */
 #eqa{--nedge:currentColor;--npulse:currentColor;--nglass:.24;--nglow:.22;--nkey:#0F172A;--nfilt:url(#eqnL);--nbase:.55}
 #eqa .nlock{color:var(--sl);width:300px;max-width:100%;margin:6px auto 0}
@@ -1815,7 +1831,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
 @keyframes eqshk{from{transform:translateY(var(--y0))}to{transform:translateY(var(--y1))}}
 /* Animationen je Gerät (Einstellung): langsam ≈ ⅓ Tempo, aus = keine Impulse/kein Leuchten */
 #eqa.an-slow .nlock .npuls path{animation-duration:7.8s}#eqa.an-slow .nlock.s-mv .npuls path{animation-duration:3.9s}#eqa.an-slow .nlock .nlg{animation-duration:6.6s}
-#eqa.an-off .nlock .npuls{display:none}#eqa.an-off .nlock .nlg{animation:none}
+#eqa.an-off .nlock .nlp,#eqa.an-idle .nlock .nlp{display:none}#eqa.an-off .nlock .npuls path,#eqa.an-idle .nlock .npuls path{animation:none}#eqa.an-off .nlock .nlg,#eqa.an-idle .nlock .nlg{animation:none}
 #eqa .nlbl{text-align:center;color:var(--sl);margin:2px 0 4px}#eqa .nlbl.s-ul{color:var(--su)}#eqa .nlbl.s-mv{color:#D97706}#eqa .nlbl.s-wr{color:#CA8A04}#eqa .nlbl.s-np,#eqa .nlbl.s-ld{color:#9CA3AF}
 #eqa .nlbl b{display:block;font-size:26px;font-weight:800;letter-spacing:-.01em}#eqa .nlbl small{display:block;font-size:13px;color:var(--muted);margin-top:2px}
 #eqa .hstand{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:2px}
@@ -1983,6 +1999,9 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
     window.addEventListener('pagehide', cacheSave);
     checkUpdate(); setInterval(checkUpdate, 3600e3);
     setInterval(() => { if (S.tab === 'start' && !S.sheet) draw(); }, 30e3);   // „Stand: vor … min“ weiterzählen
+    ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((ev) => window.addEventListener(ev, wake, { passive: true, capture: true }));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+    setInterval(idleTick, 5e3);
     setInterval(() => { if (S.pair && S.pair.step === 3 && !S.pair.result) draw(); }, 1000);
     setInterval(() => { if ((S.acc && S.acc.wait) || (S.wifi && S.wifi.wait)) draw(); }, 1000);   // Zeitlimit der Rückmeldung
   }

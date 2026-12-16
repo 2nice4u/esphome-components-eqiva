@@ -36,10 +36,14 @@ werden von allen Schlössern gemeinsam genutzt und einfach ersetzt.
   weil HA höchstens 255 Zeichen pro Zustand zulässt). „Batterie-Info“ enthält nur noch den aktuellen Satz samt Notiz.
 - Bestehende Zähler und die letzten 3 Wechsel werden beim ersten Start übernommen (neues Format im Flash, Notizen leer).
 - Befehlskanal „Batterie-Befehl“ (nur App): neue Befehle `chg|Notiz`, `set|…|Notiz`, `hist|…|Notiz`; Löschen eines Wechsels nach Tagen.
-- **Startseite: Neon-Schloss ohne Dauer-Neuzeichnen.** Leuchten, festes Schloss und Lichtimpulse liegen auf getrennten Ebenen; das Leuchten
+- **Startseite: weniger CPU durch die Animation.** Leuchten, festes Schloss und Lichtimpulse liegen auf getrennten Ebenen; das Leuchten
   wird nur noch überblendet, die Impulse haben keinen Unschärfe-Filter mehr (breiter Schein statt Blur). Aussehen, Zustandsfarben,
-  Bügelfahrt, Tag/Nacht und die Einstellungen An/Langsam/Aus bleiben gleich. Im Test sinkt die CPU-Last der Animation auf etwa
-  ein Zehntel (Chromium ohne GPU), vorher z. B. 12 % auf einem N4120-Chromebook.
+  Bügelfahrt, Tag/Nacht bleiben gleich.
+- **Ruhephase:** Nach 60 s ohne Bedienung (keine Maus, kein Tippen, keine Taste) stehen Impulse und Leuchten still (Leuchten statisch);
+  ein offener, unbeachteter Tab kostet dann praktisch keine CPU. Sofort wieder aktiv bei Bedienung, beim Sichtbarwerden des Tabs und
+  bei jedem Wechsel des Schlosszustands (z. B. Motorlauf).
+- **Fix „Animation: Aus“:** Die ausgeblendeten Impulse liefen im Hintergrund weiter und kosteten trotzdem CPU – jetzt stehen sie wirklich still.
+- Das Chip „Update verfügbar“ in der Kopfzeile pulsiert nicht mehr (Schatten-Animation neu zeichnete laufend); es hat jetzt einen ruhigen Rand.
 
 ## 3.9.2 – 2026-12-12
 
