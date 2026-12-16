@@ -219,7 +219,8 @@
     lines.forEach((pts, i) => {
       const d = 'M' + pts.map((q) => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' L');
       base += '<path d="' + d + '"/>';
-      puls += '<path pathLength="100" d="' + d + '" style="animation-delay:calc(var(--ph,0ms) - ' + (i * 370) + 'ms)"/>';
+      puls += '<path class="pg" pathLength="100" d="' + d + '" style="animation-delay:calc(var(--ph,0ms) - ' + (i * 370) + 'ms)"/>' +
+        '<path pathLength="100" d="' + d + '" style="animation-delay:calc(var(--ph,0ms) - ' + (i * 370) + 'ms)"/>';
       const e = pts[3];
       vias += '<circle class="v" cx="' + e[0] + '" cy="' + e[1] + '" r="4.6"/><circle class="vd" cx="' + e[0] + '" cy="' + e[1] + '" r="1.4"/>';
       if (i % 3 === 1) vias += '<circle class="v" cx="' + pts[2][0] + '" cy="' + pts[2][1] + '" r="3.4"/>';
@@ -227,13 +228,15 @@
     let seed = 23, sp = '';
     const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     for (let i = 0; i < 18; i++) sp += '<circle cx="' + (104 + rnd() * 92).toFixed(1) + '" cy="' + (166 + rnd() * 72).toFixed(1) + '" r="' + (rnd() * 1.4 + 0.4).toFixed(2) + '" opacity="' + (rnd() * 0.7 + 0.2).toFixed(2) + '"/>';
-    return '<defs><filter id="eqnL" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
+    const defs = '<defs><filter id="eqnL" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
       '<filter id="eqnD" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
-      '<filter id="eqnS" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="14"/></filter>' +
       '<linearGradient id="eqnG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient>' +
-      '<clipPath id="eqnC"><rect x="0" y="0" width="300" height="164"/></clipPath></defs>' +
-      '<circle class="ncore" cx="150" cy="200" r="70" filter="url(#eqnS)"/>' +
-      '<g class="ntr"><g class="nbase">' + base + '</g><g class="nvia">' + vias + '</g><g class="npuls ne">' + puls + '</g></g>' +
+      '<clipPath id="eqnC"><rect x="0" y="0" width="300" height="164"/></clipPath></defs>';
+    return {
+      glow: '<defs><filter id="eqnS" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="14"/></filter></defs><circle class="ncore" cx="150" cy="200" r="70" filter="url(#eqnS)"/>',
+      puls: '<g class="ntr"><g class="npuls">' + puls + '</g></g>',
+      main: defs +
+      '<g class="ntr"><g class="nbase">' + base + '</g><g class="nvia">' + vias + '</g></g>' +
       '<g clip-path="url(#eqnC)"><g class="nshk">' +
       '<path class="nshk-f" d="M120 210 V124 A30 30 0 0 1 180 124 V166"/>' +
       '<path class="nshk-e ne" d="M112 210 V124 A38 38 0 0 1 188 124 V166 H172 V124 A22 22 0 0 0 128 124 V210"/></g></g>' +
@@ -241,7 +244,7 @@
       '<rect class="nbody ne" x="98" y="160" width="104" height="84" rx="12"/>' +
       '<rect class="nhl" x="100" y="162" width="100" height="80" rx="10" fill="url(#eqnG)"/>' +
       '<g class="nsp">' + sp + '</g>' +
-      '<path class="nkey" d="M150 186 a10 10 0 0 1 6 18 l4 20 h-20 l4 -20 a10 10 0 0 1 6 -18 Z"/>';
+      '<path class="nkey" d="M150 186 a10 10 0 0 1 6 18 l4 20 h-20 l4 -20 a10 10 0 0 1 6 -18 Z"/>' };
   })();
   // Animationen: Einstellung pro Gerät. "Automatisch" läuft normal, bei "weniger Bewegung" im System langsam statt aus.
   const ANIM = [['auto', T('Automatisch')], ['on', T('An')], ['slow', T('Langsam')], ['off', T('Aus')]];
@@ -256,7 +259,9 @@
     const shk = el < dur && am !== 'off' ?
       'style="--y0:' + a.from + 'px;--y1:' + a.to + 'px;animation:eqshk ' + dur + 'ms cubic-bezier(.3,.7,.3,1) both;animation-delay:-' + Math.round(el) + 'ms"' :
       'style="transform:translateY(' + SHK_Y[pos] + 'px)"';
-    return '<div class="nlock s-' + state + '"><svg viewBox="0 46 300 254" aria-hidden="true">' + LOCK_ART.replace('<g class="nshk">', '<g class="nshk" ' + shk + '>') + '</svg></div>';
+    const vb = '<svg viewBox="0 46 300 254" aria-hidden="true"';
+    return '<div class="nlock s-' + state + '">' + vb + ' class="nlg">' + LOCK_ART.glow + '</svg>' + vb + ' class="nlm">' + LOCK_ART.main.replace('<g class="nshk">', '<g class="nshk" ' + shk + '>') + '</svg>' +
+      vb + ' class="nlp">' + LOCK_ART.puls + '</svg></div>';
   }
   const ACTIONS = ['Standard', 'Umschalten', 'Aufschließen', 'Zuschließen', 'Öffnen', 'Nur Klingel', 'Gesperrt'];
   const ACTION_HINT = ['nutzt die Standard-Aktion', 'zu → öffnen, offen → zuschließen', 'nur aufschließen',
@@ -1789,10 +1794,12 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
 /* Neon-Glasschloss (Startseite) – ohne eigenen Hintergrund, Farben je Tag/Nacht über Variablen */
 #eqa{--nedge:currentColor;--npulse:currentColor;--nglass:.24;--nglow:.22;--nkey:#0F172A;--nfilt:url(#eqnL);--nbase:.55}
 #eqa .nlock{color:var(--sl);width:300px;max-width:100%;margin:6px auto 0}
-#eqa .nlock svg{display:block;width:100%;height:auto;overflow:visible}
+#eqa .nlock{position:relative}#eqa .nlock svg{display:block;width:100%;height:auto;overflow:visible}#eqa .nlock .nlg,#eqa .nlock .nlp{position:absolute;left:0;top:0}#eqa .nlock .nlm{position:relative}
+#eqa .nlock .nlg{opacity:var(--nglow);animation:eqnglow 2.2s ease-in-out infinite;animation-delay:var(--ph,0ms);will-change:opacity}#eqa .nlock .nlp{will-change:transform}
+#eqa .nlock .npuls .pg{stroke-width:7;stroke-opacity:.22}
 #eqa .s-ul{color:var(--su)}#eqa .s-mv{color:#D97706}#eqa .s-wr{color:#CA8A04}#eqa .s-np,#eqa .s-ld{color:#9CA3AF}
 #eqa .nlock .ne{filter:var(--nfilt)}
-#eqa .nlock .ncore{fill:currentColor;opacity:var(--nglow);animation:eqnglow 2.2s ease-in-out infinite;animation-delay:var(--ph,0ms)}
+#eqa .nlock .ncore{fill:currentColor}
 #eqa .nlock .ntr{fill:none;stroke-linecap:round;stroke-linejoin:round}
 #eqa .nlock .nbase{stroke:currentColor;stroke-width:2.2;opacity:var(--nbase)}
 #eqa .nlock .nvia .v{fill:var(--card);stroke:currentColor;stroke-width:2}#eqa .nlock .nvia .vd{fill:currentColor}
@@ -1807,8 +1814,8 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
 @keyframes eqnglow{0%,100%{opacity:calc(var(--nglow) * .4)}50%{opacity:var(--nglow)}}
 @keyframes eqshk{from{transform:translateY(var(--y0))}to{transform:translateY(var(--y1))}}
 /* Animationen je Gerät (Einstellung): langsam ≈ ⅓ Tempo, aus = keine Impulse/kein Leuchten */
-#eqa.an-slow .nlock .npuls path{animation-duration:7.8s}#eqa.an-slow .nlock.s-mv .npuls path{animation-duration:3.9s}#eqa.an-slow .nlock .ncore{animation-duration:6.6s}
-#eqa.an-off .nlock .npuls{display:none}#eqa.an-off .nlock .ncore{animation:none}
+#eqa.an-slow .nlock .npuls path{animation-duration:7.8s}#eqa.an-slow .nlock.s-mv .npuls path{animation-duration:3.9s}#eqa.an-slow .nlock .nlg{animation-duration:6.6s}
+#eqa.an-off .nlock .npuls{display:none}#eqa.an-off .nlock .nlg{animation:none}
 #eqa .nlbl{text-align:center;color:var(--sl);margin:2px 0 4px}#eqa .nlbl.s-ul{color:var(--su)}#eqa .nlbl.s-mv{color:#D97706}#eqa .nlbl.s-wr{color:#CA8A04}#eqa .nlbl.s-np,#eqa .nlbl.s-ld{color:#9CA3AF}
 #eqa .nlbl b{display:block;font-size:26px;font-weight:800;letter-spacing:-.01em}#eqa .nlbl small{display:block;font-size:13px;color:var(--muted);margin-top:2px}
 #eqa .hstand{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:2px}
