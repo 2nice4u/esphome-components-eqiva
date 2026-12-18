@@ -24,6 +24,16 @@ Die Nummern bis 1.3.0 wurden nicht ganz nach diesen Regeln vergeben; der Handlun
 dort nur die unter „Handlungsbedarf“ genannten Stellen übernehmen. Pakete, `app.js` und `eqiva_components/`
 werden von allen Schlössern gemeinsam genutzt und einfach ersetzt.
 
+## 3.11.0 – 2026-12-18
+
+**Firmware-Änderung** (neue Einstellung, Standard „Aus“) – bitte am Schloss testen.
+
+- **Neu: „Bei Fehlversuch wiederholen“** (Aus / 1 Mal / 2 Mal) mit einstellbarer **„Wiederholung: Pause“** (2–20 s, Standard 5 s) unter Schloss Einstellungen
+  (Web-App und Home Assistant). Endet ein „Zu“/„Auf“-Fahrversuch mit „unbekannt“ (typisch bei schwachen Batterien), sendet der ESP den Befehl nach der Pause noch einmal.
+  Gilt nur nach einem echten Fahrversuch, nicht für „Öffnen“, nicht bei unerreichbarem Schloss und nicht, wenn zwischendurch ein anderer Zustand gemeldet wird.
+  Das Ereignisprotokoll zeigt „↻ Auf wiederholt (1/1)“. Standard ist **Aus**: Jeder Versuch kostet Batterie.
+- Die Wiederholung zählt zum selben Befehl; die Reaktionszeit wird nur für den ersten Versuch gemessen. Motorläufe der Wiederholung zählen im Batterie-Zähler mit.
+
 ## 3.10.1 – 2026-12-18
 
 **Firmware-Änderung** (Befehls-Vorabfrage) – bitte am Schloss testen.

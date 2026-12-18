@@ -2,7 +2,7 @@
 
 [English](GUIDE.md) · **Deutsch**
 
-Gilt für Version 3.10.1 (Komponente, Pakete und Web-App mit gleicher Versionsnummer).
+Gilt für Version 3.11.0 (Komponente, Pakete und Web-App mit gleicher Versionsnummer).
 
 Zwei Wege: **fertiges Image** für den ESP32-C3 (ohne ESPHome, alles in der Web-App einstellen) oder **eigener Build** im
 ESPHome Builder (Gerätedatei, Pins und Pakete frei wählbar).
@@ -249,6 +249,8 @@ Was „Öffnen“ macht, hängt von der Auswahl **„Türgriff außen“** (Schl
 > Gilt für alle Wege: Web-GUI, Home Assistant (`lock.open`) und Fingerprint mit Aktion „Öffnen“ oder „Umschalten“. Bei „Knauf“ zeigt die Startseite das als gelben Hinweis unter den Knöpfen, die Einstellungen erklären es unter der Auswahl. Beim kompletten Öffnen meldet „Lock Status“ kurz **OPENED**, beim reinen Aufschließen nicht.
 
 > **Am Tisch (ohne Tür und Zylinder)** findet das Schloss beim Öffnen keinen Anschlag: Der Motor dreht dann lange (ca. 25 s) und meldet danach nur „auf“. Die Ereignisse zeigen trotzdem „🚪 …“, sobald 10 s nach „auf“ kein OPENED kommt. Zum Testen am Tisch „Türgriff außen“ auf **Türklinke** stellen.
+
+**Bei Fehlversuch wiederholen** (Schloss Einstellungen, ab 3.11.0): Endet ein Fahrversuch bei „Zu“ oder „Auf“ mit dem Zustand „unbekannt“ (typisch bei schwachen Batterien: der Motor fährt los, kommt aber nicht ans Ziel), sendet der ESP den Befehl nach der eingestellten **Pause** (2–20 s, Standard 5 s) noch einmal – je nach Auswahl 1 Mal oder 2 Mal. Standard ist **Aus**. Wiederholt wird nur nach einem echten Fahrversuch, nie bei „Öffnen“, nicht wenn das Schloss gar nicht erreichbar war und nicht, wenn zwischendurch ein anderer Zustand gemeldet wird (z. B. von Hand bedient). Im Ereignisprotokoll steht „↻ Auf wiederholt (1/1)“. Jeder Versuch kostet Batterie – bei Dauerproblemen die Batterien wechseln und die Wiederholung wieder auf „Aus“ stellen.
 
 **Ereignisse** zeigt die letzten 10 Ereignisse, neueste zuerst, z. B. `18:42 🔓 Max R-Daumen (1,6 s) · 18:05 🔒 Zeitplan 1 (2,4 s) · 17:30 🖐 🔓 von Hand · 06.11. 22:10 🔔 unbekannter Finger`. **HA/Web** = Home Assistant oder die Web-GUI · **🖐 von Hand** = Schlüssel, Drehknauf oder Taste am Schloss · **✗** = Befehl nicht ausgeführt (Grund in Klammern) · ⛔ abgewiesen · ❓ unbekannter Finger · ⚠️ Sabotage. Ältere Einträge fallen weg, wenn die 255 Zeichen von Home Assistant voll sind; alle stehen im Log. „Von Hand“ erkennt der ESP, sobald das Schloss den neuen Zustand meldet – auch direkt nach einem Befehl (z. B. zugeschlossen und gleich wieder von Hand aufgedreht). Nur 10 s nach „Öffnen“ (Falle springt zurück) und nach einem nicht ausgeführten Befehl zählt eine Drehung nicht. Im Energiemodus „Sparsam“ meldet das Schloss nur, solange die Verbindung besteht (nach einem Befehl standardmäßig 30 s); sonst sieht der ESP die Handbedienung erst beim nächsten Verbinden und nur den Endzustand. Die Liste bleibt über einen Neustart erhalten.
 

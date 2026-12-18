@@ -1,5 +1,5 @@
 // Eqiva Smart Lock – Web-App für die ESPHome-Web-GUI
-// Version 3.10.1 (2026-12-18) – alle Dateien mit gleicher Version gehören zusammen (inkl. eqiva_components)
+// Version 3.11.0 (2026-12-18) – alle Dateien mit gleicher Version gehören zusammen (inkl. eqiva_components)
 // Wird über "web_server: js_include: eqiva-smart-lock-app.js" in die Firmware eingebettet (gzip, ca. 15 KB).
 // Liest alle Werte live über /events (Server-Sent Events) und bedient über die REST-Schnittstelle
 // des ESP (POST /<domain>/<Name>/<aktion>). Läuft ohne Internet. Die ESPHome-Tabelle bleibt als
@@ -7,7 +7,7 @@
 // Fehlt ein Paket (Fingerprint, Zeitplan, …), blendet die App den Bereich einfach aus.
 (function () {
   'use strict';
-  const APP_VERSION = '3.10.1';
+  const APP_VERSION = '3.11.0';
   const REPO = '2nice4u/esphome-components-eqiva';   // eigener Fork: nur diese Zeile ändern
   const GUIDE_BASE = 'https://github.com/' + REPO + '/blob/main/docs/';
   const RELEASES_URL = 'https://github.com/' + REPO + '/releases';
@@ -1374,9 +1374,14 @@
       'Sparsam': 'Verbindet nur bei Bedarf – der erste Befehl dauert ca. 3–5 s, weil erst die Verbindung aufgebaut wird. Handbedienung sieht der ESP erst bei der nächsten Statusabfrage.' };
     const emHint = EM[txt('select/Energiemodus')] ? '<p class="muted small">' + T(EM[txt('select/Energiemodus')]) + '</p>' : '';
     const scHint = has('select/Zustandsfarben') ? '<p class="muted small">' + T('Farben für verriegelt und aufgeschlossen in der App, an der Status-LED und am Fingerprint-Ring. Grün und Rot für gut und schlecht (z. B. Reaktionszeit, Bluetooth) bleiben.') + '</p>' : '';
+    const rm = txt('select/Bei Fehlversuch wiederholen');
+    const retryUi = !has('select/Bei Fehlversuch wiederholen') ? '' : choice('select/Bei Fehlversuch wiederholen', T('Bei Fehlversuch wiederholen')) +
+      (rm && rm !== 'Aus' ? num('number/Wiederholung: Pause', T('Pause vor Wiederholung')) : '') +
+      '<p class="muted small">' + T('Endet ein Fahrversuch bei „unbekannt“ (typisch bei schwachen Batterien), sendet der ESP „Auf“ oder „Zu“ nach der Pause noch einmal. Jeder Versuch kostet Batterie – nach dem Batteriewechsel besser wieder auf „Aus“ stellen.') + '</p>';
     h += grp(T('Schloss'), [choice('select/Energiemodus', T('Energiemodus')), emHint, choice('select/Zustandsfarben', T('Zustandsfarben')), scHint, choice('select/Türgriff außen', T('Türgriff außen')),
       (!has('select/Türgriff außen') ? '' : knauf() ? '<div class="knauf sm">' + icon('alert', 18) + '<span>' + T('„Öffnen“ und „Umschalten“ per Finger ziehen die Falle. Der Motor dreht über „auf“ hinaus, bis die Tür frei ist – ohne eingebautes Schloss läuft er dabei lange.') + '</span></div>' :
         '<p class="muted small">' + T('„Öffnen“ und „Umschalten“ schließen nur auf, die Klinke drückt man selbst.') + '</p>'),
+      retryUi,
       num('number/Ausgewogen: Verbindungsabstand', T('Ausgewogen: Abstand')), num('number/Sparsam: Trennen nach Leerlauf', T('Sparsam: trennen nach')),
       num('number/Sparsam: Status-Abfrage alle', T('Sparsam: Status alle'))]);
     h += viewBattery();
@@ -2039,9 +2044,11 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "(vorhanden)": "(exists)",
       "+ Anlernen": "+ Enroll",
       "+ Zeitplan ({0} von {1})": "+ Schedule ({0} of {1})",
+      "1 Mal": "Once",
       "1 Minute mehr": "1 minute more",
       "1 Minute weniger": "1 minute less",
       "1 Tag": "1 day",
+      "2 Mal": "Twice",
       "<b>Danach kalibrieren:</b> im eingebauten Zustand einmal über die Tasten am Schloss zu- und wieder aufschließen. Erst dann kennt das Schloss seine Endpunkte wieder.": "<b>Calibrate afterwards:</b> once installed, lock and unlock once with the buttons on the lock. Only then does the lock know its end points again.",
       "<b>Einmal per USB flashen</b> mit großer Speicheraufteilung – dabei wird der Speicher des ESP gelöscht.": "<b>Flash once via USB</b> with the large flash layout – this erases the ESP’s memory.",
       "<b>Fingerprint gesperrt</b> – zu viele Fehlversuche": "<b>Fingerprint blocked</b> – too many failed attempts",
@@ -2119,6 +2126,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Bearbeiten": "Edit",
       "Befehl wird ausgeführt": "Command running",
       "Bei Berührung vorab verbinden (Sparmodus)": "Connect in advance on touch (economy mode)",
+      "Bei Fehlversuch wiederholen": "Retry on failed move",
       "Bei Sabotage Fingerprint sperren": "Block fingerprint on tamper",
       "Beides": "Both",
       "Belegung verändert": "Slots changed",
@@ -2195,6 +2203,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Einspielen": "Restore",
       "Einspielen nicht möglich": "Cannot restore",
       "Einstellungen": "Settings",
+      "Endet ein Fahrversuch bei „unbekannt“ (typisch bei schwachen Batterien), sendet der ESP „Auf“ oder „Zu“ nach der Pause noch einmal. Jeder Versuch kostet Batterie – nach dem Batteriewechsel besser wieder auf „Aus“ stellen.": "If a move ends in “unknown” (typical with weak batteries), the ESP sends “Unlock” or “Lock” again after the pause. Every attempt costs battery – better set this back to “Off” after changing the batteries.",
       "Energie": "Power",
       "Energiemodus": "Power mode",
       "Ereignisse": "Events",
@@ -2371,6 +2380,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Passwort wiederholen": "Repeat password",
       "Passwort: 8–64 Zeichen, ohne Anführungszeichen und Backslash": "Password: 8–64 characters, no quotes or backslash",
       "Passwort: 8–64 Zeichen, ohne Umlaute, Anführungszeichen und Backslash.": "Password: 8–64 characters, no umlauts, quotes or backslash.",
+      "Pause vor Wiederholung": "Pause before retry",
       "Personen &amp; Finger": "People &amp; fingers",
       "Platz {0}": "Slot {0}",
       "Platz {0} gelöscht": "Slot {0} deleted",

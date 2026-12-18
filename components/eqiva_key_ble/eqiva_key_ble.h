@@ -29,7 +29,7 @@ namespace eqiva_key_ble {
 using namespace esp32_ble_client;
 
 // Version der gepatchten Komponente (gehört zu den Beispiel-YAMLs mit gleicher Version)
-#define EQIVA_PATCH_VERSION "3.10.1"
+#define EQIVA_PATCH_VERSION "3.11.0"
 
 // Patch-Konstanten
 static const uint32_t SEND_TIMEOUT_MS = 3000;      // Timeout für Fragment-Write / Nonce-Antwort
@@ -275,6 +275,10 @@ class EqivaKeyBle : public BLEClientBase {
         void set_idle_timeout(uint32_t ms) { this->idle_timeout_ = ms < 5000 ? 5000 : ms; }
         void set_eco_poll_interval(uint32_t ms) { this->eco_poll_interval_ = ms < 60000 ? 60000 : ms; }
         uint8_t get_power_mode() const { return this->power_mode_; }
+        // Wiederholung, wenn ein Fahrversuch bei "unbekannt" endet (0 = aus, max. 2); Pause in ms
+        void set_retry_max(uint8_t n) { this->retry_max_ = n > 2 ? 2 : n; }
+        void set_retry_pause_ms(uint32_t ms) { this->retry_pause_ms_ = ms < 2000 ? 2000 : (ms > 20000 ? 20000 : ms); }
+        uint8_t get_retry_max() const { return this->retry_max_; }
         void set_user_id(int user_id) {
             clientState.user_id = user_id;
         }
@@ -402,6 +406,14 @@ class EqivaKeyBle : public BLEClientBase {
         bool reaction_pending_{false};
         bool reaction_cmd_sent_{false};      // Befehl ist wirklich beim Schloss (nicht nur zurückgehalten)
         uint32_t reaction_sent_ms_{0};
+        // Wiederholung eines Fahrversuchs (Zu/Auf), der nach "fährt" bei "unbekannt" endet (Einstellung "Bei Fehlversuch wiederholen")
+        uint8_t retry_max_{0};
+        uint32_t retry_pause_ms_{5000};
+        int retry_cmd_{-1};                  // Befehl (Zu/Auf) des laufenden Vorgangs, -1 = keiner
+        uint8_t retry_left_{0};
+        uint8_t retry_n_{0};
+        bool retry_due_{false};
+        uint32_t retry_at_{0};
         bool moving_{false};                 // Motorlauf überwachen: ungewöhnlich lang = Antrieb prüfen
         uint32_t moving_since_{0};
         bool moving_open_{false};

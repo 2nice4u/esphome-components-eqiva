@@ -631,6 +631,10 @@ void EqivaKeyBle::sendCommand(CommandType command) {
     ev_pending_src_ = src_ok ? cmd_source_ : std::string("HA/Web");
     ev_pending_at_ = now;
     ev_moved_ = false;
+    retry_cmd_ = (command == LOCK || command == UNLOCK) ? (int) command : -1;   // Öffnen wird nie wiederholt
+    retry_left_ = retry_max_;
+    retry_n_ = 0;
+    retry_due_ = false;
     // Reaktionszeit: Auslöser ist bei Fingerprint die Berührung (note_touch, gilt 5 s), sonst dieser Klick/Zeitpunkt
     reaction_touch_ = touch_pending_ && (now - touch_ms_) < touch_window_();
     reaction_started_ = reaction_touch_ ? touch_ms_ : now;
@@ -1082,6 +1086,7 @@ void EqivaKeyBle::on_lock_state_(uint8_t st) {
     if (t > 1600000000 && gmtime_r(&t, &ut) != nullptr) strftime(iso, sizeof(iso), "%Y-%m-%dT%H:%M:%SZ", &ut);
     this->publish_(this->last_status_sensor_, iso);
   }
+  if (retry_due_ && st >= 2 && st <= 4) retry_due_ = false;   // Schloss meldet einen echten Zustand (auch von Hand bedient): nichts wiederholen
   // Zu/Auf wartet auf den Zustand: im Zielzustand überspringen, sonst jetzt den Befehl senden
   // Meldet das Schloss "unbekannt" (0, z. B. nach einem nicht zu Ende gefahrenen Lauf bei schwachen Batterien), ist das auch eine
   // Antwort: nicht überspringen, sondern den Befehl sofort senden (vorher wartete der ESP dafür bis zum Timeout).
@@ -1118,6 +1123,14 @@ void EqivaKeyBle::on_lock_state_(uint8_t st) {
   if (st != 1 && moving_) {
     moving_ = false;
     const uint32_t run = now - moving_since_;
+    if (st == 0 && retry_cmd_ >= 0 && retry_left_ > 0 && ev_pending_ == retry_cmd_) {   // Lauf nicht zu Ende gefahren: nach der Pause erneut senden
+      retry_left_--;
+      retry_n_++;
+      retry_due_ = true;
+      retry_at_ = now + retry_pause_ms_;
+      ESP_LOGI(TAG, "Fahrversuch endete bei 'unbekannt' – Wiederholung %u/%u in %u s", (unsigned) retry_n_, (unsigned) retry_max_,
+               (unsigned) (retry_pause_ms_ / 1000));
+    }
     if (run > (moving_open_ ? 15000u : 10000u) && run < 120000u) {
       char b[96];
       snprintf(b, sizeof(b), "⚠️ Motor lief %u s – Schlossantrieb prüfen/kalibrieren", (unsigned) ((run + 500) / 1000));
@@ -1147,7 +1160,7 @@ void EqivaKeyBle::on_lock_state_(uint8_t st) {
     uint32_t lock_ms = reaction_cmd_sent_ && now >= reaction_sent_ms_ ? now - reaction_sent_ms_ : 0;
     // Auf Zehntel runden, so dass die Anteile genau die Gesamtzeit ergeben. Ohne Berührung (HA/Web, Zeitplan)
     // gibt es keinen Fingerprint-Anteil: alles vor dem Senden des Befehls zählt zur Verbindung/zum Vorlauf,
-    // nur die Zeit danach zum Motor (3.10.1: vorher landete die Wartezeit ohne Verbindungsaufbau beim Motor).
+    // nur die Zeit danach zum Motor (3.11.0: vorher landete die Wartezeit ohne Verbindungsaufbau beim Motor).
     auto r10 = [](uint32_t v) { return (v + 50) / 100 * 100; };
     const uint32_t ms_r = std::min<uint32_t>(r10(ms), 65500);
     uint32_t lock_r = std::min(r10(lock_ms), ms_r);
@@ -1239,6 +1252,21 @@ void EqivaKeyBle::ev_tick_() {
   if (ev_pending_ == OPEN && ev_open_unlocked_ && (millis() - ev_open_unlocked_ms_) >= OPEN_NO_OPENED_MS)
     this->ev_success_(4, ev_open_unlocked_ms_, ev_open_unlocked_t_);
   if (ev_pending_ >= 0 && (millis() - ev_pending_at_) > 60000) this->ev_fail_("keine Bestätigung");
+  // Geplante Wiederholung eines nicht zu Ende gefahrenen Laufs
+  if (retry_due_) {
+    this->touch_();                      // Verbindung (Sparmodus) bis dahin halten
+    if ((int32_t) (millis() - retry_at_) >= 0) {
+      retry_due_ = false;
+      if (retry_cmd_ >= 0 && ev_pending_ == retry_cmd_ && this->state() == espbt::ClientState::ESTABLISHED) {
+        ESP_LOGI(TAG, "Wiederhole %s (%u/%u)", retry_cmd_ == LOCK ? "Zu" : "Auf", (unsigned) retry_n_, (unsigned) retry_max_);
+        this->log_event(std::string("↻ ") + (retry_cmd_ == LOCK ? "Zu" : "Auf") + " wiederholt (" + std::to_string(retry_n_) + "/" + std::to_string(retry_max_) + ")");
+        ev_pending_at_ = millis();       // Frist für die Bestätigung beginnt neu
+        this->send_raw_((CommandType) retry_cmd_);
+      } else {
+        ESP_LOGI(TAG, "Wiederholung entfällt (Vorgang beendet oder keine Verbindung)");
+      }
+    }
+  }
   // Zustand kam nicht binnen 8 s: Befehl trotzdem senden (wie vor 3.8.0)
   if (precheck_cmd_ >= 0 && (millis() - precheck_at_) > 8000) {
     const int cmd = precheck_cmd_;

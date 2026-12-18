@@ -2,7 +2,7 @@
 
 **English** · [Deutsch](ANLEITUNG.md)
 
-Applies to version 3.10.1 (component, packages and web app share the same version number).
+Applies to version 3.11.0 (component, packages and web app share the same version number).
 
 Two ways: a **ready-made image** for the ESP32-C3 (no ESPHome needed, everything is set up in the web app) or **your own build**
 in the ESPHome Builder (device file, pins and packages freely selectable).
@@ -249,6 +249,8 @@ What “Open” does depends on the **“Outside handle”** selection (lock set
 > Applies to all ways: web GUI, Home Assistant (`lock.open`) and fingerprint with action “Open” or “Toggle”. With “Knob” the home page shows this as a yellow note below the buttons, the settings explain it below the selection. When opening completely, “Lock Status” briefly reports **OPENED**, when just unlocking it does not.
 
 > **On the table (without door and cylinder)** the lock finds no stop when opening: the motor then runs for a long time (about 25 s) and afterwards only reports “unlocked”. The events still show “🚪 …” once no OPENED arrives 10 s after “unlocked”. For testing on the table set “Outside handle” to **Lever handle**.
+
+**Retry on failed move** (lock settings, since 3.11.0): If a “Lock” or “Unlock” move ends in the state “unknown” (typical with weak batteries: the motor starts but does not reach its target), the ESP sends the command again after the set **pause** (2–20 s, default 5 s) – once or twice, depending on the selection. Default is **Off**. It only retries after a real move, never for “Open”, not if the lock was unreachable, and not if another state is reported in between (e.g. operated by hand). The event log shows “↻ Auf wiederholt (1/1)”. Every attempt costs battery – if this keeps happening, change the batteries and set the retry back to “Off”.
 
 **Events** shows the last 10 events, newest first, e.g. `18:42 🔓 Max R-Daumen (1,6 s) · 18:05 🔒 Zeitplan 1 (2,4 s) · 17:30 🖐 🔓 von Hand · 06.11. 22:10 🔔 unbekannter Finger`. **HA/Web** = Home Assistant or the web GUI · **🖐 von Hand** (by hand) = key, turn knob or button on the lock · **✗** = command not executed (reason in brackets) · ⛔ rejected · ❓ unknown finger · ⚠️ tamper. Older entries drop off when the 255 characters of Home Assistant are full; all of them are in the log. The ESP recognises “by hand” as soon as the lock reports the new state – also directly after a command (e.g. locked and immediately unlocked by hand again). Only 10 s after “Open” (latch springs back) and after a command that was not executed does a turn not count. In power mode “Economy” the lock only reports while the connection exists (30 s after a command by default); otherwise the ESP sees manual operation only at the next connect and only the final state. The list survives a restart.
 
