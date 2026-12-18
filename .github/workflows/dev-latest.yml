@@ -1,0 +1,134 @@
+# Testversion "dev-latest": bei jedem Push auf dev das Image bauen und das Pre-Release "dev-latest" ersetzen
+# (fester Tag, steht immer oben, ist nie das "neueste" Release – die Update-Karte der Web-App bleibt beim echten Release).
+#   eqiva-smart-lock-c3-dev-latest.factory.bin  – erstes Flashen per USB (z. B. https://web.esphome.io)
+#   eqiva-smart-lock-c3-dev-latest.ota.bin      – Update per Datei in der Web-App
+# Die Beschreibung entsteht aus den CHANGELOG-Abschnitten seit dem letzten Release und den Commits seit dann.
+# Nie bei Pull Requests. Ein mit GITHUB_TOKEN angelegtes Release löst firmware.yml nicht aus (keine Schleife).
+# Von Hand: Actions → "Testversion dev-latest" → "Run workflow" (Branch dev wählen).
+name: Testversion dev-latest
+
+on:
+  push:
+    branches: [dev]
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
+  workflow_dispatch:
+
+# Standard: nur lesen. Mehr Rechte bekommt nur der Release-Job.
+permissions:
+  contents: read
+
+# mehrere Pushes kurz hintereinander: nur der letzte wird gebaut
+concurrency:
+  group: dev-latest
+  cancel-in-progress: true
+
+env:
+  ESPHOME_VERSION: "2026.11.2"   # dieselbe Version wie firmware.yml
+
+jobs:
+  bauen:
+    name: Image bauen
+    runs-on: ubuntu-latest
+    steps:
+      - name: Quellen holen (Stand des Pushes)
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Cache (ESP-IDF, Toolchain)
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/esphome
+          key: esphome-${{ env.ESPHOME_VERSION }}-c3
+
+      - name: ESPHome installieren
+        run: pip install "esphome==${ESPHOME_VERSION}"
+
+      - name: Image bauen
+        run: esphome compile firmware/eqiva-smart-lock-c3.yaml
+
+      - name: Dateien benennen
+        run: |
+          F=$(find firmware/.esphome/build -name firmware.factory.bin | head -1)
+          [ -n "$F" ] || { echo "Firmware-Dateien nicht gefunden"; find firmware/.esphome/build -name 'firmware*.bin'; exit 1; }
+          B=$(dirname "$F")
+          [ -f "$B/firmware.ota.bin" ] || { echo "firmware.ota.bin fehlt"; exit 1; }
+          mkdir -p out
+          cp "$B/firmware.factory.bin" "out/eqiva-smart-lock-c3-dev-latest.factory.bin"
+          cp "$B/firmware.ota.bin" "out/eqiva-smart-lock-c3-dev-latest.ota.bin"
+          (cd out && sha256sum *.bin > eqiva-smart-lock-c3-dev-latest.sha256)
+          ls -l out
+
+      - name: Als Download im Actions-Lauf ablegen
+        uses: actions/upload-artifact@v7
+        with:
+          name: eqiva-smart-lock-c3-dev-latest
+          path: out/*
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: dev-latest ersetzen
+    needs: bauen
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # nur dieser Job darf Releases schreiben
+    steps:
+      - name: Quellen holen (mit allen Tags)
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0     # für die Commits seit dem letzten Release
+
+      - name: Firmware abholen
+        uses: actions/download-artifact@v8
+        with:
+          name: eqiva-smart-lock-c3-dev-latest
+          path: out
+
+      # Beschreibung: Stand, Hinweis, CHANGELOG seit dem letzten Release, Commits seit dem letzten Release
+      - name: Beschreibung erzeugen
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          # letztes fertiges Release: v1.2.3 ohne Zusatz (Test- und Beta-Tags zählen nicht)
+          letzt=$(git tag -l 'v[0-9]*' --sort=-v:refname | grep -v -- '-' | head -1)
+          ver=$(sed -n 's/^## \([0-9][0-9.]*\) .*/\1/p' CHANGELOG.md | head -1)
+          # CHANGELOG-Abschnitte von oben bis vor die Version des letzten Releases
+          if [ -n "$letzt" ]; then
+            aenderungen=$(awk -v stop="## ${letzt#v} " 'index($0, stop) == 1 {exit} /^## [0-9]/ {f=1} f' CHANGELOG.md)
+          else
+            aenderungen=$(awk '/^## [0-9]/ { if (n++) exit } n' CHANGELOG.md)
+          fi
+          {
+            echo "**Testversion von \`dev\`** (Firmware ${ver:-?}) · Stand $(date -u '+%d.%m.%Y %H:%M') UTC · Commit [\`${GITHUB_SHA::7}\`](https://github.com/$REPO/commit/$GITHUB_SHA)"
+            echo
+            echo "> Automatisch gebaut aus dem Branch \`dev\`, bei jedem Push neu. Nicht für den Dauerbetrieb gedacht – stabile Version: [neuestes Release](https://github.com/$REPO/releases/latest)."
+            echo "> Die Versionsnummer in der Firmware bleibt ${ver:-die der Dateien}; den genauen Stand zeigt der Commit oben."
+            echo
+            echo "## Änderungen seit ${letzt:-dem letzten Release}"
+            printf '%s\n' "$aenderungen"
+            echo
+            echo "## Commits"
+            if [ -n "$letzt" ]; then git log --no-merges --format='- %s (%h)' "$letzt..HEAD"; else git log --no-merges -20 --format='- %s (%h)'; fi
+            echo
+            echo "**Installieren:** \`…dev-latest.factory.bin\` per [web.esphome.io](https://web.esphome.io) (erstes Mal, USB), danach \`…dev-latest.ota.bin\` per Datei-Upload in der Web-App (Einstellungen → Firmware)."
+          } > notes.md
+          cat notes.md
+          echo "ver=${ver:-dev}" >> "$GITHUB_ENV"
+
+      - name: dev-latest ersetzen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete dev-latest -R "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+          gh release create dev-latest -R "$GITHUB_REPOSITORY" out/* \
+            --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "Testversion (dev) – ${ver} · ${GITHUB_SHA::7}" --notes-file notes.md

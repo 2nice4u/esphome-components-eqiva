@@ -100,6 +100,8 @@ Step by step: [user guide, section 12a](docs/GUIDE.md#12a-switch-to-the-large-fl
 
 **Switch versions:** replace `ref: main` with a tag, e.g. `ref: v3.9.0`, and press **Install**. Pre-releases can be tested
 the same way (e.g. `ref: v3.9.0-test1`) – packages and component always come from the same state.
+**Test builds:** the pre-release [`dev-latest`](https://github.com/2nice4u/esphome-components-eqiva/releases/tag/dev-latest) is rebuilt automatically on every push to `dev`
+(ready-made image, same file names with `dev-latest`). Not for permanent use – it is never offered as an update by the web app.
 **Without loading from GitHub (offline builder):** copy [`examples/eqiva-smart-lock-1-lokal.yaml`](examples/eqiva-smart-lock-1-lokal.yaml) and the
 [`packages/`](packages/) and [`components/`](components/) folders into your ESPHome folder – step by step in the
 [user guide](docs/GUIDE.md#offline-builder-everything-local).
