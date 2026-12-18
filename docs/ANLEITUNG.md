@@ -2,7 +2,7 @@
 
 [English](GUIDE.md) · **Deutsch**
 
-Gilt für Version 3.10.0 (Komponente, Pakete und Web-App mit gleicher Versionsnummer).
+Gilt für Version 3.10.1 (Komponente, Pakete und Web-App mit gleicher Versionsnummer).
 
 Zwei Wege: **fertiges Image** für den ESP32-C3 (ohne ESPHome, alles in der Web-App einstellen) oder **eigener Build** im
 ESPHome Builder (Gerätedatei, Pins und Pakete frei wählbar).

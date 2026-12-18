@@ -1083,6 +1083,14 @@ void EqivaKeyBle::on_lock_state_(uint8_t st) {
     this->publish_(this->last_status_sensor_, iso);
   }
   // Zu/Auf wartet auf den Zustand: im Zielzustand überspringen, sonst jetzt den Befehl senden
+  // Meldet das Schloss "unbekannt" (0, z. B. nach einem nicht zu Ende gefahrenen Lauf bei schwachen Batterien), ist das auch eine
+  // Antwort: nicht überspringen, sondern den Befehl sofort senden (vorher wartete der ESP dafür bis zum Timeout).
+  if (precheck_cmd_ >= 0 && st == 0) {
+    const int cmd = precheck_cmd_;
+    precheck_cmd_ = -1;
+    ESP_LOGI(TAG, "Schloss meldet 'unbekannt' – sende den Befehl ohne weitere Wartezeit");
+    this->send_raw_((CommandType) cmd);
+  }
   if (precheck_cmd_ >= 0 && st >= 2 && st <= 4) {
     const int cmd = precheck_cmd_;
     precheck_cmd_ = -1;
@@ -1138,15 +1146,14 @@ void EqivaKeyBle::on_lock_state_(uint8_t st) {
     }
     uint32_t lock_ms = reaction_cmd_sent_ && now >= reaction_sent_ms_ ? now - reaction_sent_ms_ : 0;
     // Auf Zehntel runden, so dass die Anteile genau die Gesamtzeit ergeben. Ohne Berührung (HA/Web, Zeitplan)
-    // gibt es keinen Fingerprint-Anteil: der Rest (Vorlauf bis der Verbindungsaufbau startet) zählt zur
-    // Verbindung, wenn eine aufgebaut wurde, sonst zum Motor.
+    // gibt es keinen Fingerprint-Anteil: alles vor dem Senden des Befehls zählt zur Verbindung/zum Vorlauf,
+    // nur die Zeit danach zum Motor (3.10.1: vorher landete die Wartezeit ohne Verbindungsaufbau beim Motor).
     auto r10 = [](uint32_t v) { return (v + 50) / 100 * 100; };
     const uint32_t ms_r = std::min<uint32_t>(r10(ms), 65500);
     uint32_t lock_r = std::min(r10(lock_ms), ms_r);
     uint32_t conn_r = r10(conn_ms);
     if (!reaction_touch_) {
-      if (conn_ms > 0) conn_r = ms_r - lock_r;
-      else { conn_r = 0; lock_r = ms_r; }
+      conn_r = ms_r - lock_r;            // alles vor dem Senden des Befehls (Verbindung, Zustandsabfrage) zählt zur Verbindung/Vorlauf
     } else if (conn_r + lock_r > ms_r) {
       conn_r = ms_r - lock_r;
     }
@@ -1232,8 +1239,8 @@ void EqivaKeyBle::ev_tick_() {
   if (ev_pending_ == OPEN && ev_open_unlocked_ && (millis() - ev_open_unlocked_ms_) >= OPEN_NO_OPENED_MS)
     this->ev_success_(4, ev_open_unlocked_ms_, ev_open_unlocked_t_);
   if (ev_pending_ >= 0 && (millis() - ev_pending_at_) > 60000) this->ev_fail_("keine Bestätigung");
-  // Zustand kam nicht binnen 30 s: Befehl trotzdem senden (wie vor 3.8.0)
-  if (precheck_cmd_ >= 0 && (millis() - precheck_at_) > 30000) {
+  // Zustand kam nicht binnen 8 s: Befehl trotzdem senden (wie vor 3.8.0)
+  if (precheck_cmd_ >= 0 && (millis() - precheck_at_) > 8000) {
     const int cmd = precheck_cmd_;
     precheck_cmd_ = -1;
     ESP_LOGW(TAG, "Kein Zustand vom Schloss – sende den Befehl ohne Prüfung");

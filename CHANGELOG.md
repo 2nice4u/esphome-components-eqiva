@@ -24,6 +24,19 @@ Die Nummern bis 1.3.0 wurden nicht ganz nach diesen Regeln vergeben; der Handlun
 dort nur die unter „Handlungsbedarf“ genannten Stellen übernehmen. Pakete, `app.js` und `eqiva_components/`
 werden von allen Schlössern gemeinsam genutzt und einfach ersetzt.
 
+## 3.10.1 – 2026-12-18
+
+**Firmware-Änderung** (Befehls-Vorabfrage) – bitte am Schloss testen.
+
+- **„Auf“/„Zu“ ohne unnötige 30 s Wartezeit.** Vor jedem Befehl fragt der ESP den Schlosszustand ab, wenn er keinen aktuellen hat. Antwortete das
+  Schloss darauf mit „unbekannt“ (typisch nach einem nicht zu Ende gefahrenen Lauf bei schwachen Batterien), wartete der ESP bis zum
+  30-s-Timeout („Kein Zustand vom Schloss – sende den Befehl ohne Prüfung“), obwohl das Schloss geantwortet hatte. Jetzt wird der Befehl
+  bei „unbekannt“ sofort gesendet; kommt gar keine Antwort, nach 8 s statt 30 s. Bei „fährt“ wird weiter abgewartet.
+- **Reaktionszeit einheitlich aufgeteilt:** Alles vor dem Senden des Befehls (Verbindungsaufbau, Zustandsabfrage) zählt zu „Verbindung“,
+  nur die Zeit danach zu „Motor“. Vorher landete dieselbe Wartezeit bei bestehender Verbindung („war verbunden“) fälschlich beim Motor.
+- Hinweis: Fährt das Schloss bei „Auf“ nicht zu Ende (Zustand „unbekannt“, „Nicht ausgeführt“), liegt das meist an zu schwachen Batterien –
+  das Schloss meldet „Batterie schwach“ erst deutlich später.
+
 ## 3.10.0 – 2026-12-16
 
 **Firmware-Änderung** (Speicherformat der Batterie-Zähler) – bitte vor dem Verteilen am Schloss testen.

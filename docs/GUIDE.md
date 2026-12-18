@@ -2,7 +2,7 @@
 
 **English** · [Deutsch](ANLEITUNG.md)
 
-Applies to version 3.10.0 (component, packages and web app share the same version number).
+Applies to version 3.10.1 (component, packages and web app share the same version number).
 
 Two ways: a **ready-made image** for the ESP32-C3 (no ESPHome needed, everything is set up in the web app) or **your own build**
 in the ESPHome Builder (device file, pins and packages freely selectable).
