@@ -1,11 +1,11 @@
-# Testversion "dev-latest": bei jedem Push auf dev das Image bauen und das Pre-Release "dev-latest" ersetzen
+# Testversion (latest dev), Tag "dev-latest": bei jedem Push auf dev das Image bauen und das Pre-Release "dev-latest" ersetzen
 # (fester Tag, steht immer oben, ist nie das "neueste" Release – die Update-Karte der Web-App bleibt beim echten Release).
 #   eqiva-smart-lock-c3-dev-latest.factory.bin  – erstes Flashen per USB (z. B. https://web.esphome.io)
 #   eqiva-smart-lock-c3-dev-latest.ota.bin      – Update per Datei in der Web-App
 # Die Beschreibung entsteht aus den CHANGELOG-Abschnitten seit dem letzten Release und den Commits seit dann.
 # Nie bei Pull Requests. Ein mit GITHUB_TOKEN angelegtes Release löst firmware.yml nicht aus (keine Schleife).
-# Von Hand: Actions → "Testversion dev-latest" → "Run workflow" (Branch dev wählen).
-name: Testversion dev-latest
+# Von Hand: Actions → "Testversion (latest dev)" → "Run workflow" (Branch dev wählen).
+name: Testversion (latest dev)
 
 on:
   push:
@@ -108,7 +108,7 @@ jobs:
             aenderungen=$(awk '/^## [0-9]/ { if (n++) exit } n' CHANGELOG.md)
           fi
           {
-            echo "**Testversion von \`dev\`** (Firmware ${ver:-?}) · Stand $(date -u '+%d.%m.%Y %H:%M') UTC · Commit [\`${GITHUB_SHA::7}\`](https://github.com/$REPO/commit/$GITHUB_SHA)"
+            echo "**Testversion (latest dev)** · Firmware ${ver:-?} · Stand $(date -u '+%d.%m.%Y %H:%M') UTC · Commit [\`${GITHUB_SHA::7}\`](https://github.com/$REPO/commit/$GITHUB_SHA)"
             echo
             echo "> Automatisch gebaut aus dem Branch \`dev\`, bei jedem Push neu. Nicht für den Dauerbetrieb gedacht – stabile Version: [neuestes Release](https://github.com/$REPO/releases/latest)."
             echo "> Die Versionsnummer in der Firmware bleibt ${ver:-die der Dateien}; den genauen Stand zeigt der Commit oben."
@@ -131,4 +131,4 @@ jobs:
           gh release delete dev-latest -R "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
           gh release create dev-latest -R "$GITHUB_REPOSITORY" out/* \
             --prerelease --latest=false --target "$GITHUB_SHA" \
-            --title "Testversion (dev) – ${ver} · ${GITHUB_SHA::7}" --notes-file notes.md
+            --title "Testversion (latest dev) – ${ver} · ${GITHUB_SHA::7}" --notes-file notes.md
