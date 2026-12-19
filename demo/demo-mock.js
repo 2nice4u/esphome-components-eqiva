@@ -24,6 +24,8 @@
   const rnd = (a, b) => a + Math.random() * (b - a);
   const later = (ms, fn) => { const t = setTimeout(() => { timers.delete(t); fn(); }, ms); timers.add(t); return t; };
   const v = (id) => E[id] ? E[id].value : undefined;
+  // Ortszeit ohne Zone wie die Firmware ("2026-12-19T20:22:05"), nicht UTC
+  const isoLocal = (d) => { d = d || new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + hhmm(d) + ':' + pad(d.getSeconds()); };
 
   // ------------------------------------------------------------------ Entitäten
   function setVal(e, x) {
@@ -68,7 +70,7 @@
       else def(id, '');
     }
     const now = new Date(), ago = (min) => hhmm(new Date(now - min * 60000));
-    const iso = (min) => new Date(now - min * 60000).toISOString().slice(0, 19);
+    const iso = (min) => isoLocal(new Date(now - min * 60000));
     const epoch = (min) => Math.floor((now - min * 60000) / 1000);
 
     // Schloss und Verbindung
@@ -199,8 +201,10 @@
         evs.unshift(hhmm() + ' ' + emoji + ' ' + src + ' (' + dec(total) + ' s)'); evs = evs.slice(0, 10); pushEvents();
         push('sensor/Motorläufe', v('sensor/Motorläufe') + 1);
         if (conn) push('sensor/Verbindungsaufbauten', v('sensor/Verbindungsaufbauten') + 1);
-        push('text_sensor/Letzte Statusmeldung', new Date().toISOString().slice(0, 19));
+        push('text_sensor/Letzte Statusmeldung', isoLocal());
         L.busy = false;
+        // Wie das echte Schloss: „Geöffnet“ nur, solange die Falle gezogen ist, danach wieder „auf“
+        if (goal === 'OPENED') later(3000, () => { if (!L.busy && v('text_sensor/Lock Status') === 'OPENED') { push('lock/Schloss', 'UNLOCKED'); push('text_sensor/Lock Status', 'UNLOCKED'); } });
         if (v('select/Energiemodus') === 'Sparsam') later(7000, () => { if (!L.busy) { push('text_sensor/Bluetooth', 'Idle'); push('text_sensor/Lock BLE State', 'IDLE'); } });
       });
     });
@@ -258,7 +262,7 @@
   function press(id, q) {
     switch (id) {
       case 'button/Status abfragen':
-        push('text_sensor/Letzte Statusmeldung', new Date().toISOString().slice(0, 19));
+        push('text_sensor/Letzte Statusmeldung', isoLocal());
         if (v('text_sensor/Lock BLE State') !== 'ESTABLISHED') { push('text_sensor/Bluetooth', 'Verbindungsaufbau'); later(2200, () => { push('text_sensor/Bluetooth', 'Verbunden'); push('text_sensor/Lock BLE State', 'ESTABLISHED'); }); }
         break;
       case 'button/ESP Restart': restart(3500); break;

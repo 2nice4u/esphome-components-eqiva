@@ -33,6 +33,8 @@ werden von allen Schlössern gemeinsam genutzt und einfach ersetzt.
   Gilt nur nach einem echten Fahrversuch, nicht für „Öffnen“, nicht bei unerreichbarem Schloss und nicht, wenn zwischendurch ein anderer Zustand gemeldet wird.
   Das Ereignisprotokoll zeigt „↻ Auf wiederholt (1/1)“. Standard ist **Aus**: Jeder Versuch kostet Batterie.
 - Die Wiederholung zählt zum selben Befehl; die Reaktionszeit wird nur für den ersten Versuch gemessen. Motorläufe der Wiederholung zählen im Batterie-Zähler mit.
+- **Web-App: Öffnen sichtbar unterscheidbar.** Solange das Schloss „Geöffnet“ meldet (Falle gezogen, ein paar Sekunden), sind Schloss und Schrift blau mit „Geöffnet – Falle gezogen“.
+  Meldet es danach wieder „auf“, steht darunter „zuletzt geöffnet HH:MM“ – bis zur nächsten Schlossaktion, höchstens 5 min. Demo: Ablauf wie beim echten Schloss, Zeitstempel in Ortszeit.
 - **Web-App: Rückfrage vor „Öffnen“ bei Türgriff außen = Knauf.** Der erste Tipp färbt den Knopf rot („Wirklich öffnen?“), erst ein zweiter Tipp innerhalb von 5 s öffnet.
   Bei Türklinke (schließt nur auf) bleibt „Öffnen“ ohne Rückfrage. Gilt nur für die Web-App; Home Assistant, Finger und Zeitplan sind unverändert.
 - **Entwicklung:** Neues Pre-Release **„Testversion (latest dev)“** (Tag `dev-latest`, Workflow `dev-latest.yml`): Bei jedem Push auf `dev` wird das fertige Image gebaut und das Pre-Release

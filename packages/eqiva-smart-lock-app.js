@@ -195,7 +195,7 @@
   const LOCK = {
     LOCKED: { label: T('Verriegelt'), cls: 'st-locked', icon: 'lock' },
     UNLOCKED: { label: T('Aufgeschlossen'), cls: 'st-unlocked', icon: 'unlock' },
-    OPENED: { label: T('Geöffnet'), cls: 'st-opened', icon: 'door' },
+    OPENED: { label: T('Geöffnet – Falle gezogen'), cls: 'st-opened', icon: 'door' },
     MOVING: { label: T('Motor läuft …'), cls: 'st-moving', icon: 'spin' },
     UNKNOWN: { label: T('Unbekannt / blockiert'), cls: 'st-unknown', icon: 'alert' }
   };
@@ -599,15 +599,26 @@
     }
     // Schloss: Farbe nach Zustand, Bügel offen bei auf/geöffnet, halb bei unbekannt; beim Motorlauf bleibt er stehen
     // Vor dem ersten echten Zustand (Neuladen): neutral grau und geschlossen, ohne Farbsprung
-    const ls = unpaired ? 'np' : ({ LOCKED: 'lk', UNLOCKED: 'ul', OPENED: 'ul', MOVING: 'mv' }[st] || (st ? 'wr' : 'ld'));
+    const ls = unpaired ? 'np' : ({ LOCKED: 'lk', UNLOCKED: 'ul', OPENED: 'op', MOVING: 'mv' }[st] || (st ? 'wr' : 'ld'));
     const pos = unpaired ? 'half' : st === 'LOCKED' ? 'closed' : (st === 'UNLOCKED' || st === 'OPENED') ? 'open' : (st === 'MOVING' || !st) ? (S.lockPos || 'closed') : 'half';
     const short = unpaired ? T('Bitte zuerst koppeln') : st === 'MOVING' ? T('Befehl wird ausgeführt') : st === 'UNKNOWN' ? T('Einmal Zu oder Auf drücken') : '';
     const long = st === 'UNKNOWN' && !unpaired ? T('Position unbekannt – z. B. nach dem Pairing, einer halben Drehung oder wenn der Riegel klemmt.') :
       (sub && !short ? sub : '');
     const lbl = st === 'UNKNOWN' && !unpaired ? T('Unbekannt') : L.label.replace(/ …$/, '');
+    // Nach dem Öffnen meldet das Schloss nach ein paar Sekunden wieder „auf“: kleiner Hinweis, bis zur nächsten
+    // Schlossaktion oder höchstens 5 min (Zeit aus dem obersten Zu/Auf/Öffnen-Ereignis)
+    let opened = '';
+    if (st === 'UNLOCKED' && !unpaired) {
+      const ev = events().find((e) => /^(locked|unlocked|opened)$/.test(e.kind));
+      if (ev && ev.kind === 'opened' && ev.time && !ev.day) {
+        const now = new Date(), hm = ev.time.split(':');
+        const ago = ((now.getHours() * 60 + now.getMinutes()) - (+hm[0] * 60 + +hm[1]) + 1440) % 1440;
+        if (ago < 5) opened = '<p class="hopen">' + icon('door', 14) + T('zuletzt geöffnet {0}', ev.time) + '</p>';
+      }
+    }
     const hero = card(
       stand + lockArt(ls, pos) +
-      '<div class="nlbl s-' + ls + '"><b>' + esc(lbl) + '</b>' + (short ? '<small>' + esc(short) + '</small>' : '') + '</div>' +
+      '<div class="nlbl s-' + ls + '"><b>' + esc(lbl) + '</b>' + (short ? '<small>' + esc(short) + '</small>' : '') + '</div>' + opened +
       (long ? '<p class="hnote">' + esc(long) + '</p>' : '') +
       (unpaired ? '' : '<div class="hacts">' +
         btn('lock', icon('lockF', 20) + T('Zu'), 'hp zu' + (st === 'LOCKED' ? ' on' : '')) +
@@ -1848,7 +1859,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
 #eqa .nlock .nlg{opacity:var(--nglow);animation:eqnglow 2.2s ease-in-out infinite;animation-delay:var(--ph,0ms);will-change:opacity}
 #eqa .nlock .nlq{position:absolute;left:0;top:0;width:300px;height:254px;transform-origin:0 0;transform:scale(var(--k,1));pointer-events:none}
 #eqa .nlock .nlq i{position:absolute;left:0;top:0;height:2.6px;border-radius:2px;background:var(--npulse);box-shadow:0 0 5px 1px var(--npulse);will-change:transform,opacity;animation:2.6s linear infinite both}
-#eqa .s-ul{color:var(--su)}#eqa .s-mv{color:#D97706}#eqa .s-wr{color:#CA8A04}#eqa .s-np,#eqa .s-ld{color:#9CA3AF}
+#eqa .s-ul{color:var(--su)}#eqa .s-op{color:var(--op)}#eqa .s-mv{color:#D97706}#eqa .s-wr{color:#CA8A04}#eqa .s-np,#eqa .s-ld{color:#9CA3AF}
 #eqa .nlock .ne{filter:var(--nfilt)}
 #eqa .nlock .ncore{fill:currentColor}
 #eqa .nlock .ntr{fill:none;stroke-linecap:round;stroke-linejoin:round}
@@ -1865,7 +1876,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
 /* Animationen je Gerät (Einstellung): langsam ≈ ⅓ Tempo, aus = keine Impulse/kein Leuchten */
 #eqa.an-slow .nlock .nlq i{animation-duration:7.8s}#eqa.an-slow .nlock.s-mv .nlq i{animation-duration:3.9s}#eqa.an-slow .nlock .nlg{animation-duration:6.6s}
 #eqa.an-off .nlock .nlq,#eqa.an-idle .nlock .nlq{display:none}#eqa.an-off .nlock .nlq i,#eqa.an-idle .nlock .nlq i{animation:none}#eqa.an-off .nlock .nlg,#eqa.an-idle .nlock .nlg{animation:none}
-#eqa .nlbl{text-align:center;color:var(--sl);margin:2px 0 4px}#eqa .nlbl.s-ul{color:var(--su)}#eqa .nlbl.s-mv{color:#D97706}#eqa .nlbl.s-wr{color:#CA8A04}#eqa .nlbl.s-np,#eqa .nlbl.s-ld{color:#9CA3AF}
+#eqa .nlbl{text-align:center;color:var(--sl);margin:2px 0 4px}#eqa .nlbl.s-ul{color:var(--su)}#eqa .nlbl.s-op{color:var(--op)}#eqa .hopen{display:flex;align-items:center;justify-content:center;gap:5px;margin:-2px 0 6px;font:600 13px system-ui,sans-serif;color:var(--op)}#eqa .nlbl.s-mv{color:#D97706}#eqa .nlbl.s-wr{color:#CA8A04}#eqa .nlbl.s-np,#eqa .nlbl.s-ld{color:#9CA3AF}
 #eqa .nlbl b{display:block;font-size:26px;font-weight:800;letter-spacing:-.01em}#eqa .nlbl small{display:block;font-size:13px;color:var(--muted);margin-top:2px}
 #eqa .hstand{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:2px}
 #eqa .hchip{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:8px;font-size:13px;font-weight:600;background:var(--soft);color:var(--fg)}
@@ -2262,6 +2273,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Geöffnet": "Opened",
       "Geöffnet · ": "Opened · ",
       "Geöffnet · von Hand": "Opened · by hand",
+      "Geöffnet – Falle gezogen": "Opened – latch pulled",
       "groß (1984 KB)": "large (1984 KB)",
       "Groß-/Kleinschreibung beachten. Bei eigenen Builds mit WLAN in der YAML gilt das neue WLAN bis zum nächsten Install mit geänderter Konfiguration – dauerhaft in der <code>secrets.yaml</code> ändern.": "Mind upper/lower case. With own builds that have WiFi in the YAML, the new WiFi applies until the next install with a changed configuration – change it permanently in <code>secrets.yaml</code>.",
       "Groß-/Kleinschreibung beachten. Nach „Speichern“ startet der ESP neu und verbindet sich mit diesem WLAN.": "Mind upper/lower case. After “Save” the ESP restarts and connects to this WiFi.",
@@ -2590,6 +2602,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Zugang steht fest in der YAML – dort ändern": "Access is fixed in the YAML – change it there",
       "Zugang und WLAN": "Access and WiFi",
       "Zugeordnet: {0}": "Assigned: {0}",
+      "zuletzt geöffnet {0}": "last opened {0}",
       "Zuordnen": "Assign",
       "Zuordnen …": "Assign …",
       "Zuordnung wird geladen …": "Loading assignment …",
