@@ -704,15 +704,18 @@
   // Eine Zeile pro Person (zugeklappt); aufgeklappt mit Fingern, Zugangszeiten und Knöpfen
   function personRow(p, accOk) {
     const open = S.fpOpen === p.name, a = p.acc || { blocked: false, wins: [] };
-    const st = a.blocked ? [T('gesperrt'), 'pbl'] : a.wins.length ? [T('Zeitfenster'), 'ptm'] : [T('immer'), 'pok'];
-    const sub = T('{0} Finger', p.fingers.length), wl = a.wins.length && !a.blocked ? a.wins.map((w) => '<span>' + esc(winTxt(w, true)) + '</span>').join(' · ') : '';
+    // Zustand: Farbe des Kürzels + zweite Zeile (darf immer / gesperrt / Zeitfenster)
+    const stc = !accOk ? '' : a.blocked ? ' avbl' : a.wins.length ? ' avtm' : '';
+    const line = !accOk ? '' : a.blocked ? '<span class="pl pbl">' + T('gesperrt') + '</span>' :
+      a.wins.length ? '<span class="pl pwin">' + icon('clock', 12) + a.wins.map((w) => '<span>' + esc(winTxt(w, true)) + '</span>').join(' · ') + '</span>' :
+      '<span class="pl pok">' + T('darf immer') + '</span>';
     const ck = 'pb:' + p.name, asking = S.confirm === ck;
     const lk = !accOk ? '' : '<button type="button" class="plk' + (asking ? (a.blocked ? ' cfok' : ' cfbl') : a.blocked ? ' on' : '') + '" data-a="p-block" data-x="' + esc(p.name) + '" aria-label="' +
       esc(a.blocked ? T('{0} freigeben', p.name) : T('{0} sperren', p.name)) + '">' +
       (asking ? (a.blocked ? T('Wirklich freigeben?') : T('Wirklich sperren?')) : icon(a.blocked ? 'lock' : 'unlock', 18)) + '</button>';
     let h = '<div class="prow' + (open ? ' open' : '') + '"><button type="button" class="phd" data-a="p-open" data-x="' + esc(p.name) + '" aria-expanded="' + open + '">' +
-      '<span class="av">' + esc(p.name.slice(0, 2)) + '</span><span class="pn"><b>' + esc(p.name) + '</b><span class="muted">' + esc(sub) + '</span>' + (wl ? '<span class="pwin">' + icon('clock', 12) + wl + '</span>' : '') + '</span>' +
-      (accOk ? '<span class="pst ' + st[1] + '">' + st[0] + '</span>' : '') + '</button>' + lk +
+      '<span class="av' + stc + '">' + (a.blocked && accOk ? icon('lock', 16) : esc(p.name.slice(0, 2))) + '</span><span class="pn"><span class="pnl"><b>' + esc(p.name) + '</b><span class="pcnt">' +
+      esc(T('{0} Finger', p.fingers.length)) + '</span></span>' + line + '</span></button>' + lk +
       '<button type="button" class="pcv" data-a="p-open" data-x="' + esc(p.name) + '" aria-label="' + esc(open ? T('Zuklappen') : T('Aufklappen')) + '">' + icon('chev', 18) + '</button></div>';
     if (open) {
       h += '<div class="pexp"><span class="lbl">' + T('Finger') + '</span><div class="chips">' + p.fingers.map((f) =>
@@ -2039,8 +2042,10 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
 #eqa .person{display:flex;flex-direction:column;gap:10px}
 #eqa .plist{padding:0;overflow:hidden}#eqa .prow{display:flex;align-items:center;gap:6px;padding:6px 8px 6px 0;border-top:1px solid var(--line)}#eqa .plist>.prow:first-child{border-top:0}
 #eqa .phd{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:6px 4px 6px 14px;border:0;background:none;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
-#eqa .phd .av{width:36px;height:36px;font-size:13px}#eqa .phd .pn b{font-size:15px}#eqa .phd .pn .muted{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#eqa .pwin{font-size:12px;color:var(--op);line-height:1.35}#eqa .pwin svg{vertical-align:-1px;margin-right:3px}#eqa .pwin span{white-space:nowrap}
-#eqa .pst{flex:none;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700}#eqa .pok{background:var(--lkb);color:var(--lk)}#eqa .ptm{background:var(--opb);color:var(--op)}#eqa .pbl{background:var(--ulb);color:var(--ul)}
+#eqa .phd .av{width:40px;height:40px;font-size:14px}#eqa .phd .av.avbl{background:var(--ulb);color:var(--ul)}#eqa .phd .av.avtm{box-shadow:0 0 0 2px var(--op)}
+#eqa .pnl{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;min-width:0}#eqa .phd .pnl b{font-size:18px;line-height:1.25;overflow-wrap:anywhere}
+#eqa .pcnt{font-size:12px;color:var(--muted);background:var(--soft);border-radius:999px;padding:0 7px;white-space:nowrap}#eqa .prow.open .pcnt{background:var(--card)}
+#eqa .pl{font-size:12px;line-height:1.4;font-weight:600}#eqa .pl.pok{color:var(--lk)}#eqa .pl.pbl{color:var(--ul)}#eqa .pwin{font-size:12px;color:var(--op);line-height:1.35}#eqa .pwin svg{vertical-align:-1px;margin-right:3px}#eqa .pwin span{white-space:nowrap}
 #eqa .plk{flex:none;min-width:40px;height:40px;padding:0 10px;border:1px solid var(--bline);border-radius:999px;background:var(--card);color:var(--muted);display:inline-flex;align-items:center;justify-content:center;font:700 12px system-ui,sans-serif;cursor:pointer}
 #eqa .plk.on{background:var(--ul);border-color:var(--ul);color:#fff}#eqa .plk.cfbl{background:#B91C1C;border-color:#B91C1C;color:#fff}#eqa .plk.cfok{background:#15803D;border-color:#15803D;color:#fff}
 #eqa .pcv{flex:none;width:36px;height:40px;border:0;background:none;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}#eqa .prow.open .pcv svg{transform:rotate(180deg)}
@@ -2300,6 +2305,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "BLE-Einstellungen von Hand und Log-Stufe: Expertenansicht (ESPHome-Tabelle, braucht Internet).": "Manual BLE settings and log level: expert view (ESPHome table, needs internet).",
       "Card Key eintragen": "Enter card key",
       "Dann sofort „Pairing starten“ drücken (der Pairing-Modus endet nach kurzer Zeit).": "Then press “Start pairing” right away (pairing mode ends after a short time).",
+      "darf immer": "always allowed",
       "Darstellung": "Theme",
       "Darstellung auf diesem Gerät": "Display on this device",
       "Darstellung automatisch": "Theme automatic",
