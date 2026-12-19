@@ -37,8 +37,12 @@ werden von allen Schlössern gemeinsam genutzt und einfach ersetzt.
   und bekommt bis zu 4 Zeitfenster (Wochentage + von/bis, nicht über Mitternacht). Außerhalb der Zeitfenster sind nur Zuschließen und die Klingel erlaubt –
   „Umschalten“ schließt dann zu, wenn das Schloss offen ist. Ohne gültige Uhrzeit (weder Internet-Zeit noch Home Assistant) werden Personen mit Zeitfenster abgewiesen.
   Abgewiesen wird mit lila Blinken und Ereignis „⛔ Name (Person gesperrt / außerhalb der Zugangszeit / keine gültige Uhrzeit)“.
-  Gespeichert im ESP und über den Namen gekoppelt (Umbenennen zieht mit), nicht im Notizspeicher des Sensors. Neue Entität „Fingerprint Zugang setzen“ (in HA standardmäßig aus),
-  die Zuordnung „Fingerprint Zuordnung“ hat ein 5. Feld mit dem Zugang.
+  Gespeichert im ESP und über den Namen gekoppelt (Umbenennen zieht mit), nicht im Notizspeicher des Sensors.
+- **Neu: eigenständige Personenliste (Grundlage für PIN und Karten).** Personen gibt es jetzt auch ohne Finger; Liste, Zugang und Finger-Zuordnung liegen
+  im Kernpaket (gleiche gespeicherte Werte, keine Übernahme nötig). Eine Person bleibt bestehen, wenn ihr letzter Finger gelöscht wird, und wird
+  ausdrücklich gelöscht (nur ohne Finger). „Alle Finger löschen“ lässt die Personen stehen; beim Laden aus dem Sensor werden Personen gleichen Namens
+  zusammengeführt statt ersetzt. Neue Entitäten „Person verwalten“ (anlegen, löschen, sperren, Zeitfenster) und Text-Sensor „Personen“
+  (beide in HA standardmäßig aus). Web-App: Reiter „Personen“ mit „+ Person“, Fingerprint-Bereich darunter; auch ohne angeschlossenen Sensor nutzbar.
 - **Web-App: Sprache „Automatisch (…)“.** Neue Grundeinstellung, folgt der Browsersprache (in Klammern die erkannte Sprache). Wer einmal Deutsch oder English gewählt hat, kommt damit zur Browsersprache zurück.
 - **Web-App: Personenliste neu.** Zugeklappte Zeilen mit großem Namen und Fingeranzahl, darunter der Zustand (darf immer / Zeitfenster / gesperrt, dazu Farbe des Kürzels); aufgeklappt Finger, Zugangszeiten
   und Knöpfe „Zeitfenster“, „+ Finger“ (Anlernen mit vorausgewählter Person) und „Umbenennen“. Beim Anlernen sind schon gespeicherte Finger ausgegraut mit Haken;

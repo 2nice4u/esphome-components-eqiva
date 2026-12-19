@@ -345,14 +345,17 @@
   }
 
   // "FP2|Namen|Platz:PHFA,…|ohne Zuordnung" -> Personen mit Fingern
+  // Personen ("P1|Name0,Name1,…|Zugang", Kernpaket ab 3.11.0) und Finger ("FP2|Namen|Platz:PHFA,…|ohne Zuordnung").
+  // Die Personennummer ist in beiden gleich. Ohne Personen-Sensor (ältere Firmware): Personen aus der Finger-Zuordnung.
+  const fpOn = () => has('text_sensor/Fingerprint: Letzte Aktion') && !fpOff();
   function fpData() {
-    const raw = txt('text_sensor/Fingerprint Zuordnung');
-    const res = { persons: [], unmapped: [], count: 0, bytes: 0, ok: false };
-    if (!raw || !/^FP[12]\|/.test(raw)) return res;
-    const parts = raw.split('|');
-    const names = parts[1] ? parts[1].split(',') : [];
-    res.bytes = (parts[0] + '|' + parts[1] + '|' + (parts[2] || '')).length + 1;
-    const per = names.map((n, i) => ({ idx: i, name: n, fingers: [] }));
+    const raw = txt('text_sensor/Fingerprint Zuordnung'), praw = txt('text_sensor/Personen');
+    const res = { persons: [], unmapped: [], count: 0, bytes: 0, ok: false, fp: fpOn() && /^FP[12]\|/.test(raw || ''), map: /^FP[12]\|/.test(raw || ''), indep: /^P1\|/.test(praw || '') };
+    const parts = res.map ? raw.split('|') : [];   // Finger auch bei abgeschaltetem Sensor kennen (Löschen einer Person)
+    const pp = res.indep ? praw.split('|') : [];
+    const names = res.indep ? (pp[1] ? pp[1].split(',') : []) : (parts[1] ? parts[1].split(',') : []);
+    if (res.fp) res.bytes = (parts[0] + '|' + parts[1] + '|' + (parts[2] || '')).length + 1;
+    const per = names.map((n, i) => ({ idx: i, name: n, fingers: [], acc: { blocked: false, wins: [] } }));
     (parts[2] || '').split(',').filter(Boolean).forEach((t) => {
       const m = t.match(/^(\d+):([0-9A-F])([LR])(\d)(\d)$/);
       if (!m) return;
@@ -361,12 +364,11 @@
       p.fingers.push({ slot: +m[1], hand: m[3] === 'R' ? 1 : 0, finger: +m[4], action: +m[5] });
       res.count++;
     });
-    res.persons = per.filter((p) => p.name && p.fingers.length);
+    res.persons = per.filter((p) => p.name && (res.indep || p.fingers.length));
     res.persons.forEach((p) => p.fingers.sort((a, b) => b.hand - a.hand || a.finger - b.finger));
     res.unmapped = (parts[3] || '').split(',').filter(Boolean).map(Number);
-    // Zugang (ab 3.11.0): "<Person hex>:<gesperrt>:<Tage hex>.<von>.<bis>/…", Personen durch Komma
-    per.forEach((p) => { p.acc = { blocked: false, wins: [] }; });
-    (parts[4] || '').split(',').filter(Boolean).forEach((t) => {
+    // Zugang: "<Person hex>:<gesperrt>:<Tage hex>.<von>.<bis>/…", Personen durch Komma
+    (pp[2] || '').split(',').filter(Boolean).forEach((t) => {
       const m = t.match(/^([0-9A-F]):([01]):?(.*)$/);
       const p = m && per[parseInt(m[1], 16)];
       if (!p) return;
@@ -376,8 +378,10 @@
         return { mask: parseInt(v[0], 16), from: +v[1], to: +v[2] };
       }).filter((w) => w.mask > 0 && w.to > w.from);
     });
-    res.accOk = parts.length > 4;   // Firmware kennt Zugangszeiten
-    res.ok = true;
+    res.accOk = res.indep;   // Firmware mit eigenständigen Personen und Zugang
+    res.free = 16 - names.filter(Boolean).length;
+    if (!res.fp) res.unmapped = [];
+    res.ok = res.indep || res.fp;
     return res;
   }
 
@@ -416,6 +420,7 @@
     door: '<path d="M6 21V4h12v17"/><path d="M3 21h18"/><path d="M14 12h.5"/>',
     lockF: '<rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
     chev: '<path d="m6 9 6 6 6-6"/>',
+    users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     spin: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/>',
     alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v4"/><path d="M12 17v.5"/>',
@@ -702,7 +707,7 @@
   }
   const winTxt = (w, short) => daysTxt(w.mask) + ' ' + hm(w.from, short) + '–' + hm(w.to, short);
   // Eine Zeile pro Person (zugeklappt); aufgeklappt mit Fingern, Zugangszeiten und Knöpfen
-  function personRow(p, accOk) {
+  function personRow(p, accOk, fp) {
     const open = S.fpOpen === p.name, a = p.acc || { blocked: false, wins: [] };
     // Zustand: Farbe des Kürzels + zweite Zeile (darf immer / gesperrt / Zeitfenster)
     const stc = !accOk ? '' : a.blocked ? ' avbl' : a.wins.length ? ' avtm' : '';
@@ -714,17 +719,20 @@
       esc(a.blocked ? T('{0} freigeben', p.name) : T('{0} sperren', p.name)) + '">' +
       (asking ? (a.blocked ? T('Wirklich freigeben?') : T('Wirklich sperren?')) : icon(a.blocked ? 'lock' : 'unlock', 18)) + '</button>';
     let h = '<div class="prow' + (open ? ' open' : '') + '"><button type="button" class="phd" data-a="p-open" data-x="' + esc(p.name) + '" aria-expanded="' + open + '">' +
-      '<span class="av' + stc + '">' + (a.blocked && accOk ? icon('lock', 16) : esc(p.name.slice(0, 2))) + '</span><span class="pn"><span class="pnl"><b>' + esc(p.name) + '</b><span class="pcnt">' +
-      esc(T('{0} Finger', p.fingers.length)) + '</span></span>' + line + '</span></button>' + lk +
+      '<span class="av' + stc + '">' + (a.blocked && accOk ? icon('lock', 16) : esc(p.name.slice(0, 2))) + '</span><span class="pn"><span class="pnl"><b>' + esc(p.name) + '</b>' + (fp ? '<span class="pcnt">' : '<span hidden>') +
+      esc(fp ? T('{0} Finger', p.fingers.length) : '') + '</span></span>' + line + '</span></button>' + lk +
       '<button type="button" class="pcv" data-a="p-open" data-x="' + esc(p.name) + '" aria-label="' + esc(open ? T('Zuklappen') : T('Aufklappen')) + '">' + icon('chev', 18) + '</button></div>';
     if (open) {
-      h += '<div class="pexp"><span class="lbl">' + T('Finger') + '</span><div class="chips">' + p.fingers.map((f) =>
+      const asking2 = S.confirm === 'pdel:' + p.name;
+      h += '<div class="pexp">' + (!fp ? '' : '<span class="lbl">' + T('Finger') + '</span>' + (p.fingers.length ? '' : '<p class="muted small">' + T('Noch keine Finger angelernt.') + '</p>') + '<div class="chips">' + p.fingers.map((f) =>
         '<button type="button" class="chip" data-a="sheet-finger" data-x="' + esc(p.name + '|' + f.hand + '|' + f.finger + '|' + f.action + '|' + f.slot) + '">' +
-        '<b>' + (f.hand ? T('R-') : T('L-')) + FSHORT_L[f.finger] + '</b><span class="badge a' + f.action + '">' + ACT_L[f.action] + '</span><span class="muted">#' + f.slot + '</span></button>').join('') + '</div>' +
+        '<b>' + (f.hand ? T('R-') : T('L-')) + FSHORT_L[f.finger] + '</b><span class="badge a' + f.action + '">' + ACT_L[f.action] + '</span><span class="muted">#' + f.slot + '</span></button>').join('') + '</div>') +
         (accOk ? '<span class="lbl">' + T('Zugangszeiten') + '</span>' + (a.wins.length ? '<ul class="wins">' + a.wins.map((w) => '<li>' + icon('clock', 14) + esc(winTxt(w)) + '</li>').join('') + '</ul>' :
-          '<p class="muted small">' + T('Keine – darf immer.') + '</p>') + (a.blocked ? '<p class="note">' + T('Person ist gesperrt – kein Finger dieser Person öffnet, bis sie freigegeben wird.') + '</p>' : '') : '') +
+          '<p class="muted small">' + T('Keine – darf immer.') + '</p>') + (a.blocked ? '<p class="note">' + T('Person ist gesperrt – sie kann nicht öffnen, bis sie freigegeben wird.') + '</p>' : '') : '') +
         '<div class="pacts">' + (accOk ? btn('sheet-acc', icon('clock', 16) + T('Zeitfenster'), 'b sm', p.name) : '') +
-        btn('p-addfinger', icon('plus', 16) + T('Finger'), 'b sm', p.name) + btn('sheet-person', icon('edit', 16) + T('Umbenennen'), 'b sm', p.name) + '</div></div>';
+        (fp ? btn('p-addfinger', icon('plus', 16) + T('Finger'), 'b sm', p.name) : '') +
+        (has('button/Person umbenennen') ? btn('sheet-person', icon('edit', 16) + T('Umbenennen'), 'b sm', p.name) : '') +
+        (accOk && !p.fingers.length ? btn('p-del', icon('trash', 16) + (asking2 ? T('Wirklich löschen?') : T('Löschen')), 'b sm' + (asking2 ? ' danger' : ''), p.name) : '') + '</div></div>';
     }
     return h;
   }
@@ -733,17 +741,20 @@
     if (S.wiz) return viewWizard();
     const d = fpData();
     let h = '';
-    if (on('binary_sensor/Fingerprint gesperrt')) h += card('<div class="rowx"><span>' + T('<b>Fingerprint gesperrt</b> – zu viele Fehlversuche') + '</span>' + btn('press', T('Aufheben'), 'b sm', 'button/Fingerprint Sperre aufheben') + '</div>', 'warnc');
-    h += '<div class="headrow"><div><h2>' + T('Personen &amp; Finger') + '</h2><span class="muted">' + (d.ok ? T('{0} Finger · noch ca. {1} möglich', d.count, Math.max(0, Math.floor((512 - d.bytes) / 8))) : T('Zuordnung wird geladen …')) + '</span></div>' +
-      btn('wiz', T('+ Anlernen'), 'b pri') + '</div>';
-    if (d.ok && !d.persons.length && !d.unmapped.length) h += card('<p class="muted">' + T('Noch keine Finger angelernt. Mit „+ Anlernen“ geht es los.') + '</p>');
-    if (d.persons.length) h += '<div class="card plist">' + d.persons.map((p) => personRow(p, d.accOk)).join('') + '</div>';
-    if (d.unmapped.length) {
-      h += card('<h3>' + T('Im Sensor ohne Zuordnung') + '</h3><p class="muted">' + T('Abdrücke, zu denen keine Person gespeichert ist.') + '</p><div class="chips">' +
-        d.unmapped.map((s) => '<button type="button" class="chip" data-a="sheet-slot" data-x="' + s + '"><b>' + T('Platz {0}', s) + '</b></button>').join('') + '</div>');
+    if (d.fp && on('binary_sensor/Fingerprint gesperrt')) h += card('<div class="rowx"><span>' + T('<b>Fingerprint gesperrt</b> – zu viele Fehlversuche') + '</span>' + btn('press', T('Aufheben'), 'b sm', 'button/Fingerprint Sperre aufheben') + '</div>', 'warnc');
+    const sub = !d.ok ? T('Wird geladen …') : T('{0} Personen', d.persons.length) + (d.fp ? ' · ' + T('{0} Finger · noch ca. {1} möglich', d.count, Math.max(0, Math.floor((512 - d.bytes) / 8))) : '');
+    h += '<div class="headrow"><div><h2>' + T('Personen') + '</h2><span class="muted">' + esc(sub) + '</span></div>' +
+      (d.accOk ? btn('sheet-newp', T('+ Person'), 'b pri') : d.fp ? btn('wiz', T('+ Anlernen'), 'b pri') : '') + '</div>';
+    if (d.ok && !d.persons.length) h += card('<p class="muted">' + (d.accOk ? T('Noch keine Personen. Mit „+ Person“ geht es los – danach Finger zuordnen.') : T('Noch keine Finger angelernt. Mit „+ Anlernen“ geht es los.')) + '</p>');
+    if (d.persons.length) h += '<div class="card plist">' + d.persons.map((p) => personRow(p, d.accOk, d.fp)).join('') + '</div>';
+    if (d.fp) {
+      let f = '<div class="rowx"><h3>' + T('Fingerprint') + '</h3>' + (d.accOk ? btn('wiz', icon('plus', 16) + T('Finger anlernen'), 'b sm') : '') + '</div>';
+      if (d.unmapped.length) f += '<span class="lbl">' + T('Im Sensor ohne Zuordnung') + '</span><p class="muted small">' + T('Abdrücke, zu denen keine Person gespeichert ist.') + '</p><div class="chips">' +
+        d.unmapped.map((s) => '<button type="button" class="chip" data-a="sheet-slot" data-x="' + s + '"><b>' + T('Platz {0}', s) + '</b></button>').join('') + '</div>';
+      f += '<span class="lbl">' + T('Letzte Aktion') + '</span><p class="la">' + esc(TF(txt('text_sensor/Fingerprint: Letzte Aktion', '–'))) + '</p>';
+      if (has('switch/Fingerprint aktiv')) f += toggle('switch/Fingerprint aktiv', T('Fingerprint aktiv'));
+      h += card(f, 'fpcard');
     }
-    if (has('text_sensor/Fingerprint: Letzte Aktion')) h += card('<span class="lbl">' + T('Letzte Aktion') + '</span><p class="la">' + esc(TF(txt('text_sensor/Fingerprint: Letzte Aktion', '–'))) + '</p>');
-    if (has('switch/Fingerprint aktiv')) h += card(toggle('switch/Fingerprint aktiv', T('Fingerprint aktiv')));
     return h;
   }
 
@@ -838,6 +849,13 @@
         '<div class="foot">' + btn('p-rename', T(/existiert bereits/.test(txt('text_sensor/Fingerprint: Letzte Aktion')) ? 'Zusammenführen bestätigen' : 'Umbenennen'), 'b pri') + '</div>';
     } else if (s.type === 'sched') {
       h = sheetSched(s);
+    } else if (s.type === 'newp') {
+      const n = (s.name || '').trim(), d = fpData();
+      const err = !n ? '' : /[,|]/.test(n) ? T('Komma und | sind nicht erlaubt.') : d.persons.some((p) => p.name === n) ? T('Diese Person gibt es schon.') : d.free <= 0 ? T('Schon 16 Personen – zuerst eine löschen.') : '';
+      h = '<h2>' + T('Neue Person') + '</h2><p class="muted">' + T('Danach kannst du ihr Finger zuordnen und Zugangszeiten festlegen.') + '</p>' +
+        '<label class="fld"><span class="lbl">' + T('Name (max. 15 Zeichen)') + '</span><input type="text" maxlength="15" data-c="np-name" data-k="np-name" value="' + esc(s.name || '') + '" placeholder="' + T('z. B. Putzfrau') + '"></label>' +
+        (err ? '<p class="note">' + err + '</p>' : '') +
+        '<div class="foot"><button type="button" class="b pri" data-a="np-save">' + T('Anlegen') + '</button></div>';
     } else if (s.type === 'acc') {
       h = sheetAcc(s);
     } else if (s.type === 'slot') {
@@ -1514,7 +1532,8 @@
   // ---------------------------------------------------------------- Gesamtseite
   function tabs() {
     const t = [['start', 'lock', T('Schloss')]];
-    if (has('text_sensor/Fingerprint: Letzte Aktion') && !fpOff()) t.push(['finger', 'finger', 'Fingerprint']);
+    if (has('text_sensor/Personen')) t.push(['finger', 'users', T('Personen')]);
+    else if (has('text_sensor/Fingerprint: Letzte Aktion') && !fpOff()) t.push(['finger', 'finger', 'Fingerprint']);
     if (has('text/Zeitplan 1')) t.push(['plan', 'clock', T('Zeitplan')]);
     t.push(['more', 'sliders', T('Einstellungen')]);
     return t;
@@ -1625,7 +1644,7 @@
     const b = e.target.closest('[data-a]');
     if (!b || !root.contains(b) || b.disabled) return;
     const a = b.dataset.a, x = b.dataset.x, w = S.wiz;
-    if (!/^(ask-del|ask-slot|f-delete|s-delete|ask-restart|restart|ask-unpair|unpair|open|p-block)$/.test(a)) S.confirm = '';
+    if (!/^(ask-del|ask-slot|f-delete|s-delete|ask-restart|restart|ask-unpair|unpair|open|p-block|p-del)$/.test(a)) S.confirm = '';
     switch (a) {
       case 'tab': S.tab = x; S.sheet = null; root.scrollTop = 0; break;
       case 'lock': return run([['lock/Schloss', 'lock']]);
@@ -1806,6 +1825,23 @@
       case 'sheet-finger': { const v = x.split('|'); S.sheet = { type: 'finger', person: v[0], hand: +v[1], finger: +v[2], action: +v[3], slot: +v[4] }; break; }
       case 'sheet-person': S.sheet = { type: 'person', person: x, newName: '' }; break;
       case 'p-open': S.fpOpen = S.fpOpen === x ? '' : x; break;
+      case 'sheet-newp': S.sheet = { type: 'newp', name: '' }; break;
+      case 'np-save': {
+        const n = (S.sheet.name || '').trim(), d = fpData();
+        if (!n || /[,|]/.test(n) || d.persons.some((p) => p.name === n) || d.free <= 0) { toast(T('Bitte den Namen prüfen')); return; }
+        S.sheet = null; S.fpOpen = n;
+        return run([['text/Person verwalten', 'set', { value: n + '|neu' }]], T('{0} angelegt', n));
+      }
+      case 'p-del': {
+        const ck = 'pdel:' + x;
+        if (S.confirm !== ck) {
+          S.confirm = ck; clearTimeout(S.pbT);
+          S.pbT = setTimeout(() => { if (S.confirm === ck) { S.confirm = ''; draw(); } }, 5000);
+          break;
+        }
+        S.confirm = ''; clearTimeout(S.pbT); S.fpOpen = '';
+        return run([['text/Person verwalten', 'set', { value: x + '|loeschen' }]], T('{0} gelöscht', x));
+      }
       case 'p-block': {
         const p = fpData().persons.find((q) => q.name === x);
         if (!p) return;
@@ -1817,7 +1853,7 @@
         }
         S.confirm = ''; clearTimeout(S.pbT);
         const bl = !(p.acc && p.acc.blocked);
-        return run([['text/Fingerprint Zugang setzen', 'set', { value: x + '|b|' + (bl ? 1 : 0) }]], bl ? T('{0} gesperrt', x) : T('{0} freigegeben', x));
+        return run([['text/Person verwalten', 'set', { value: x + '|b|' + (bl ? 1 : 0) }]], bl ? T('{0} gesperrt', x) : T('{0} freigegeben', x));
       }
       case 'p-addfinger': S.wiz = { mode: 'enroll', step: 2, person: x, hand: 1, finger: 0, action: 1 }; {
         const p = fpData().persons.find((q) => q.name === x);   // ersten freien Finger vorschlagen
@@ -1838,7 +1874,7 @@
         if (s.wins.some((w) => !w.mask || !(w.to > w.from))) { toast(T('Bitte die markierten Zeitfenster prüfen')); return; }
         S.sheet = null;
         const v = s.wins.map((w) => w.mask.toString(16).toUpperCase().padStart(2, '0') + '.' + w.from + '.' + w.to).join(';');
-        return run([['text/Fingerprint Zugang setzen', 'set', { value: s.person + '|z|' + v }]], s.wins.length ? T('Zugangszeiten gespeichert') : T('Zugangszeiten gelöscht – darf immer'));
+        return run([['text/Person verwalten', 'set', { value: s.person + '|z|' + v }]], s.wins.length ? T('Zugangszeiten gespeichert') : T('Zugangszeiten gelöscht – darf immer'));
       }
       case 'sheet-slot': S.sheet = { type: 'slot', slot: +x }; break;
       case 'f-action': { const s = S.sheet; s.action = +x; return run(fpSetup(s.person, s.hand, s.finger, s.action).concat([['button/Aktion übernehmen', 'press']]), T('Aktion geändert: {0}', ACT_L[s.action])); }
@@ -1860,6 +1896,7 @@
     if (!n.dataset) return;
     if (n.dataset.c === 'w-newperson' && S.wiz) { S.wiz.person = n.value.replace(/[,|]/g, ' ').trim(); draw(); }
     if (n.dataset.c === 'p-new' && S.sheet) S.sheet.newName = n.value;
+    if (n.dataset.c === 'np-name' && S.sheet) { S.sheet.name = n.value; draw(); }
     if (/^ac-(from|to)$/.test(n.dataset.c || '') && S.sheet && S.sheet.wins && n.value) {   // nicht neu zeichnen (Zeitwähler bleibt offen)
       const v = n.value.split(':'), m = +v[0] * 60 + +v[1], w = S.sheet.wins[+n.dataset.x];
       if (w) { if (n.dataset.c === 'ac-from') w.from = m; else w.to = m === 1439 ? 1440 : m; }
@@ -2051,7 +2088,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
 #eqa .pcv{flex:none;width:36px;height:40px;border:0;background:none;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}#eqa .prow.open .pcv svg{transform:rotate(180deg)}
 #eqa .pexp{padding:4px 14px 14px 62px;background:var(--soft);border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px}#eqa .pexp .lbl{margin-top:6px}
 #eqa .pexp .chip{background:var(--card)}#eqa .wins{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}#eqa .wins li{display:flex;align-items:center;gap:6px;font-size:14px}
-#eqa .pacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}#eqa .pacts .b{display:inline-flex;align-items:center;gap:6px}
+#eqa .headrow>.b{white-space:nowrap;flex:none}#eqa .pacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}#eqa .pacts .b{display:inline-flex;align-items:center;gap:6px}
 @media (max-width:420px){#eqa .pexp{padding-left:14px}}
 #eqa .wedit{border:1px solid var(--line);border-radius:12px;padding:4px 10px 10px;margin:10px 0}#eqa .wedit .days{margin-top:8px}
 #eqa .wtime{display:flex;align-items:center;gap:8px;margin-top:8px}#eqa .wtime input{flex:1;min-width:0;min-height:44px;font-size:16px;padding:0 8px;border:1px solid var(--bline);border-radius:10px;background:var(--card);color:var(--fg)}
@@ -2236,6 +2273,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "An: In Home Assistant unter Geräte &amp; Dienste → ESPHome hinzufügen (wird meist automatisch gefunden). HA übergibt dabei den Schlüssel, danach ist die Verbindung verschlüsselt. Möglich in den ersten 30 Minuten nach dem Start, sonst ESP neu starten. Aus: Ohne Schlüssel nimmt die HA-Schnittstelle keine Verbindung an – Bedienung nur hier in der Web-App. War HA schon hinzugefügt, kommt nur dieses HA mit seinem Schlüssel herein (zum Trennen in HA löschen).": "On: in Home Assistant add it under Devices &amp; services → ESPHome (usually discovered automatically). HA hands over the key, after that the connection is encrypted. Possible in the first 30 minutes after start, otherwise restart the ESP. Off: without a key the HA interface accepts no connection – operation only here in the web app. If HA was already added, only that HA gets in with its key (delete it in HA to disconnect).",
       "Angelernt": "Enrolled",
       "Animationen (Schloss)": "Animations (lock)",
+      "Anlegen": "Create",
       "Anleitung": "Guide",
       "Anleitung: per USB umstellen": "Guide: switch via USB",
       "Anlern-Scans": "Enroll scans",
@@ -2294,6 +2332,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "bis": "to",
       "Bitte bei „Neuer Name“ einen Namen eintragen": "Please enter a name under “New name”",
       "Bitte bei „Person“ den bisherigen Namen eintragen": "Please enter the current name under “Person”",
+      "Bitte den Namen prüfen": "Please check the name",
       "Bitte die markierten Zeitfenster prüfen": "Please check the marked time windows",
       "Bitte ein Datum bis heute wählen": "Please choose a date up to today",
       "Bitte einen neuen Namen eintragen": "Please enter a new name",
@@ -2304,6 +2343,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Blau blinken": "Blue flashing",
       "BLE-Einstellungen von Hand und Log-Stufe: Expertenansicht (ESPHome-Tabelle, braucht Internet).": "Manual BLE settings and log level: expert view (ESPHome table, needs internet).",
       "Card Key eintragen": "Enter card key",
+      "Danach kannst du ihr Finger zuordnen und Zugangszeiten festlegen.": "Afterwards you can assign fingers and set access times.",
       "Dann sofort „Pairing starten“ drücken (der Pairing-Modus endet nach kurzer Zeit).": "Then press “Start pairing” right away (pairing mode ends after a short time).",
       "darf immer": "always allowed",
       "Darstellung": "Theme",
@@ -2346,6 +2386,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "die Web-App": "the web app",
       "Die Web-App verliert dabei die Verbindung. Im neuen WLAN bekommt der ESP meist eine andere IP-Adresse (siehe Router bzw. Home Assistant). Klappt es nicht, ist er nach etwa einer Minute wieder im bisherigen WLAN.": "The web app loses the connection meanwhile. On the new WiFi the ESP usually gets a different IP address (see router or Home Assistant). If it fails, it is back on the previous WiFi after about a minute.",
       "Die Zähler werden auf 0 gesetzt, der jetzige Satz kommt in den Verlauf ({0}{1} Motorläufe · {2} Verbindungen).": "The counters are reset to 0, the current set goes into the history ({0}{1} motor runs · {2} connections).",
+      "Diese Person gibt es schon.": "This person already exists.",
       "Dieser Finger ist schon gespeichert. Er wird neu angelernt, der alte Abdruck wird ersetzt. Aktion und Platz bleiben.": "This finger is already stored. It will be re-enrolled and the old print replaced. Action and slot stay.",
       "Dieses Gerät hat noch die Standard-Aufteilung ({0} KB). Einmalig per USB umstellen – vorher Sicherung herunterladen, danach neu anlernen.": "This device still has the standard layout ({0} KB). Switch once via USB – download a backup before, pair again afterwards.",
       "Do": "Th",
@@ -2459,6 +2500,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Klingel-Pause": "Doorbell pause",
       "Klingel-Verzögerung": "Doorbell delay",
       "Knauf": "Knob",
+      "Komma und | sind nicht erlaubt.": "Comma and | are not allowed.",
       "Koppeln geht erst, wenn für die Web-App Benutzer und Passwort eingerichtet sind.": "Pairing is only possible once a user and password are set up for the web app.",
       "Kopplung entfernen": "Remove pairing",
       "Kopplung entfernt": "Pairing removed",
@@ -2494,9 +2536,11 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Muster wird erstellt …": "Creating template …",
       "Nach dem Start zuerst einmal zur Prüfung auflegen (Ring blau), dann die Bilder (Ring lila).": "After starting, place the finger once for the check (ring blue), then for the images (ring purple).",
       "Nach einem Werksreset oder Umbau nötig. Das Schloss muss verbunden sein. Alle drei Werte werden zusammen ans Schloss geschickt – falsche Werte vertauschen Auf/Zu oder lassen den Motor lange laufen.": "Needed after a factory reset or rebuild. The lock must be connected. All three values are sent to the lock together – wrong values swap lock/unlock or make the motor run for a long time.",
+      "Name (max. 15 Zeichen)": "Name (max. 15 characters)",
       "Netze suchen": "Scan networks",
       "Neu anlernen": "Re-enroll",
       "Neue Batterien: Hersteller / Typ <i>(optional)</i>": "New batteries: brand / type <i>(optional)</i>",
+      "Neue Person": "New person",
       "Neue Person (Kürzel empfohlen, max. 15 Zeichen)": "New person (short name recommended, max. 15 characters)",
       "Neue Version v{0} verfügbar": "New version v{0} available",
       "Neue Version v{0} verfügbar.": "New version v{0} available.",
@@ -2512,8 +2556,10 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Noch kein Zeitplan angelegt.": "No schedule yet.",
       "Noch keine Ereignisse seit dem Start.": "No events since start yet.",
       "Noch keine Ereignisse und Messungen seit dem Start.": "No events or measurements since start yet.",
+      "Noch keine Finger angelernt.": "No fingers enrolled yet.",
       "Noch keine Finger angelernt. Mit „+ Anlernen“ geht es los.": "No fingers enrolled yet. Start with “+ Enroll”.",
       "Noch keine Netze gefunden – „Netze suchen“ tippen oder den Namen unten eingeben.": "No networks found yet – tap “Scan networks” or enter the name below.",
+      "Noch keine Personen. Mit „+ Person“ geht es los – danach Finger zuordnen.": "No people yet. Start with “+ Person” – then assign fingers.",
       "noch unbekannt": "not known yet",
       "Nochmal": "Again",
       "Nochmal versuchen": "Try again",
@@ -2546,6 +2592,8 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Passwort: 8–64 Zeichen, ohne Umlaute, Anführungszeichen und Backslash.": "Password: 8–64 characters, no umlauts, quotes or backslash.",
       "Pause vor Wiederholung": "Pause before retry",
       "Person ist gesperrt – kein Finger dieser Person öffnet, bis sie freigegeben wird.": "Person is blocked – none of their fingers opens until released.",
+      "Person ist gesperrt – sie kann nicht öffnen, bis sie freigegeben wird.": "Person is blocked – they cannot open until released.",
+      "Personen": "People",
       "Personen &amp; Finger": "People &amp; fingers",
       "Platz {0}": "Slot {0}",
       "Platz {0} gelöscht": "Slot {0} deleted",
@@ -2589,6 +2637,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Schlossantrieb übernommen": "Lock drive settings applied",
       "Schlüsselposition": "Key position",
       "Schnell": "Fast",
+      "Schon 16 Personen – zuerst eine löschen.": "Already 16 people – delete one first.",
       "Schon angelernt": "Already enrolled",
       "Schritt {0} von {1}": "Step {0} of {1}",
       "Schwach": "Low",
@@ -2698,11 +2747,13 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Wer?": "Who?",
       "Werksreset am Schloss": "Factory reset on the lock",
       "Wie soll gekoppelt werden?": "How should it be paired?",
+      "Wird geladen …": "Loading …",
       "Wird gestartet …": "Starting …",
       "Wirklich ALLE Finger löschen? Zum Bestätigen innerhalb von 10 s erneut drücken": "Really delete ALL fingers? Press again within 10 s to confirm",
       "Wirklich entfernen": "Really remove",
       "Wirklich freigeben?": "Really release?",
       "Wirklich löschen": "Really delete",
+      "Wirklich löschen?": "Really delete?",
       "Wirklich neu starten": "Really restart",
       "Wirklich sperren?": "Really block?",
       "Wirklich öffnen?": "Really open?",
@@ -2720,6 +2771,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Während der Suche (einige Sekunden) kann die Verbindung zum Handy kurz hängen.": "During the scan (a few seconds) the connection to the phone may hang briefly.",
       "z. B. Duracell Plus": "e.g. Duracell Plus",
       "z. B. Kind2": "e.g. Kid2",
+      "z. B. Putzfrau": "e.g. Cleaner",
       "Z. B. wenn die Batterien schon vor dem Update drin waren. Der ESP zählt von diesen Werten aus weiter.": "E.g. if the batteries were already in before the update. The ESP keeps counting from these values.",
       "Zeige": "Index",
       "Zeigefinger": "Index finger",
@@ -2768,6 +2820,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Zuschließen": "Lock",
       "zuschließen": "lock",
       "Zustandsfarben": "State colours",
+      "{0} angelegt": "{0} created",
       "{0} bearbeiten": "Edit {0}",
       "{0} Einstellungen gesichert (ohne Schlüssel)": "{0} settings saved (without keys)",
       "{0} Einträge gibt es auf diesem Gerät nicht (z. B. Paket nicht aktiv) – werden übersprungen.": "{0} entries do not exist on this device (e.g. package not active) – skipped.",
@@ -2775,8 +2828,10 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "{0} Finger · noch ca. {1} möglich": "{0} fingers · about {1} more possible",
       "{0} freigeben": "Release {0}",
       "{0} freigegeben": "{0} released",
+      "{0} gelöscht": "{0} deleted",
       "{0} genau um {1} Uhr.": "{0} exactly at {1}.",
       "{0} gesperrt": "{0} blocked",
+      "{0} Personen": "{0} people",
       "{0} sperren": "Block {0}",
       "{0} Tage": "{0} days",
       "{0} umbenennen": "Rename {0}",
@@ -2892,7 +2947,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       [/^Zusammenführen nicht möglich – beide haben (.*)\. Erst einen davon löschen\.$/, 'Merging not possible – both have $1. Delete one of them first.'],
       [/^Zusammengeführt: (.*) \((\d+) Finger\)$/, 'Merged: $1 ($2 fingers)'],
       [/^Gelöscht: /, 'Deleted: '],
-      [/^Person gesperrt: /, 'Person blocked: '], [/^Person freigegeben: /, 'Person released: '],
+      [/^Person gesperrt: /, 'Person blocked: '], [/^Person angelegt: /, 'Person created: '], [/^Person gelöscht: /, 'Person deleted: '], [/^Person freigegeben: /, 'Person released: '],
       [/^Zugangszeiten gespeichert: (.*) \((\d)\)$/, 'Access times saved: $1 ($2)'], [/^Zugangszeiten gelöscht: (.*) – darf immer$/, 'Access times deleted: $1 – always allowed'],
       [/^Zugangszeiten (.*): (\d) Zeitfenster$/, 'Access times $1: $2 time windows'], [/^Zugangszeiten (.*): immer$/, 'Access times $1: always'],
       [/^Zugang: Person „(.*)“ nicht gefunden$/, 'Access: person “$1” not found'], [/^Zugang: /, 'Access: '],

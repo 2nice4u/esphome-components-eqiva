@@ -3,7 +3,8 @@
 # Version 3.11.0 (2026-12-18) – alle Dateien mit gleicher Version gehören zusammen (inkl. eqiva_components)
 # Einbinden: in der Gerätedatei unter files: - packages/eqiva-smart-lock-fingerprint.yaml
 # Pins: fp_tx_pin, fp_rx_pin, fp_sensing_pin, fp_power_pin (Standard im Kernpaket, in der Gerätedatei änderbar).
-# Nutzt ${name}, lock_status, ble_state, door_handle und ha_time aus dem Kernpaket.
+# Nutzt ${name}, lock_status, ble_state, door_handle, ha_time sowie Personenliste und Zugang (fp_persons_v2,
+# fp_map_v2, fp_acc_*, persons_publish) aus dem Kernpaket.
 # Ab 3.9.0 ist die größere Speicheraufteilung Pflicht (Paket eqiva-smart-lock-large-flash.yaml, Anleitung Abschnitt 12a).
 # Ohne angeschlossenen Sensor: Schalter "Fingerprint angeschlossen" aus (Web-App → Einstellungen → Hardware).
 #
@@ -22,9 +23,9 @@
 #   Passt eine neue Zuordnung nicht mehr hinein, wird das Anlernen abgelehnt. Warnung bei < 10 % Rest.
 #   Übersicht "Angelernte Finger" ab ca. 10-13 Fingern gekürzt ("+N weitere", HA: max. 255 Zeichen), volle Liste im Log
 #
-# ZUGANG PRO PERSON (ab 3.11.0, in der Web-App bei der Person): sperren/freigeben und bis zu 4 Zeitfenster
-# (Tage + von/bis, nicht über Mitternacht). Außerhalb der Zeit nur Zuschließen und Klingel; ohne gültige
-# Uhrzeit wird abgewiesen. Gespeichert im ESP (nicht im Notizspeicher des Sensors).
+# PERSONEN UND ZUGANG (ab 3.11.0 im Kernpaket): Personen gibt es auch ohne Finger; jede Person kann gesperrt sein
+# und bis zu 4 Zeitfenster haben (Tage + von/bis, nicht über Mitternacht). Außerhalb der Zeit nur Zuschließen und
+# Klingel; ohne gültige Uhrzeit wird abgewiesen. Zugang ist im ESP gespeichert (nicht im Notizspeicher des Sensors).
 #
 # Doppelt anlernen wird verhindert: nach "Finger anlernen" den Finger einmal zur Prüfung auflegen.
 # Ist er schon gespeichert (z. B. unter anderem Namen), wird abgebrochen.
@@ -70,8 +71,7 @@ api:
       then:
         - fingerprint_grow.delete_all:
         - lambda: |-
-            id(fp_map_v2).fill(0);
-            for (auto &p : id(fp_persons_v2)) p.fill(0);
+            id(fp_map_v2).fill(0);   // Personen bleiben (eigenständige Personenliste)
             global_preferences->sync();
         - script.execute: fp_changed
 
@@ -126,29 +126,7 @@ globals:
   - id: fp_ok_ms               # Zeitpunkt "Finger erkannt" (grünes Blinken, danach erst die nächste Ringanzeige)
     type: uint32_t
     initial_value: '0'
-  # --- Zuordnung (bleibt erhalten) ---
-  # Bit 15 = belegt, 12-14 = Person, 11 = Hand (0 links, 1 rechts), 8-10 = Finger, 0-3 = Aktion
-  - id: fp_map_v2
-    type: std::array<uint16_t, 200>
-    restore_value: true
-    initial_value: 'std::array<uint16_t, 200>{}'
-  - id: fp_persons_v2
-    type: std::array<std::array<char, 16>, 16>
-    restore_value: true
-    initial_value: 'std::array<std::array<char, 16>, 16>{}'
-  # --- Zugang pro Person (bleibt erhalten, ab 3.11.0) ---
-  # Gekoppelt über den Namen, nicht über die Personennummer: Umbenennen zieht mit, beim Zusammenführen gilt der
-  # Zugang des Ziels. Einträge zu Namen, die es nicht mehr gibt, werden in fp_overview entfernt.
-  # fp_acc_v1[i]: [0] Bit 0 = Person gesperrt · [1..4] Zeitfenster: Bit 31 belegt, 24-30 Tage (24 = Mo … 30 = So),
-  # 12-22 Beginn in Minuten, 0-10 Ende in Minuten (Ende > Beginn, nicht über Mitternacht, 1440 = 24:00)
-  - id: fp_acc_names
-    type: std::array<std::array<char, 16>, 16>
-    restore_value: true
-    initial_value: 'std::array<std::array<char, 16>, 16>{}'
-  - id: fp_acc_v1
-    type: std::array<std::array<uint32_t, 5>, 16>
-    restore_value: true
-    initial_value: 'std::array<std::array<uint32_t, 5>, 16>{}'
+  # --- Zuordnung Finger -> Person: fp_map_v2 und die Personenliste liegen im Kernpaket (ab 3.11.0) ---
   # --- Laufzeit ---
   - id: fp_failed_attempts
     type: int
@@ -332,16 +310,6 @@ globals:
         for (unsigned char ch : d) { h ^= ch; h *= 16777619u; }
         return h == 0 ? 1 : h;
       }
-  # Zugangs-Eintrag zu einem Namen suchen (-1 = keiner)
-  - id: fp_acc_find
-    type: std::function<int(const std::array<std::array<char, 16>, 16> &, const std::string &)>
-    initial_value: |-
-      [](const std::array<std::array<char, 16>, 16> &names, const std::string &n) -> int {
-        if (n.empty()) return -1;
-        for (int i = 0; i < 16; i++)
-          if (names[i][0] != 0 && std::string(names[i].data(), strnlen(names[i].data(), 15)) == n) return i;
-        return -1;
-      }
   # Zuordnung als Text (für den Notizspeicher): FP2|Name0,Name1,…|Platz:PersonHandFingerAktion,…
   # Person als Hex-Ziffer 0-F, Hand L/R, Finger 0-4, Aktion 0-6. Beispiel: FP2|St,Cl|0:0R01,4:1R12
   - id: fp_export_str
@@ -367,6 +335,33 @@ globals:
           first = false;
         }
         return out;
+      }
+  # Import aus dem Notizspeicher in die eigenständige Personenliste einfügen: Personen gleichen Namens werden
+  # wiederverwendet, neue bekommen einen freien Eintrag; die Finger-Codes werden auf die neuen Nummern umgeschrieben.
+  # Personen ohne Finger im ESP bleiben erhalten. Rückgabe: Finger, die mangels Platz nicht übernommen wurden.
+  - id: fp_import_merge
+    type: std::function<int(std::array<uint16_t, 200> &, const std::array<std::array<char, 16>, 16> &, std::array<std::array<char, 16>, 16> &)>
+    initial_value: |-
+      [](std::array<uint16_t, 200> &nm, const std::array<std::array<char, 16>, 16> &np,
+         std::array<std::array<char, 16>, 16> &persons) -> int {
+        int remap[16];
+        for (int i = 0; i < 16; i++) {
+          remap[i] = -1;
+          if (np[i][0] == 0) continue;
+          const std::string n(np[i].data(), strnlen(np[i].data(), 15));
+          for (int k = 0; k < 16 && remap[i] < 0; k++)
+            if (persons[k][0] != 0 && std::string(persons[k].data(), strnlen(persons[k].data(), 15)) == n) remap[i] = k;
+          for (int k = 0; k < 16 && remap[i] < 0; k++)
+            if (persons[k][0] == 0) { persons[k].fill(0); strncpy(persons[k].data(), n.c_str(), 15); remap[i] = k; }
+        }
+        int lost = 0;
+        for (auto &c : nm) {
+          if (!(c & 0x8000)) continue;
+          const int r = remap[((c >> 12) & 7) | ((c >> 1) & 8)];
+          if (r < 0) { c = 0; lost++; continue; }
+          c = (c & ~(uint16_t) 0x7010) | ((r & 7) << 12) | ((r & 8) << 1);
+        }
+        return lost;
       }
   # Text aus dem Notizspeicher einlesen; true = gültig (map/persons gefüllt), sonst Fehlertext in err
   - id: fp_parse_str
@@ -600,39 +595,8 @@ script:
           if (id(fp_idx_valid))
             for (int i = 0; i < 200; i++)
               if (((id(fp_idx)[i / 8] >> (i % 8)) & 1) && !(id(fp_map_v2)[i] & 0x8000)) un += (un.empty() ? "" : ",") + to_string(i);
-          // Zugang je Person (5. Feld): "<Person hex>:<gesperrt 0/1>:<Tage hex>.<von>.<bis>/…", Personen durch Komma.
-          // Einträge zu Namen, die es nicht mehr gibt (gelöscht, zusammengeführt), werden dabei entfernt.
-          auto &acn = id(fp_acc_names);
-          auto &acv = id(fp_acc_v1);
-          bool acc_dirty = false;
-          for (int a = 0; a < 16; a++) {
-            if (acn[a][0] == 0) continue;
-            const std::string n(acn[a].data(), strnlen(acn[a].data(), 15));
-            bool found = false;
-            for (int p = 0; p < 16; p++)
-              if (id(fp_persons_v2)[p][0] != 0 && std::string(id(fp_persons_v2)[p].data(), strnlen(id(fp_persons_v2)[p].data(), 15)) == n) found = true;
-            if (!found) { acn[a].fill(0); acv[a].fill(0); acc_dirty = true; }
-          }
-          if (acc_dirty) global_preferences->sync();
-          std::string acc;
-          for (int p = 0; p < 16; p++) {
-            if (id(fp_persons_v2)[p][0] == 0) continue;
-            const int a = id(fp_acc_find)(acn, std::string(id(fp_persons_v2)[p].data(), strnlen(id(fp_persons_v2)[p].data(), 15)));
-            if (a < 0) continue;
-            char abuf[24];
-            snprintf(abuf, sizeof abuf, "%X:%u:", (unsigned) p, (unsigned) (acv[a][0] & 1));
-            std::string e = abuf;
-            bool first = true;
-            for (int k = 1; k <= 4; k++) {
-              const uint32_t w = acv[a][k];
-              if (!(w >> 31)) continue;
-              snprintf(abuf, sizeof abuf, "%s%02X.%u.%u", first ? "" : "/", (unsigned) ((w >> 24) & 0x7F), (unsigned) ((w >> 12) & 0x7FF), (unsigned) (w & 0x7FF));
-              e += abuf;
-              first = false;
-            }
-            acc += (acc.empty() ? "" : ",") + e;
-          }
-          id(fp_map_txt).publish_state(id(fp_export_str)(id(fp_map_v2), id(fp_persons_v2)) + "|" + un + "|" + acc);
+          id(fp_map_txt).publish_state(id(fp_export_str)(id(fp_map_v2), id(fp_persons_v2)) + "|" + un);
+          id(persons_publish).execute();   // Personenliste (Kernpaket) mit aktualisieren
 
   # Aktion ausführen (läuft lokal, ohne HA)
   - id: fp_execute
@@ -906,8 +870,8 @@ script:
           const bool valid = id(fp_parse_str)(data, nm, np, err, count);
           if (valid) id(fp_np_last) = data;
           if (esp_empty && valid && count > 0) {
+            if (const int lost = id(fp_import_merge)(nm, np, id(fp_persons_v2))) ESP_LOGW("fp", "%d Finger nicht übernommen (keine freie Person)", lost);
             id(fp_map_v2) = nm;
-            id(fp_persons_v2) = np;
             global_preferences->sync();
             id(fp_msg).execute("Zuordnung aus dem Sensor übernommen: " + to_string(count) + " Finger");
           } else if (!valid && !data.empty()) {
@@ -1499,13 +1463,11 @@ fingerprint_grow:
           if (dup >= 0 && dup < 200) {
             id(fp)->delete_fingerprint(slot);
             if (id(fp_idx_valid)) id(fp_idx)[slot / 8] &= ~(1 << (slot % 8));
-            // Bisherige Zuordnung dieses Platzes (bei Neu-Anlernen) entfernen, Person ohne Finger austragen
+            // Bisherige Zuordnung dieses Platzes (bei Neu-Anlernen) entfernen
             if (id(fp_map_v2)[slot] & 0x8000) {
               const int op = (((id(fp_map_v2)[slot] >> 12) & 7) | ((id(fp_map_v2)[slot] >> 1) & 8));
               id(fp_map_v2)[slot] = 0;
-              bool used = false;
-              for (auto c : id(fp_map_v2)) if ((c & 0x8000) && ((((c >> 12) & 7) | ((c >> 1) & 8))) == op) used = true;
-              if (!used) id(fp_persons_v2)[op].fill(0);
+              // Person bleibt bestehen (eigenständige Personenliste, ab 3.11.0)
               global_preferences->sync();
             }
             id(fp_changed).execute();
@@ -1896,11 +1858,6 @@ button:
           }
           id(fp_map_v2)[slot] = key | a;
           // Person, die durch die Neuzuordnung keinen Finger mehr hat, entfernen
-          if (old_p >= 0 && old_p != p) {
-            bool used = false;
-            for (auto c : id(fp_map_v2)) if ((c & 0x8000) && ((((c >> 12) & 7) | ((c >> 1) & 8))) == old_p) used = true;
-            if (!used) id(fp_persons_v2)[old_p].fill(0);
-          }
           global_preferences->sync();
           id(fp_changed).execute();
           id(fp_msg).execute("Zugeordnet: Platz " + to_string(slot) + " = " + name + ", " + id(fp_hand).current_option()
@@ -1920,9 +1877,7 @@ button:
           if (slot < 200 && (id(fp_map_v2)[slot] & 0x8000)) {
             const int p = (((id(fp_map_v2)[slot] >> 12) & 7) | ((id(fp_map_v2)[slot] >> 1) & 8));
             id(fp_map_v2)[slot] = 0;
-            bool used = false;
-            for (auto c : id(fp_map_v2)) if ((c & 0x8000) && ((((c >> 12) & 7) | ((c >> 1) & 8))) == p) used = true;
-            if (!used) id(fp_persons_v2)[p].fill(0);
+            // Person bleibt bestehen (eigenständige Personenliste, ab 3.11.0)
             global_preferences->sync();
           }
           id(fp_changed).execute();   // auch ohne Zuordnung: Belegungstabelle auffrischen (Sabotage-Erkennung)
@@ -1951,8 +1906,8 @@ button:
           }
           id(fp_np_last) = data;
           id(fp_np_hash) = id(fp_hash)(data);
+          if (const int lost = id(fp_import_merge)(nm, np, id(fp_persons_v2))) ESP_LOGW("fp", "%d Finger nicht übernommen (keine freie Person)", lost);
           id(fp_map_v2) = nm;
-          id(fp_persons_v2) = np;
           global_preferences->sync();
           std::string unused;
           if (id(fp_np_io)(id(uart_fp), 2, unused, id(fp_idx)) == 0) id(fp_idx_valid) = true;
@@ -1973,8 +1928,7 @@ button:
             - lambda: 'id(fp_delall_armed) = 0;'
             - fingerprint_grow.delete_all:
             - lambda: |-
-                id(fp_map_v2).fill(0);
-                for (auto &p : id(fp_persons_v2)) p.fill(0);
+                id(fp_map_v2).fill(0);   // Personen bleiben (eigenständige Personenliste)
                 global_preferences->sync();
                 id(fp_changed).execute();
                 id(fp_msg).execute("Alle Finger gelöscht");
@@ -2105,10 +2059,7 @@ button:
                 const int slot = id(fp_del_target);
                 const int p = (((id(fp_map_v2)[slot] >> 12) & 7) | ((id(fp_map_v2)[slot] >> 1) & 8));
                 id(fp_map_v2)[slot] = 0;
-                // Person ohne Finger aus der Liste entfernen
-                bool used = false;
-                for (auto c : id(fp_map_v2)) if ((c & 0x8000) && ((((c >> 12) & 7) | ((c >> 1) & 8))) == p) used = true;
-                if (!used) id(fp_persons_v2)[p].fill(0);
+                // Person bleibt bestehen (eigenständige Personenliste, ab 3.11.0)
                 global_preferences->sync();
                 id(fp_changed).execute();
                 id(fp_msg).execute("Gelöscht: " + id(fp_person).state + ", " + id(fp_hand).current_option()
@@ -2116,72 +2067,6 @@ button:
                 id(fp_del_target) = -1;
 
 text:
-  # Zugang einer Person setzen (für die Web-App; die Entität behält keinen Wert, Ergebnis in "Fingerprint Zuordnung"):
-  #   "Name|b|1" sperren · "Name|b|0" freigeben
-  #   "Name|z|1F.480.720;10.840.1020" Zeitfenster (Tage hex Bit 0 = Mo … 6 = So, von/bis in Minuten), max. 4
-  #   "Name|z|" Zeitfenster löschen (darf wieder immer)
-  - platform: template
-    name: "Fingerprint Zugang setzen"
-    id: fp_acc_set
-    icon: "mdi:account-clock"
-    mode: text
-    max_length: 100
-    entity_category: config
-    disabled_by_default: true
-    set_action:
-      - lambda: |-
-          const size_t p1 = x.find('|'), p2 = p1 == std::string::npos ? p1 : x.find('|', p1 + 1);
-          if (p2 == std::string::npos) { id(fp_msg).execute("Zugang: ungültige Eingabe"); return; }
-          const std::string name = x.substr(0, p1), kind = x.substr(p1 + 1, p2 - p1 - 1), val = x.substr(p2 + 1);
-          bool exists = false;
-          for (auto &pp : id(fp_persons_v2))
-            if (pp[0] != 0 && std::string(pp.data(), strnlen(pp.data(), 15)) == name) exists = true;
-          if (!exists) { id(fp_msg).execute("Zugang: Person „" + name + "“ nicht gefunden"); return; }
-          // Eingabe prüfen, bevor etwas geändert wird
-          std::array<uint32_t, 4> win{};
-          int nwin = 0;
-          if (kind == "z") {
-            size_t pos = 0;
-            while (pos < val.size()) {
-              size_t e = val.find(';', pos);
-              const std::string t = val.substr(pos, e == std::string::npos ? std::string::npos : e - pos);
-              pos = e == std::string::npos ? val.size() : e + 1;
-              if (t.empty()) continue;
-              unsigned m = 0, a = 0, b = 0;
-              char extra;
-              if (sscanf(t.c_str(), "%x.%u.%u%c", &m, &a, &b, &extra) != 3 || m == 0 || m > 0x7F || a >= b || b > 1440 || nwin >= 4) {
-                id(fp_msg).execute(nwin >= 4 ? "Zugang: höchstens 4 Zeitfenster" : "Zugang: ungültiges Zeitfenster „" + t + "“");
-                return;
-              }
-              win[nwin++] = (1u << 31) | (m << 24) | (a << 12) | b;
-            }
-          } else if (kind != "b" || (val != "0" && val != "1")) { id(fp_msg).execute("Zugang: ungültige Eingabe"); return; }
-          auto &an = id(fp_acc_names);
-          auto &av = id(fp_acc_v1);
-          int a = id(fp_acc_find)(an, name);
-          if (a < 0) {
-            for (int i = 0; i < 16 && a < 0; i++) if (an[i][0] == 0) a = i;
-            if (a < 0) { id(fp_msg).execute("Zugang: kein freier Eintrag"); return; }
-            an[a].fill(0); av[a].fill(0);
-            strncpy(an[a].data(), name.c_str(), 15);
-          }
-          if (kind == "b") {
-            if (val == "1") av[a][0] |= 1u; else av[a][0] &= ~1u;
-            id(fp_msg).execute((val == "1" ? "Person gesperrt: " : "Person freigegeben: ") + name);
-            id(key_ble)->log_event((val == "1" ? "⚙️ Person gesperrt: " : "⚙️ Person freigegeben: ") + name);
-          } else {
-            for (int k = 0; k < 4; k++) av[a][k + 1] = win[k];
-            id(fp_msg).execute(nwin ? "Zugangszeiten gespeichert: " + name + " (" + to_string(nwin) + ")" : "Zugangszeiten gelöscht: " + name + " – darf immer");
-            id(key_ble)->log_event("⚙️ Zugangszeiten " + name + ": " + (nwin ? to_string(nwin) + " Zeitfenster" : std::string("immer")));
-          }
-          bool any = av[a][0] != 0;
-          for (int k = 1; k <= 4; k++) if (av[a][k]) any = true;
-          if (!any) an[a].fill(0);   // nichts mehr eingeschränkt -> Eintrag frei
-          global_preferences->sync();
-          id(fp_overview).execute();
-    web_server:
-      sorting_group_id: sg_fp_enroll
-
   - platform: template
     name: "Person"
     id: fp_person

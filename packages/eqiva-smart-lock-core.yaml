@@ -52,6 +52,7 @@ esphome:
         - component.update: flash_layout_txt  # tatsächliche Speicheraufteilung (Diagnose)
         - component.update: web_access_txt    # Web-Zugang (Web-App zeigt sonst "Zugang einrichten")
         - component.update: dev_name_txt      # Gerätename (Hinweis nach der WLAN-Einrichtung)
+        - script.execute: persons_publish     # Personenliste für die Web-App (auch ohne Fingerprint)
         - lambda: |-
             auto opt = id(power_mode).current_option();
             id(key_ble)->set_power_mode(opt == "Sparsam" ? 2 : (opt == "Ausgewogen" ? 1 : 0));
@@ -293,6 +294,50 @@ eqiva_key_ble:
     - lambda: 'global_preferences->sync();'   # sofort sichern
 
 script:
+  # Personenliste für die Web-App veröffentlichen: "P1|Name0,Name1,…|Zugang" (Namen nach Nummer, Lücken leer).
+  # Zugang: "<Nummer hex>:<gesperrt 0/1>:<Tage hex>.<von>.<bis>/…", Personen durch Komma. Räumt Zugangs-Einträge zu
+  # nicht mehr vorhandenen Namen weg.
+  - id: persons_publish
+    mode: queued
+    then:
+      - lambda: |-
+          auto &per = id(fp_persons_v2);
+          auto &acn = id(fp_acc_names);
+          auto &acv = id(fp_acc_v1);
+          auto pname = [&](int p) { return std::string(per[p].data(), strnlen(per[p].data(), 15)); };
+          bool dirty = false;
+          for (int a = 0; a < 16; a++) {
+            if (acn[a][0] == 0) continue;
+            const std::string n(acn[a].data(), strnlen(acn[a].data(), 15));
+            bool found = false;
+            for (int p = 0; p < 16; p++) if (per[p][0] != 0 && pname(p) == n) found = true;
+            if (!found) { acn[a].fill(0); acv[a].fill(0); dirty = true; }
+          }
+          if (dirty) global_preferences->sync();
+          int last = -1;
+          for (int p = 0; p < 16; p++) if (per[p][0] != 0) last = p;
+          std::string names, acc;
+          for (int p = 0; p <= last; p++) {
+            if (p > 0) names += ",";
+            if (per[p][0] == 0) continue;
+            names += pname(p);
+            const int a = id(fp_acc_find)(acn, pname(p));
+            if (a < 0) continue;
+            char b[24];
+            snprintf(b, sizeof b, "%X:%u:", (unsigned) p, (unsigned) (acv[a][0] & 1));
+            std::string e = b;
+            bool first = true;
+            for (int k = 1; k <= 4; k++) {
+              const uint32_t w = acv[a][k];
+              if (!(w >> 31)) continue;
+              snprintf(b, sizeof b, "%s%02X.%u.%u", first ? "" : "/", (unsigned) ((w >> 24) & 0x7F), (unsigned) ((w >> 12) & 0x7FF), (unsigned) (w & 0x7FF));
+              e += b;
+              first = false;
+            }
+            acc += (acc.empty() ? "" : ",") + e;
+          }
+          id(persons_txt).publish_state("P1|" + names + "|" + acc);
+
   # Web-Zugangsschutz zurücksetzen (HA-Knopf oder BOOT-Taste 10 s)
   - id: web_access_reset
     mode: single
@@ -397,6 +442,41 @@ script:
                 user_key: !lambda 'return id(user_key).state;'
 
 globals:
+  # --- Personen und Zugangsmittel (ab 3.11.0 hier, vorher im Fingerprint-Paket; gleiche IDs = gespeicherte Werte bleiben) ---
+  # Personenliste: 16 Einträge, Name max. 15 Zeichen; die Nummer (0-15) ist der Bezug für Finger (später Tags/PIN).
+  # Finger-Zuordnung (wird vom Fingerprint-Paket genutzt): Platz 0-199 im R503,
+  # Bit 15 = belegt, 12-14 + 4 = Person, 11 = Hand (0 links, 1 rechts), 8-10 = Finger, 0-3 = Aktion
+  - id: fp_map_v2
+    type: std::array<uint16_t, 200>
+    restore_value: true
+    initial_value: 'std::array<uint16_t, 200>{}'
+  - id: fp_persons_v2
+    type: std::array<std::array<char, 16>, 16>
+    restore_value: true
+    initial_value: 'std::array<std::array<char, 16>, 16>{}'
+  # --- Zugang pro Person ---
+  # Gekoppelt über den Namen, nicht über die Personennummer: Umbenennen zieht mit, beim Zusammenführen gilt der
+  # Zugang des Ziels. Einträge zu Namen, die es nicht mehr gibt, werden in persons_publish entfernt.
+  # fp_acc_v1[i]: [0] Bit 0 = Person gesperrt · [1..4] Zeitfenster: Bit 31 belegt, 24-30 Tage (24 = Mo … 30 = So),
+  # 12-22 Beginn in Minuten, 0-10 Ende in Minuten (Ende > Beginn, nicht über Mitternacht, 1440 = 24:00)
+  - id: fp_acc_names
+    type: std::array<std::array<char, 16>, 16>
+    restore_value: true
+    initial_value: 'std::array<std::array<char, 16>, 16>{}'
+  - id: fp_acc_v1
+    type: std::array<std::array<uint32_t, 5>, 16>
+    restore_value: true
+    initial_value: 'std::array<std::array<uint32_t, 5>, 16>{}'
+  # Zugangs-Eintrag zu einem Namen suchen (-1 = keiner)
+  - id: fp_acc_find
+    type: std::function<int(const std::array<std::array<char, 16>, 16> &, const std::string &)>
+    initial_value: |-
+      [](const std::array<std::array<char, 16>, 16> &names, const std::string &n) -> int {
+        if (n.empty()) return -1;
+        for (int i = 0; i < 16; i++)
+          if (names[i][0] != 0 && std::string(names[i].data(), strnlen(names[i].data(), 15)) == n) return i;
+        return -1;
+      }
   - id: ble_started
     type: bool
     initial_value: 'false'
@@ -700,6 +780,96 @@ number:
       sorting_group_id: sg_ble
 
 text:
+  # Personen verwalten (für die Web-App; die Entität behält keinen Wert, Ergebnis im Text-Sensor "Personen",
+  # Fehler im Log). Name: 1-15 Zeichen ohne "," und "|". Höchstens 16 Personen.
+  #   "Name|neu" anlegen · "Name|loeschen" löschen (nur wenn ihr nichts mehr zugeordnet ist, z. B. kein Finger)
+  #   "Name|b|1" sperren · "Name|b|0" freigeben
+  #   "Name|z|1F.480.720;10.840.1020" Zeitfenster (Tage hex Bit 0 = Mo … 6 = So, von/bis in Minuten), max. 4
+  #   "Name|z|" Zeitfenster löschen (darf wieder immer)
+  - platform: template
+    name: "Person verwalten"
+    id: person_cmd
+    icon: "mdi:account-edit"
+    mode: text
+    max_length: 100
+    entity_category: config
+    disabled_by_default: true
+    set_action:
+      - lambda: |-
+          auto fail = [](const std::string &m) { ESP_LOGW("person", "%s", m.c_str()); };
+          const size_t p1 = x.find('|');
+          if (p1 == std::string::npos) { fail("Person verwalten: ungültige Eingabe"); return; }
+          const size_t p2 = x.find('|', p1 + 1);
+          const std::string name = x.substr(0, p1);
+          const std::string kind = x.substr(p1 + 1, p2 == std::string::npos ? std::string::npos : p2 - p1 - 1);
+          const std::string val = p2 == std::string::npos ? std::string() : x.substr(p2 + 1);
+          auto &per = id(fp_persons_v2);
+          auto &an = id(fp_acc_names);
+          auto &av = id(fp_acc_v1);
+          int pi = -1;
+          for (int i = 0; i < 16; i++)
+            if (per[i][0] != 0 && std::string(per[i].data(), strnlen(per[i].data(), 15)) == name) pi = i;
+          if (kind == "neu") {
+            if (name.empty() || name.size() > 15 || name.find(',') != std::string::npos || name.find_first_of("|") != std::string::npos ||
+                name.front() == ' ' || name.back() == ' ') { fail("Person: ungültiger Name „" + name + "“"); return; }
+            if (pi >= 0) { fail("Person „" + name + "“ gibt es schon"); return; }
+            for (int i = 0; i < 16 && pi < 0; i++) if (per[i][0] == 0) pi = i;
+            if (pi < 0) { fail("Person: schon 16 Personen"); return; }
+            per[pi].fill(0);
+            strncpy(per[pi].data(), name.c_str(), 15);
+            id(key_ble)->log_event("⚙️ Person angelegt: " + name);
+          } else if (pi < 0) {
+            fail("Person „" + name + "“ nicht gefunden");
+            return;
+          } else if (kind == "loeschen") {
+            for (auto c : id(fp_map_v2))
+              if ((c & 0x8000) && (int) (((c >> 12) & 7) | ((c >> 1) & 8)) == pi) { fail("Person „" + name + "“ hat noch Finger"); return; }
+            per[pi].fill(0);   // Zugangs-Eintrag räumt persons_publish weg
+            id(key_ble)->log_event("⚙️ Person gelöscht: " + name);
+          } else if (kind == "b" || kind == "z") {
+            // Eingabe prüfen, bevor etwas geändert wird
+            std::array<uint32_t, 4> win{};
+            int nwin = 0;
+            if (kind == "z") {
+              size_t pos = 0;
+              while (pos < val.size()) {
+                size_t e = val.find(';', pos);
+                const std::string t = val.substr(pos, e == std::string::npos ? std::string::npos : e - pos);
+                pos = e == std::string::npos ? val.size() : e + 1;
+                if (t.empty()) continue;
+                unsigned m = 0, a = 0, b = 0;
+                char extra;
+                if (nwin >= 4) { fail("Zugang: höchstens 4 Zeitfenster"); return; }
+                if (sscanf(t.c_str(), "%x.%u.%u%c", &m, &a, &b, &extra) != 3 || m == 0 || m > 0x7F || a >= b || b > 1440) {
+                  fail("Zugang: ungültiges Zeitfenster „" + t + "“");
+                  return;
+                }
+                win[nwin++] = (1u << 31) | (m << 24) | (a << 12) | b;
+              }
+            } else if (val != "0" && val != "1") { fail("Zugang: ungültige Eingabe"); return; }
+            int a = id(fp_acc_find)(an, name);
+            if (a < 0) {
+              for (int i = 0; i < 16 && a < 0; i++) if (an[i][0] == 0) a = i;
+              if (a < 0) { fail("Zugang: kein freier Eintrag"); return; }
+              an[a].fill(0); av[a].fill(0);
+              strncpy(an[a].data(), name.c_str(), 15);
+            }
+            if (kind == "b") {
+              if (val == "1") av[a][0] |= 1u; else av[a][0] &= ~1u;
+              id(key_ble)->log_event((val == "1" ? "⚙️ Person gesperrt: " : "⚙️ Person freigegeben: ") + name);
+            } else {
+              for (int k = 0; k < 4; k++) av[a][k + 1] = win[k];
+              id(key_ble)->log_event("⚙️ Zugangszeiten " + name + ": " + (nwin ? to_string(nwin) + " Zeitfenster" : std::string("immer")));
+            }
+            bool any = av[a][0] != 0;
+            for (int k = 1; k <= 4; k++) if (av[a][k]) any = true;
+            if (!any) an[a].fill(0);   // nichts mehr eingeschränkt -> Eintrag frei
+          } else { fail("Person verwalten: unbekannter Befehl „" + kind + "“"); return; }
+          global_preferences->sync();
+          id(persons_publish).execute();
+    web_server:
+      sorting_group_id: sg_diag
+
   # Gespeicherte Pairing-Info (intern, Anzeige über den Text-Sensor "Pairing-Info")
   - platform: template
     id: pairing_info_store
@@ -1004,6 +1174,17 @@ binary_sensor:
     web_server:
       sorting_group_id: sg_lock
 text_sensor:
+  # Personenliste für die Web-App (siehe persons_publish). In HA standardmäßig deaktiviert.
+  - platform: template
+    name: "Personen"
+    id: persons_txt
+    icon: "mdi:account-multiple"
+    entity_category: diagnostic
+    disabled_by_default: true
+    update_interval: never
+    web_server:
+      sorting_group_id: sg_diag
+
   # Aktuelles WLAN (Web-App: Einstellungen → Zugang und WLAN)
   - platform: wifi_info
     ssid:
