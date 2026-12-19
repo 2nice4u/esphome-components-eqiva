@@ -33,6 +33,8 @@ werden von allen Schlössern gemeinsam genutzt und einfach ersetzt.
   Gilt nur nach einem echten Fahrversuch, nicht für „Öffnen“, nicht bei unerreichbarem Schloss und nicht, wenn zwischendurch ein anderer Zustand gemeldet wird.
   Das Ereignisprotokoll zeigt „↻ Auf wiederholt (1/1)“. Standard ist **Aus**: Jeder Versuch kostet Batterie.
 - Die Wiederholung zählt zum selben Befehl; die Reaktionszeit wird nur für den ersten Versuch gemessen. Motorläufe der Wiederholung zählen im Batterie-Zähler mit.
+- **Web-App: Rückfrage vor „Öffnen“ bei Türgriff außen = Knauf.** Der erste Tipp färbt den Knopf rot („Wirklich öffnen?“), erst ein zweiter Tipp innerhalb von 5 s öffnet.
+  Bei Türklinke (schließt nur auf) bleibt „Öffnen“ ohne Rückfrage. Gilt nur für die Web-App; Home Assistant, Finger und Zeitplan sind unverändert.
 - **Entwicklung:** Neues Pre-Release **„Testversion (latest dev)“** (Tag `dev-latest`, Workflow `dev-latest.yml`): Bei jedem Push auf `dev` wird das fertige Image gebaut und das Pre-Release
   automatisch ersetzt (`eqiva-smart-lock-c3-dev-latest.factory.bin`/`.ota.bin`, Beschreibung mit CHANGELOG und Commits seit dem letzten Release).
   Für Tests statt vieler einzelner `v…-testN`-Pre-Releases; ist nie das „neueste“ Release, die Update-Karte der Web-App bleibt unberührt. Keine Änderung an der Firmware.

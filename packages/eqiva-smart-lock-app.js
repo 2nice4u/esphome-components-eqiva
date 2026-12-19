@@ -612,7 +612,8 @@
       (unpaired ? '' : '<div class="hacts">' +
         btn('lock', icon('lockF', 20) + T('Zu'), 'hp zu' + (st === 'LOCKED' ? ' on' : '')) +
         btn('unlock', icon('unlock', 20) + T('Auf'), 'hp auf' + (st === 'UNLOCKED' ? ' on' : '')) +
-        btn('open', icon('door', 20) + T('Öffnen'), 'hp op' + (st === 'OPENED' ? ' on' : '')) + '</div>') +
+        (S.confirm === 'open' ? btn('open', icon('door', 20) + T('Wirklich öffnen?'), 'hp op conf') :
+          btn('open', icon('door', 20) + T('Öffnen'), 'hp op' + (st === 'OPENED' ? ' on' : ''))) + '</div>') +
       (txt('select/Türgriff außen') === 'Türklinke' ? '<p class="note">' + T('Türgriff außen = Türklinke: „Öffnen“ schließt nur auf.') + '</p>' :
         txt('select/Türgriff außen') === 'Knauf' ? '<div class="knauf">' + icon('alert', 22) + '<div><b>' + T('Türgriff außen = Knauf') + '</b><span>' + T('„Öffnen“ und der Finger (Umschalten/Öffnen) ziehen die Falle – die Tür wird komplett geöffnet. „Auf“ schließt nur auf.') + '</span></div></div>' : ''), 'hcard');
     const tiles = [];
@@ -1543,12 +1544,20 @@
     const b = e.target.closest('[data-a]');
     if (!b || !root.contains(b) || b.disabled) return;
     const a = b.dataset.a, x = b.dataset.x, w = S.wiz;
-    if (!/^(ask-del|ask-slot|f-delete|s-delete|ask-restart|restart|ask-unpair|unpair)$/.test(a)) S.confirm = '';
+    if (!/^(ask-del|ask-slot|f-delete|s-delete|ask-restart|restart|ask-unpair|unpair|open)$/.test(a)) S.confirm = '';
     switch (a) {
       case 'tab': S.tab = x; S.sheet = null; root.scrollTop = 0; break;
       case 'lock': return run([['lock/Schloss', 'lock']]);
       case 'unlock': return run([['lock/Schloss', 'unlock']]);
-      case 'open': return run([['lock/Schloss', 'open']]);
+      case 'open':
+        // Knauf: „Öffnen“ zieht die Falle und die Tür ist offen – erst nach zweitem Tipp innerhalb von 5 s
+        if (knauf() && S.confirm !== 'open') {
+          S.confirm = 'open'; clearTimeout(S.openT);
+          S.openT = setTimeout(() => { if (S.confirm === 'open') { S.confirm = ''; draw(); } }, 5000);
+          break;
+        }
+        S.confirm = ''; clearTimeout(S.openT);
+        return run([['lock/Schloss', 'open']]);
       case 'press':
         if (x === 'button/Lock Settings _Apply_') S.lsApply = (S.lsApply || []).filter((t) => Date.now() - t < 15 * 60e3).concat(Date.now());
         return run([[x, 'press']]);
@@ -1867,7 +1876,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
 #eqa .hnote{font-size:13px;color:var(--muted);text-align:center;margin:12px 8px 0}
 #eqa .hacts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:12px;padding:4px}
 #eqa .hp{min-height:58px;border:0;border-radius:999px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:700 15px system-ui,sans-serif;cursor:pointer}
-#eqa .hp.op{background:var(--opb);color:var(--op);box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--op)}#eqa .hp.op.on{background:var(--op);color:var(--hpon)}
+#eqa .hp.op{background:var(--opb);color:var(--op);box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--op)}#eqa .hp.op.on{background:var(--op);color:var(--hpon)}#eqa .hp.op.conf{background:#B91C1C;color:#fff;box-shadow:0 0 0 2px var(--card),0 0 0 4px #B91C1C}
 #eqa .hp.zu{background:var(--slb);color:var(--sl);box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--sl)}
 #eqa .hp.auf{background:var(--sub);color:var(--su);box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--su)}
 #eqa .hp.zu.on{background:var(--sl);color:var(--hpon)}#eqa .hp.auf.on{background:var(--su);color:var(--hpon)}
@@ -2536,6 +2545,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Wirklich entfernen": "Really remove",
       "Wirklich löschen": "Really delete",
       "Wirklich neu starten": "Really restart",
+      "Wirklich öffnen?": "Really open?",
       "WLAN": "WiFi",
       "WLAN gewechselt": "WiFi changed",
       "WLAN Signal": "WiFi signal",
