@@ -22,6 +22,10 @@
 #   Passt eine neue Zuordnung nicht mehr hinein, wird das Anlernen abgelehnt. Warnung bei < 10 % Rest.
 #   Übersicht "Angelernte Finger" ab ca. 10-13 Fingern gekürzt ("+N weitere", HA: max. 255 Zeichen), volle Liste im Log
 #
+# ZUGANG PRO PERSON (ab 3.11.0, in der Web-App bei der Person): sperren/freigeben und bis zu 4 Zeitfenster
+# (Tage + von/bis, nicht über Mitternacht). Außerhalb der Zeit nur Zuschließen und Klingel; ohne gültige
+# Uhrzeit wird abgewiesen. Gespeichert im ESP (nicht im Notizspeicher des Sensors).
+#
 # Doppelt anlernen wird verhindert: nach "Finger anlernen" den Finger einmal zur Prüfung auflegen.
 # Ist er schon gespeichert (z. B. unter anderem Namen), wird abgebrochen.
 #
@@ -132,6 +136,19 @@ globals:
     type: std::array<std::array<char, 16>, 16>
     restore_value: true
     initial_value: 'std::array<std::array<char, 16>, 16>{}'
+  # --- Zugang pro Person (bleibt erhalten, ab 3.11.0) ---
+  # Gekoppelt über den Namen, nicht über die Personennummer: Umbenennen zieht mit, beim Zusammenführen gilt der
+  # Zugang des Ziels. Einträge zu Namen, die es nicht mehr gibt, werden in fp_overview entfernt.
+  # fp_acc_v1[i]: [0] Bit 0 = Person gesperrt · [1..4] Zeitfenster: Bit 31 belegt, 24-30 Tage (24 = Mo … 30 = So),
+  # 12-22 Beginn in Minuten, 0-10 Ende in Minuten (Ende > Beginn, nicht über Mitternacht, 1440 = 24:00)
+  - id: fp_acc_names
+    type: std::array<std::array<char, 16>, 16>
+    restore_value: true
+    initial_value: 'std::array<std::array<char, 16>, 16>{}'
+  - id: fp_acc_v1
+    type: std::array<std::array<uint32_t, 5>, 16>
+    restore_value: true
+    initial_value: 'std::array<std::array<uint32_t, 5>, 16>{}'
   # --- Laufzeit ---
   - id: fp_failed_attempts
     type: int
@@ -314,6 +331,16 @@ globals:
         uint32_t h = 2166136261u;
         for (unsigned char ch : d) { h ^= ch; h *= 16777619u; }
         return h == 0 ? 1 : h;
+      }
+  # Zugangs-Eintrag zu einem Namen suchen (-1 = keiner)
+  - id: fp_acc_find
+    type: std::function<int(const std::array<std::array<char, 16>, 16> &, const std::string &)>
+    initial_value: |-
+      [](const std::array<std::array<char, 16>, 16> &names, const std::string &n) -> int {
+        if (n.empty()) return -1;
+        for (int i = 0; i < 16; i++)
+          if (names[i][0] != 0 && std::string(names[i].data(), strnlen(names[i].data(), 15)) == n) return i;
+        return -1;
       }
   # Zuordnung als Text (für den Notizspeicher): FP2|Name0,Name1,…|Platz:PersonHandFingerAktion,…
   # Person als Hex-Ziffer 0-F, Hand L/R, Finger 0-4, Aktion 0-6. Beispiel: FP2|St,Cl|0:0R01,4:1R12
@@ -573,7 +600,39 @@ script:
           if (id(fp_idx_valid))
             for (int i = 0; i < 200; i++)
               if (((id(fp_idx)[i / 8] >> (i % 8)) & 1) && !(id(fp_map_v2)[i] & 0x8000)) un += (un.empty() ? "" : ",") + to_string(i);
-          id(fp_map_txt).publish_state(id(fp_export_str)(id(fp_map_v2), id(fp_persons_v2)) + "|" + un);
+          // Zugang je Person (5. Feld): "<Person hex>:<gesperrt 0/1>:<Tage hex>.<von>.<bis>/…", Personen durch Komma.
+          // Einträge zu Namen, die es nicht mehr gibt (gelöscht, zusammengeführt), werden dabei entfernt.
+          auto &acn = id(fp_acc_names);
+          auto &acv = id(fp_acc_v1);
+          bool acc_dirty = false;
+          for (int a = 0; a < 16; a++) {
+            if (acn[a][0] == 0) continue;
+            const std::string n(acn[a].data(), strnlen(acn[a].data(), 15));
+            bool found = false;
+            for (int p = 0; p < 16; p++)
+              if (id(fp_persons_v2)[p][0] != 0 && std::string(id(fp_persons_v2)[p].data(), strnlen(id(fp_persons_v2)[p].data(), 15)) == n) found = true;
+            if (!found) { acn[a].fill(0); acv[a].fill(0); acc_dirty = true; }
+          }
+          if (acc_dirty) global_preferences->sync();
+          std::string acc;
+          for (int p = 0; p < 16; p++) {
+            if (id(fp_persons_v2)[p][0] == 0) continue;
+            const int a = id(fp_acc_find)(acn, std::string(id(fp_persons_v2)[p].data(), strnlen(id(fp_persons_v2)[p].data(), 15)));
+            if (a < 0) continue;
+            char abuf[24];
+            snprintf(abuf, sizeof abuf, "%X:%u:", (unsigned) p, (unsigned) (acv[a][0] & 1));
+            std::string e = abuf;
+            bool first = true;
+            for (int k = 1; k <= 4; k++) {
+              const uint32_t w = acv[a][k];
+              if (!(w >> 31)) continue;
+              snprintf(abuf, sizeof abuf, "%s%02X.%u.%u", first ? "" : "/", (unsigned) ((w >> 24) & 0x7F), (unsigned) ((w >> 12) & 0x7FF), (unsigned) (w & 0x7FF));
+              e += abuf;
+              first = false;
+            }
+            acc += (acc.empty() ? "" : ",") + e;
+          }
+          id(fp_map_txt).publish_state(id(fp_export_str)(id(fp_map_v2), id(fp_persons_v2)) + "|" + un + "|" + acc);
 
   # Aktion ausführen (läuft lokal, ohne HA)
   - id: fp_execute
@@ -1263,6 +1322,44 @@ fingerprint_grow:
             const auto def = id(fp_action).current_option();
             act = def == "Umschalten" ? 1 : (def == "Aufschließen" ? 2 : 4);
           }
+          // Zugang der Person: gesperrt oder Zeitfenster. Außerhalb der Zeitfenster ist nur Zuschließen erlaubt
+          // (Umschalten schließt dann zu, wenn das Schloss nicht schon zu ist), die Klingel bleibt.
+          // Ohne gültige Uhrzeit (weder Internet-Zeit noch Home Assistant) werden Personen mit Zeitfenster abgewiesen.
+          if (c & 0x8000) {
+            const char *pn = id(fp_persons_v2)[(((c >> 12) & 7) | ((c >> 1) & 8))].data();
+            const int a = id(fp_acc_find)(id(fp_acc_names), std::string(pn, strnlen(pn, 15)));
+            std::string why;
+            if (a >= 0) {
+              const auto &w = id(fp_acc_v1)[a];
+              if (w[0] & 1) why = "Person gesperrt";
+              else {
+                const time_t now = ::time(nullptr);
+                const bool tv = now > 1700000000;   // Systemzeit gestellt (SNTP oder Home Assistant)
+                struct tm lt {};
+                if (tv) localtime_r(&now, &lt);
+                const int wd = (lt.tm_wday + 6) % 7, mi = lt.tm_hour * 60 + lt.tm_min;   // 0 = Montag
+                bool has = false, in = false;
+                for (int k = 1; k <= 4; k++) {
+                  if (!(w[k] >> 31)) continue;
+                  has = true;
+                  if (tv && ((w[k] >> (24 + wd)) & 1) && mi >= (int) ((w[k] >> 12) & 0x7FF) && mi < (int) (w[k] & 0x7FF)) in = true;
+                }
+                if (has && !in) {
+                  const bool lock_ok = act == 3 || act == 5 || (act == 1 && id(lock_status).state != "LOCKED");
+                  if (act == 1 && lock_ok) act = 3;
+                  if (!lock_ok) why = tv ? "außerhalb der Zugangszeit" : "keine gültige Uhrzeit";
+                  else ESP_LOGI("fp", "%s außerhalb der Zugangszeit – nur Zuschließen", id(fp_who_short).c_str());
+                }
+              }
+            }
+            if (!why.empty()) {
+              id(fp)->aura_led_control(2, 25, 3, 3);
+              id(fp_ev_result) = "blocked";
+              id(fp_msg).execute("Abgewiesen (" + why + ") – " + id(fp_who));
+              id(key_ble)->log_event("⛔ " + id(fp_who_short) + " (" + why + ")");
+              return;
+            }
+          }
           if (act == 6) {   // Gesperrt
             id(fp)->aura_led_control(2, 25, 3, 3);
             id(fp_ev_result) = "blocked";
@@ -1929,6 +2026,8 @@ button:
               return;
             }
             per = tp;
+            const int acc = id(fp_acc_find)(id(fp_acc_names), oldn);   // Zugang zieht mit
+            if (acc >= 0) { id(fp_acc_names)[acc].fill(0); strncpy(id(fp_acc_names)[acc].data(), newn.c_str(), 15); }
             id(fp_rename_armed) = 0;
             global_preferences->sync();
             id(fp_changed).execute();
@@ -2017,6 +2116,72 @@ button:
                 id(fp_del_target) = -1;
 
 text:
+  # Zugang einer Person setzen (für die Web-App; die Entität behält keinen Wert, Ergebnis in "Fingerprint Zuordnung"):
+  #   "Name|b|1" sperren · "Name|b|0" freigeben
+  #   "Name|z|1F.480.720;10.840.1020" Zeitfenster (Tage hex Bit 0 = Mo … 6 = So, von/bis in Minuten), max. 4
+  #   "Name|z|" Zeitfenster löschen (darf wieder immer)
+  - platform: template
+    name: "Fingerprint Zugang setzen"
+    id: fp_acc_set
+    icon: "mdi:account-clock"
+    mode: text
+    max_length: 100
+    entity_category: config
+    disabled_by_default: true
+    set_action:
+      - lambda: |-
+          const size_t p1 = x.find('|'), p2 = p1 == std::string::npos ? p1 : x.find('|', p1 + 1);
+          if (p2 == std::string::npos) { id(fp_msg).execute("Zugang: ungültige Eingabe"); return; }
+          const std::string name = x.substr(0, p1), kind = x.substr(p1 + 1, p2 - p1 - 1), val = x.substr(p2 + 1);
+          bool exists = false;
+          for (auto &pp : id(fp_persons_v2))
+            if (pp[0] != 0 && std::string(pp.data(), strnlen(pp.data(), 15)) == name) exists = true;
+          if (!exists) { id(fp_msg).execute("Zugang: Person „" + name + "“ nicht gefunden"); return; }
+          // Eingabe prüfen, bevor etwas geändert wird
+          std::array<uint32_t, 4> win{};
+          int nwin = 0;
+          if (kind == "z") {
+            size_t pos = 0;
+            while (pos < val.size()) {
+              size_t e = val.find(';', pos);
+              const std::string t = val.substr(pos, e == std::string::npos ? std::string::npos : e - pos);
+              pos = e == std::string::npos ? val.size() : e + 1;
+              if (t.empty()) continue;
+              unsigned m = 0, a = 0, b = 0;
+              char extra;
+              if (sscanf(t.c_str(), "%x.%u.%u%c", &m, &a, &b, &extra) != 3 || m == 0 || m > 0x7F || a >= b || b > 1440 || nwin >= 4) {
+                id(fp_msg).execute(nwin >= 4 ? "Zugang: höchstens 4 Zeitfenster" : "Zugang: ungültiges Zeitfenster „" + t + "“");
+                return;
+              }
+              win[nwin++] = (1u << 31) | (m << 24) | (a << 12) | b;
+            }
+          } else if (kind != "b" || (val != "0" && val != "1")) { id(fp_msg).execute("Zugang: ungültige Eingabe"); return; }
+          auto &an = id(fp_acc_names);
+          auto &av = id(fp_acc_v1);
+          int a = id(fp_acc_find)(an, name);
+          if (a < 0) {
+            for (int i = 0; i < 16 && a < 0; i++) if (an[i][0] == 0) a = i;
+            if (a < 0) { id(fp_msg).execute("Zugang: kein freier Eintrag"); return; }
+            an[a].fill(0); av[a].fill(0);
+            strncpy(an[a].data(), name.c_str(), 15);
+          }
+          if (kind == "b") {
+            if (val == "1") av[a][0] |= 1u; else av[a][0] &= ~1u;
+            id(fp_msg).execute((val == "1" ? "Person gesperrt: " : "Person freigegeben: ") + name);
+            id(key_ble)->log_event((val == "1" ? "⚙️ Person gesperrt: " : "⚙️ Person freigegeben: ") + name);
+          } else {
+            for (int k = 0; k < 4; k++) av[a][k + 1] = win[k];
+            id(fp_msg).execute(nwin ? "Zugangszeiten gespeichert: " + name + " (" + to_string(nwin) + ")" : "Zugangszeiten gelöscht: " + name + " – darf immer");
+            id(key_ble)->log_event("⚙️ Zugangszeiten " + name + ": " + (nwin ? to_string(nwin) + " Zeitfenster" : std::string("immer")));
+          }
+          bool any = av[a][0] != 0;
+          for (int k = 1; k <= 4; k++) if (av[a][k]) any = true;
+          if (!any) an[a].fill(0);   // nichts mehr eingeschränkt -> Eintrag frei
+          global_preferences->sync();
+          id(fp_overview).execute();
+    web_server:
+      sorting_group_id: sg_fp_enroll
+
   - platform: template
     name: "Person"
     id: fp_person

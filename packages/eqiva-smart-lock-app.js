@@ -362,6 +362,19 @@
     res.persons = per.filter((p) => p.name && p.fingers.length);
     res.persons.forEach((p) => p.fingers.sort((a, b) => b.hand - a.hand || a.finger - b.finger));
     res.unmapped = (parts[3] || '').split(',').filter(Boolean).map(Number);
+    // Zugang (ab 3.11.0): "<Person hex>:<gesperrt>:<Tage hex>.<von>.<bis>/…", Personen durch Komma
+    per.forEach((p) => { p.acc = { blocked: false, wins: [] }; });
+    (parts[4] || '').split(',').filter(Boolean).forEach((t) => {
+      const m = t.match(/^([0-9A-F]):([01]):?(.*)$/);
+      const p = m && per[parseInt(m[1], 16)];
+      if (!p) return;
+      p.acc.blocked = m[2] === '1';
+      p.acc.wins = m[3].split('/').filter(Boolean).map((w) => {
+        const v = w.split('.');
+        return { mask: parseInt(v[0], 16), from: +v[1], to: +v[2] };
+      }).filter((w) => w.mask > 0 && w.to > w.from);
+    });
+    res.accOk = parts.length > 4;   // Firmware kennt Zugangszeiten
     res.ok = true;
     return res;
   }
@@ -400,6 +413,8 @@
     unlock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/>',
     door: '<path d="M6 21V4h12v17"/><path d="M3 21h18"/><path d="M14 12h.5"/>',
     lockF: '<rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    chev: '<path d="m6 9 6 6 6-6"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
     spin: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/>',
     alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v4"/><path d="M12 17v.5"/>',
     finger: '<path d="M6.5 6.3A8 8 0 0 1 20 12v1.5"/><path d="M4 12a8 8 0 0 1 1-3.9"/><path d="M4.5 16.5c.3-1 .5-2 .5-3.5"/><path d="M8 12a4 4 0 0 1 8 0v1.5a13 13 0 0 1-1.2 5.5"/><path d="M12 12v1.5a9 9 0 0 1-2.4 6.2"/><path d="M19.5 17a16 16 0 0 0 .4-2"/>',
@@ -669,14 +684,44 @@
     return '<div class="grid2"><div class="col">' + hero + tilesHtml + setupHtml + '</div><div class="col">' + evHtml + '</div></div>';
   }
 
-  function personChip(p) {
-    return '<article class="card person"><div class="ph"><span class="av">' + esc(p.name.slice(0, 2)) + '</span><div class="pn"><b>' + esc(p.name) + '</b><span class="muted">' +
-      T('{0} Finger', p.fingers.length) + '</span></div>' +
-      '<button type="button" class="ib" data-a="sheet-person" data-x="' + esc(p.name) + '" aria-label="' + esc(T('{0} bearbeiten', p.name)) + '">' + icon('edit', 18) + '</button></div>' +
-      '<div class="chips">' + p.fingers.map((f) =>
+  // Zeitfenster als Text: "Mo–Fr 08:00–12:00" bzw. kurz "Mo–Fr 08–12"
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const hm = (m, short) => { const h = Math.floor(m / 60), mm = m % 60; return pad2(h) + (short && !mm ? '' : ':' + pad2(mm)); };
+  function daysTxt(mask) {
+    if (mask === 0x7F) return T('täglich');
+    const out = [];
+    for (let i = 0; i < 7; i++) {
+      if (!(mask & (1 << i))) continue;
+      let j = i; while (j < 6 && (mask & (1 << (j + 1)))) j++;
+      out.push(j - i >= 2 ? DAYS_L[i] + '–' + DAYS_L[j] : (j > i ? DAYS_L[i] + ', ' + DAYS_L[j] : DAYS_L[i]));
+      i = j;
+    }
+    return out.join(', ');
+  }
+  const winTxt = (w, short) => daysTxt(w.mask) + ' ' + hm(w.from, short) + '–' + hm(w.to, short);
+  // Eine Zeile pro Person (zugeklappt); aufgeklappt mit Fingern, Zugangszeiten und Knöpfen
+  function personRow(p, accOk) {
+    const open = S.fpOpen === p.name, a = p.acc || { blocked: false, wins: [] };
+    const st = a.blocked ? [T('gesperrt'), 'pbl'] : a.wins.length ? [T('Zeitfenster'), 'ptm'] : [T('immer'), 'pok'];
+    const sub = T('{0} Finger', p.fingers.length), wl = a.wins.length && !a.blocked ? a.wins.map((w) => '<span>' + esc(winTxt(w, true)) + '</span>').join(' · ') : '';
+    const ck = 'pb:' + p.name, asking = S.confirm === ck;
+    const lk = !accOk ? '' : '<button type="button" class="plk' + (asking ? (a.blocked ? ' cfok' : ' cfbl') : a.blocked ? ' on' : '') + '" data-a="p-block" data-x="' + esc(p.name) + '" aria-label="' +
+      esc(a.blocked ? T('{0} freigeben', p.name) : T('{0} sperren', p.name)) + '">' +
+      (asking ? (a.blocked ? T('Wirklich freigeben?') : T('Wirklich sperren?')) : icon(a.blocked ? 'lock' : 'unlock', 18)) + '</button>';
+    let h = '<div class="prow' + (open ? ' open' : '') + '"><button type="button" class="phd" data-a="p-open" data-x="' + esc(p.name) + '" aria-expanded="' + open + '">' +
+      '<span class="av">' + esc(p.name.slice(0, 2)) + '</span><span class="pn"><b>' + esc(p.name) + '</b><span class="muted">' + esc(sub) + '</span>' + (wl ? '<span class="pwin">' + icon('clock', 12) + wl + '</span>' : '') + '</span>' +
+      (accOk ? '<span class="pst ' + st[1] + '">' + st[0] + '</span>' : '') + '</button>' + lk +
+      '<button type="button" class="pcv" data-a="p-open" data-x="' + esc(p.name) + '" aria-label="' + esc(open ? T('Zuklappen') : T('Aufklappen')) + '">' + icon('chev', 18) + '</button></div>';
+    if (open) {
+      h += '<div class="pexp"><span class="lbl">' + T('Finger') + '</span><div class="chips">' + p.fingers.map((f) =>
         '<button type="button" class="chip" data-a="sheet-finger" data-x="' + esc(p.name + '|' + f.hand + '|' + f.finger + '|' + f.action + '|' + f.slot) + '">' +
-        '<b>' + (f.hand ? T('R-') : T('L-')) + FSHORT_L[f.finger] + '</b><span class="badge a' + f.action + '">' + ACT_L[f.action] + '</span><span class="muted">#' + f.slot + '</span></button>').join('') +
-      '</div></article>';
+        '<b>' + (f.hand ? T('R-') : T('L-')) + FSHORT_L[f.finger] + '</b><span class="badge a' + f.action + '">' + ACT_L[f.action] + '</span><span class="muted">#' + f.slot + '</span></button>').join('') + '</div>' +
+        (accOk ? '<span class="lbl">' + T('Zugangszeiten') + '</span>' + (a.wins.length ? '<ul class="wins">' + a.wins.map((w) => '<li>' + icon('clock', 14) + esc(winTxt(w)) + '</li>').join('') + '</ul>' :
+          '<p class="muted small">' + T('Keine – darf immer.') + '</p>') + (a.blocked ? '<p class="note">' + T('Person ist gesperrt – kein Finger dieser Person öffnet, bis sie freigegeben wird.') + '</p>' : '') : '') +
+        '<div class="pacts">' + (accOk ? btn('sheet-acc', icon('clock', 16) + T('Zeitfenster'), 'b sm', p.name) : '') +
+        btn('p-addfinger', icon('plus', 16) + T('Finger'), 'b sm', p.name) + btn('sheet-person', icon('edit', 16) + T('Umbenennen'), 'b sm', p.name) + '</div></div>';
+    }
+    return h;
   }
 
   function viewFinger() {
@@ -687,7 +732,7 @@
     h += '<div class="headrow"><div><h2>' + T('Personen &amp; Finger') + '</h2><span class="muted">' + (d.ok ? T('{0} Finger · noch ca. {1} möglich', d.count, Math.max(0, Math.floor((512 - d.bytes) / 8))) : T('Zuordnung wird geladen …')) + '</span></div>' +
       btn('wiz', T('+ Anlernen'), 'b pri') + '</div>';
     if (d.ok && !d.persons.length && !d.unmapped.length) h += card('<p class="muted">' + T('Noch keine Finger angelernt. Mit „+ Anlernen“ geht es los.') + '</p>');
-    h += '<div class="cards">' + d.persons.map(personChip).join('') + '</div>';
+    if (d.persons.length) h += '<div class="card plist">' + d.persons.map((p) => personRow(p, d.accOk)).join('') + '</div>';
     if (d.unmapped.length) {
       h += card('<h3>' + T('Im Sensor ohne Zuordnung') + '</h3><p class="muted">' + T('Abdrücke, zu denen keine Person gespeichert ist.') + '</p><div class="chips">' +
         d.unmapped.map((s) => '<button type="button" class="chip" data-a="sheet-slot" data-x="' + s + '"><b>' + T('Platz {0}', s) + '</b></button>').join('') + '</div>');
@@ -697,6 +742,7 @@
     return h;
   }
 
+  const wizTaken = (w, d) => w.mode !== 'assign' && d.persons.some((p) => p.name === w.person && p.fingers.some((x) => x.hand === w.hand && x.finger === w.finger));
   // Assistent: mode 'enroll' (anlernen) oder 'assign' (vorhandenen Abdruck zuordnen)
   function viewWizard() {
     const w = S.wiz;
@@ -714,8 +760,8 @@
         '<button type="button" class="' + (w.hand === i ? 'sel' : '') + '" data-a="w-hand" data-x="' + i + '">' + h + '</button>').join('') + '</div>' +
         '<div class="chips">' + FING_L.map((f, i) => {
           const taken = d.persons.some((p) => p.name === w.person && p.fingers.some((x) => x.hand === w.hand && x.finger === i));
-          return '<button type="button" class="pick' + (w.finger === i ? ' sel' : '') + '" data-a="w-finger" data-x="' + i + '">' + f + (taken ? ' <small>' + T('(vorhanden)') + '</small>' : '') + '</button>';
-        }).join('') + '</div>';
+          return '<button type="button" class="pick' + (taken ? ' taken' : '') + (w.finger === i ? ' sel' : '') + '" data-a="w-finger" data-x="' + i + '">' + (taken ? icon('check', 14) : '') + f + '</button>';
+        }).join('') + '</div>' + (wizTaken(w, d) ? '<p class="note">' + T('Dieser Finger ist schon gespeichert. Er wird neu angelernt, der alte Abdruck wird ersetzt. Aktion und Platz bleiben.') + '</p>' : '');
     } else if (w.step === 3) {
       body = '<p class="q">' + T('Was soll der Finger tun?') + '</p><div class="list">' + ACT_L.map((a, i) =>
         '<button type="button" class="opt' + (w.action === i ? ' sel' : '') + '" data-a="w-action" data-x="' + i + '"><b>' + a + '</b><span>' + actionHint(i) + '</span></button>').join('') + '</div>';
@@ -727,6 +773,7 @@
         (has('switch/Fingerprint aktiv') ? toggle('switch/Fingerprint aktiv', T('Fingerprint aktiv')) : '') + '</div>';
     } else if (w.step === 4) {
       body = '<div class="sum">' + row(T('Person'), w.person) + row('Finger', HANDS_L[w.hand] + ', ' + FING_L[w.finger]) + row(T('Aktion'), ACT_L[w.action]) + '</div>' +
+        (wizTaken(w, d) ? '<p class="note">' + T('Dieser Finger ist schon gespeichert. Er wird neu angelernt, der alte Abdruck wird ersetzt. Aktion und Platz bleiben.') + '</p>' : '') +
         num('number/Anlern-Scans', T('Anzahl Bilder (Kinderfinger: 4)')) +
         '<p class="muted">' + T('Nach dem Start zuerst einmal zur Prüfung auflegen (Ring blau), dann die Bilder (Ring lila).') + '</p>';
     } else {
@@ -737,7 +784,7 @@
     if (w.step <= 4) {
       foot = btn(w.step === 1 ? 'w-close' : 'w-back', T(w.step === 1 ? 'Abbrechen' : 'Zurück'), 'b') +
         (w.step < 4 ? btn('w-next', T('Weiter'), 'b pri' + (canNext ? '' : ' dis'), undefined, canNext ? '' : ' aria-disabled="true"') :
-          (w.mode === 'assign' ? btn('w-assign', T('Zuordnen'), 'b pri') : btn('w-start', T('Anlernen starten'), 'b pri')));
+          (w.mode === 'assign' ? btn('w-assign', T('Zuordnen'), 'b pri') : btn('w-start', T(wizTaken(w, d) ? 'Neu anlernen' : 'Anlernen starten'), 'b pri')));
     } else {
       foot = w.result ? btn('w-close', T('Fertig'), 'b pri') + (w.result !== 'ok' ? btn('w-retry', T('Nochmal'), 'b') : '') : btn('w-cancel', T('Anlernen abbrechen'), 'b');
     }
@@ -786,6 +833,8 @@
         '<div class="foot">' + btn('p-rename', T(/existiert bereits/.test(txt('text_sensor/Fingerprint: Letzte Aktion')) ? 'Zusammenführen bestätigen' : 'Umbenennen'), 'b pri') + '</div>';
     } else if (s.type === 'sched') {
       h = sheetSched(s);
+    } else if (s.type === 'acc') {
+      h = sheetAcc(s);
     } else if (s.type === 'slot') {
       h = '<h2>' + T('Platz {0}', s.slot) + '</h2><p class="muted">' + T('Im Sensor gespeichert, aber keiner Person zugeordnet.') + '</p>' +
         '<div class="foot">' + btn('s-assign', T('Zuordnen …'), 'b pri') +
@@ -866,6 +915,21 @@
     const f = (x) => String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0');
     return T('{0} zufällig zwischen <b>{1}</b> und <b>{2}</b> Uhr, jeden Tag neu ausgewürfelt.', what, f(lo), f(hi));
   }
+  // Zugangszeiten einer Person (bis zu 4 Zeitfenster, nicht über Mitternacht)
+  function sheetAcc(s) {
+    return '<h2>' + esc(T('Zugangszeiten: {0}', s.person)) + '</h2><p class="muted">' +
+      T('Nur in diesen Zeiten öffnen die Finger dieser Person. Außerhalb geht nur Zuschließen (und die Klingel). Ohne Zeitfenster: immer.') + '</p>' +
+      s.wins.map((w, i) => '<div class="wedit"><div class="days">' + DAYS_L.map((d, j) =>
+        '<button type="button" class="' + (w.mask & (1 << j) ? 'sel' : '') + '" data-a="ac-day" data-x="' + i + '|' + j + '" aria-pressed="' + !!(w.mask & (1 << j)) + '">' + d + '</button>').join('') + '</div>' +
+        '<div class="wtime"><input type="time" data-c="ac-from" data-x="' + i + '" value="' + hm(w.from) + '" aria-label="' + T('von') + '"><span>' + T('bis') + '</span>' +
+        '<input type="time" data-c="ac-to" data-x="' + i + '" value="' + (w.to >= 1440 ? '23:59' : hm(w.to)) + '" aria-label="' + T('bis') + '">' +
+        '<button type="button" class="ib" data-a="ac-del" data-x="' + i + '" aria-label="' + T('Zeitfenster löschen') + '">' + icon('trash', 18) + '</button></div>' +
+        (!w.mask ? '<p class="note">' + T('Mindestens einen Wochentag wählen.') + '</p>' : !(w.to > w.from) ? '<p class="note">' + T('„bis“ muss nach „von“ liegen (nicht über Mitternacht).') + '</p>' : '') + '</div>').join('') +
+      (s.wins.length < 4 ? '<button type="button" class="b sm wadd" data-a="ac-add">' + icon('plus', 16) + T('Zeitfenster hinzufügen') + '</button>' : '<p class="muted small">' + T('Höchstens 4 Zeitfenster.') + '</p>') +
+      // nicht deaktivieren: während ein Zeitwähler offen ist, wird nicht neu gezeichnet – geprüft wird beim Speichern
+      '<div class="foot"><button type="button" class="b pri" data-a="ac-save">' + T('Speichern') + '</button></div>';
+  }
+
   function sheetSched(s) {
     const days = DAYS_L;
     const pre = [[0x1F, T('Mo–Fr')], [0x60, T('Sa+So')], [0x7F, T('Täglich')]];
@@ -1555,7 +1619,7 @@
     const b = e.target.closest('[data-a]');
     if (!b || !root.contains(b) || b.disabled) return;
     const a = b.dataset.a, x = b.dataset.x, w = S.wiz;
-    if (!/^(ask-del|ask-slot|f-delete|s-delete|ask-restart|restart|ask-unpair|unpair|open)$/.test(a)) S.confirm = '';
+    if (!/^(ask-del|ask-slot|f-delete|s-delete|ask-restart|restart|ask-unpair|unpair|open|p-block)$/.test(a)) S.confirm = '';
     switch (a) {
       case 'tab': S.tab = x; S.sheet = null; root.scrollTop = 0; break;
       case 'lock': return run([['lock/Schloss', 'lock']]);
@@ -1731,6 +1795,41 @@
       case 'sheet-close': S.sheet = null; break;
       case 'sheet-finger': { const v = x.split('|'); S.sheet = { type: 'finger', person: v[0], hand: +v[1], finger: +v[2], action: +v[3], slot: +v[4] }; break; }
       case 'sheet-person': S.sheet = { type: 'person', person: x, newName: '' }; break;
+      case 'p-open': S.fpOpen = S.fpOpen === x ? '' : x; break;
+      case 'p-block': {
+        const p = fpData().persons.find((q) => q.name === x);
+        if (!p) return;
+        const ck = 'pb:' + x;
+        if (S.confirm !== ck) {   // erst nach zweitem Tipp innerhalb von 5 s
+          S.confirm = ck; clearTimeout(S.pbT);
+          S.pbT = setTimeout(() => { if (S.confirm === ck) { S.confirm = ''; draw(); } }, 5000);
+          break;
+        }
+        S.confirm = ''; clearTimeout(S.pbT);
+        const bl = !(p.acc && p.acc.blocked);
+        return run([['text/Fingerprint Zugang setzen', 'set', { value: x + '|b|' + (bl ? 1 : 0) }]], bl ? T('{0} gesperrt', x) : T('{0} freigegeben', x));
+      }
+      case 'p-addfinger': S.wiz = { mode: 'enroll', step: 2, person: x, hand: 1, finger: 0, action: 1 }; {
+        const p = fpData().persons.find((q) => q.name === x);   // ersten freien Finger vorschlagen
+        const free = [1, 0].map((hh) => [0, 1, 2, 3, 4].map((ff) => [hh, ff])).flat().find(([hh, ff]) => !(p && p.fingers.some((f) => f.hand === hh && f.finger === ff)));
+        if (free) { S.wiz.hand = free[0]; S.wiz.finger = free[1]; }
+      } break;
+      case 'sheet-acc': {
+        const p = fpData().persons.find((q) => q.name === x);
+        S.sheet = { type: 'acc', person: x, wins: ((p && p.acc && p.acc.wins) || []).map((w) => Object.assign({}, w)) };
+        if (!S.sheet.wins.length) S.sheet.wins.push({ mask: 0x1F, from: 8 * 60, to: 12 * 60 });
+        break;
+      }
+      case 'ac-add': if (S.sheet.wins.length < 4) S.sheet.wins.push({ mask: 0x1F, from: 8 * 60, to: 12 * 60 }); break;
+      case 'ac-del': S.sheet.wins.splice(+x, 1); break;
+      case 'ac-day': { const v = x.split('|'); S.sheet.wins[+v[0]].mask ^= 1 << +v[1]; break; }
+      case 'ac-save': {
+        const s = S.sheet;
+        if (s.wins.some((w) => !w.mask || !(w.to > w.from))) { toast(T('Bitte die markierten Zeitfenster prüfen')); return; }
+        S.sheet = null;
+        const v = s.wins.map((w) => w.mask.toString(16).toUpperCase().padStart(2, '0') + '.' + w.from + '.' + w.to).join(';');
+        return run([['text/Fingerprint Zugang setzen', 'set', { value: s.person + '|z|' + v }]], s.wins.length ? T('Zugangszeiten gespeichert') : T('Zugangszeiten gelöscht – darf immer'));
+      }
       case 'sheet-slot': S.sheet = { type: 'slot', slot: +x }; break;
       case 'f-action': { const s = S.sheet; s.action = +x; return run(fpSetup(s.person, s.hand, s.finger, s.action).concat([['button/Aktion übernehmen', 'press']]), T('Aktion geändert: {0}', ACT_L[s.action])); }
       case 'f-reenroll': { const s = S.sheet; S.sheet = null; S.wiz = { mode: 'enroll', step: 4, person: s.person, hand: s.hand, finger: s.finger, action: s.action }; break; }
@@ -1751,6 +1850,10 @@
     if (!n.dataset) return;
     if (n.dataset.c === 'w-newperson' && S.wiz) { S.wiz.person = n.value.replace(/[,|]/g, ' ').trim(); draw(); }
     if (n.dataset.c === 'p-new' && S.sheet) S.sheet.newName = n.value;
+    if (/^ac-(from|to)$/.test(n.dataset.c || '') && S.sheet && S.sheet.wins && n.value) {   // nicht neu zeichnen (Zeitwähler bleibt offen)
+      const v = n.value.split(':'), m = +v[0] * 60 + +v[1], w = S.sheet.wins[+n.dataset.x];
+      if (w) { if (n.dataset.c === 'ac-from') w.from = m; else w.to = m === 1439 ? 1440 : m; }
+    }
     if (n.dataset.c === 'sc-time' && S.sheet && n.value) {   // nicht neu zeichnen (Zeitwähler bliebe sonst nicht offen)
       S.sheet.time = n.value.slice(0, 5);
       const pv = document.querySelector('#eqa .rprev'); if (pv) pv.innerHTML = rndPreview(S.sheet);
@@ -1771,6 +1874,7 @@
     else if (c === 'num' && n.value !== '') run([[n.dataset.x, 'set', { value: n.value }]]);
     else if (c === 'time' && n.value) run([[n.dataset.x, 'set', { value: n.value.length === 5 ? n.value + ':00' : n.value }]]);
     else if (c === 'w-newperson') { n.blur(); draw(); }
+    else if (/^ac-(from|to)$/.test(c || '')) draw();   // Hinweise („bis“ nach „von“) aktualisieren
   }
   // Dateiauswahl außerhalb der App (wird nicht neu gezeichnet): sonst ersetzt eine Meldung vom ESP während des offenen
   // Dialogs das Feld, und die gewählte Datei kommt nie an
@@ -1925,7 +2029,22 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
 #eqa .b.ghost{background:transparent;border-color:#fff;color:#fff}#eqa .b.sm{min-height:40px;padding:0 12px}
 #eqa .ib{width:44px;height:44px;border:0;border-radius:10px;background:var(--soft);color:var(--fg);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
 #eqa .headrow,#eqa .rowx{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}#eqa .rowx{margin:0}
-#eqa .person{display:flex;flex-direction:column;gap:10px}#eqa .ph{display:flex;align-items:center;gap:12px}
+#eqa .person{display:flex;flex-direction:column;gap:10px}
+#eqa .plist{padding:0;overflow:hidden}#eqa .prow{display:flex;align-items:center;gap:6px;padding:6px 8px 6px 0;border-top:1px solid var(--line)}#eqa .plist>.prow:first-child{border-top:0}
+#eqa .phd{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:6px 4px 6px 14px;border:0;background:none;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
+#eqa .phd .av{width:36px;height:36px;font-size:13px}#eqa .phd .pn b{font-size:15px}#eqa .phd .pn .muted{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#eqa .pwin{font-size:12px;color:var(--op);line-height:1.35}#eqa .pwin svg{vertical-align:-1px;margin-right:3px}#eqa .pwin span{white-space:nowrap}
+#eqa .pst{flex:none;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700}#eqa .pok{background:var(--lkb);color:var(--lk)}#eqa .ptm{background:var(--opb);color:var(--op)}#eqa .pbl{background:var(--ulb);color:var(--ul)}
+#eqa .plk{flex:none;min-width:40px;height:40px;padding:0 10px;border:1px solid var(--bline);border-radius:999px;background:var(--card);color:var(--muted);display:inline-flex;align-items:center;justify-content:center;font:700 12px system-ui,sans-serif;cursor:pointer}
+#eqa .plk.on{background:var(--ul);border-color:var(--ul);color:#fff}#eqa .plk.cfbl{background:#B91C1C;border-color:#B91C1C;color:#fff}#eqa .plk.cfok{background:#15803D;border-color:#15803D;color:#fff}
+#eqa .pcv{flex:none;width:36px;height:40px;border:0;background:none;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}#eqa .prow.open .pcv svg{transform:rotate(180deg)}
+#eqa .pexp{padding:4px 14px 14px 62px;background:var(--soft);border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px}#eqa .pexp .lbl{margin-top:6px}
+#eqa .pexp .chip{background:var(--card)}#eqa .wins{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}#eqa .wins li{display:flex;align-items:center;gap:6px;font-size:14px}
+#eqa .pacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}#eqa .pacts .b{display:inline-flex;align-items:center;gap:6px}
+@media (max-width:420px){#eqa .pexp{padding-left:14px}}
+#eqa .wedit{border:1px solid var(--line);border-radius:12px;padding:4px 10px 10px;margin:10px 0}#eqa .wedit .days{margin-top:8px}
+#eqa .wtime{display:flex;align-items:center;gap:8px;margin-top:8px}#eqa .wtime input{flex:1;min-width:0;min-height:44px;font-size:16px;padding:0 8px;border:1px solid var(--bline);border-radius:10px;background:var(--card);color:var(--fg)}
+#eqa .wadd{display:inline-flex;align-items:center;gap:6px;margin-top:4px}
+#eqa .pick.taken{opacity:.6}#eqa .pick.taken svg{vertical-align:-2px;margin-right:3px}#eqa .pick.taken.sel{opacity:1}#eqa .ph{display:flex;align-items:center;gap:12px}
 #eqa .av{width:40px;height:40px;border-radius:50%;background:var(--accs);color:var(--acci);display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
 #eqa .pn{flex:1;display:flex;flex-direction:column;min-width:0}#eqa .pn .muted{font-size:12px}
 #eqa .chips{display:flex;flex-wrap:wrap;gap:8px}
@@ -2119,6 +2238,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Auf · von Hand": "Unlocked · by hand",
       "Aufgeschlossen": "Unlocked",
       "Aufheben": "Release",
+      "Aufklappen": "Expand",
       "Aufschließen": "Unlock",
       "aufschließen": "unlock",
       "aufschließen und Falle ziehen": "unlock and pull the latch",
@@ -2158,8 +2278,10 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Bereiche": "Sections",
       "Berührungsleitung dauerhaft": "Touch line stuck",
       "Bild {0} von {1} ok – abheben, erneut auflegen": "Image {0} of {1} ok – lift, place again",
+      "bis": "to",
       "Bitte bei „Neuer Name“ einen Namen eintragen": "Please enter a name under “New name”",
       "Bitte bei „Person“ den bisherigen Namen eintragen": "Please enter the current name under “Person”",
+      "Bitte die markierten Zeitfenster prüfen": "Please check the marked time windows",
       "Bitte ein Datum bis heute wählen": "Please choose a date up to today",
       "Bitte einen neuen Namen eintragen": "Please enter a new name",
       "Bitte ganze Zahlen ab 0 eintragen": "Please enter whole numbers from 0",
@@ -2210,6 +2332,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "die Web-App": "the web app",
       "Die Web-App verliert dabei die Verbindung. Im neuen WLAN bekommt der ESP meist eine andere IP-Adresse (siehe Router bzw. Home Assistant). Klappt es nicht, ist er nach etwa einer Minute wieder im bisherigen WLAN.": "The web app loses the connection meanwhile. On the new WiFi the ESP usually gets a different IP address (see router or Home Assistant). If it fails, it is back on the previous WiFi after about a minute.",
       "Die Zähler werden auf 0 gesetzt, der jetzige Satz kommt in den Verlauf ({0}{1} Motorläufe · {2} Verbindungen).": "The counters are reset to 0, the current set goes into the history ({0}{1} motor runs · {2} connections).",
+      "Dieser Finger ist schon gespeichert. Er wird neu angelernt, der alte Abdruck wird ersetzt. Aktion und Platz bleiben.": "This finger is already stored. It will be re-enrolled and the old print replaced. Action and slot stay.",
       "Dieses Gerät hat noch die Standard-Aufteilung ({0} KB). Einmalig per USB umstellen – vorher Sicherung herunterladen, danach neu anlernen.": "This device still has the standard layout ({0} KB). Switch once via USB – download a backup before, pair again afterwards.",
       "Do": "Th",
       "Dunkel": "Dark",
@@ -2243,6 +2366,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Farben für verriegelt und aufgeschlossen in der App, an der Status-LED und am Fingerprint-Ring. Grün und Rot für gut und schlecht (z. B. Reaktionszeit, Bluetooth) bleiben.": "Colours for locked and unlocked in the app, on the status LED and on the fingerprint ring. Green and red for good and bad (e.g. response time, Bluetooth) stay.",
       "Fehler: ": "Error: ",
       "Fertig": "Done",
+      "Finger": "Fingers",
       "Finger anlernen": "Enroll finger",
       "Finger auflegen (Ring lila)": "Place finger (ring purple)",
       "Finger einmal zur Prüfung auflegen": "Place the finger once for the check",
@@ -2269,6 +2393,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Genau": "Exact",
       "gerade eben": "just now",
       "Gesperrt": "Blocked",
+      "gesperrt": "blocked",
       "Gezählt ab dem ersten Start mit Uhrzeit": "Counted from the first start with a clock time",
       "Geöffnet": "Opened",
       "Geöffnet · ": "Opened · ",
@@ -2287,10 +2412,12 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Home Assistant verwenden: an": "Use Home Assistant: on",
       "Home Assistant verwenden: aus": "Use Home Assistant: off",
       "Home Assistant verwenden: aus – Kopplung gelöscht": "Use Home Assistant: off – pairing deleted",
+      "Höchstens 4 Zeitfenster.": "At most 4 time windows.",
       "Im ESPHome Builder „Install“ drücken. Die .ota.bin aus dem Release ist das fertige Image und würde deinen Build ersetzen – hier nicht hochladen.": "Press “Install” in the ESPHome Builder. The .ota.bin from the release is the ready-made image and would replace your build – do not upload it here.",
       "Im Sensor gespeichert, aber keiner Person zugeordnet.": "Stored in the sensor but not assigned to a person.",
       "Im Sensor ist keine Zuordnung gespeichert": "No assignment is stored in the sensor",
       "Im Sensor ohne Zuordnung": "In the sensor without assignment",
+      "immer": "always",
       "Immer normale Geschwindigkeit, auch wenn das Gerät weniger Bewegung wünscht.": "Always normal speed, even if the device asks for less motion.",
       "immer verbunden": "always connected",
       "Installiert": "Installed",
@@ -2308,6 +2435,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Keine Rückmeldung vom ESP – bitte nochmal versuchen.": "No reply from the ESP – please try again.",
       "keine Schlossaktion, nur Klingel": "no lock action, doorbell only",
       "Keine Verbindung ({0})": "No connection ({0})",
+      "Keine – darf immer.": "None – always allowed.",
       "Klappt die Verbindung nicht (falsches Passwort?), ist das Ersatz-WLAN nach etwa 30 s wieder da – dann nochmal versuchen.": "If the connection fails (wrong password?), the fallback WiFi is back after about 30 s – then try again.",
       "Klein": "Little",
       "Kleiner Finger": "Little finger",
@@ -2382,6 +2510,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "nur aufschließen (Türgriff außen = Türklinke)": "unlock only (outside handle = lever handle)",
       "Nur die <b>.ota.bin</b> für dieses Gerät verwenden (nicht die .factory.bin). Einstellungen, Kopplung und Finger bleiben erhalten.": "Only use the <b>.ota.bin</b> for this device (not the .factory.bin). Settings, pairing and fingers are kept.",
       "Nur einschalten, wenn am LED-Pin eine WS2812 hängt – viele C3-Boards haben keine.": "Only switch on if a WS2812 is connected to the LED pin – many C3 boards don’t have one.",
+      "Nur in diesen Zeiten öffnen die Finger dieser Person. Außerhalb geht nur Zuschließen (und die Klingel). Ohne Zeitfenster: immer.": "Only during these times do this person’s fingers open the door. Outside them only locking (and the bell) works. No time windows: always.",
       "Nur Klingel": "Doorbell only",
       "nur zuschließen": "lock only",
       "nutzt die Standard-Aktion": "uses the default action",
@@ -2402,6 +2531,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Passwort: 8–64 Zeichen, ohne Anführungszeichen und Backslash": "Password: 8–64 characters, no quotes or backslash",
       "Passwort: 8–64 Zeichen, ohne Umlaute, Anführungszeichen und Backslash.": "Password: 8–64 characters, no umlauts, quotes or backslash.",
       "Pause vor Wiederholung": "Pause before retry",
+      "Person ist gesperrt – kein Finger dieser Person öffnet, bis sie freigegeben wird.": "Person is blocked – none of their fingers opens until released.",
       "Personen &amp; Finger": "People &amp; fingers",
       "Platz {0}": "Slot {0}",
       "Platz {0} gelöscht": "Slot {0} deleted",
@@ -2488,6 +2618,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Testmodus (Simulation)": "Test mode (simulation)",
       "Trotzdem koppeln": "Pair anyway",
       "Täglich": "Daily",
+      "täglich": "daily",
       "Türgriff außen": "Outside handle",
       "Türgriff außen = Knauf": "Outside handle = knob",
       "Türgriff außen = Türklinke: „Öffnen“ schließt nur auf.": "Outside handle = lever handle: “Open” only unlocks.",
@@ -2532,6 +2663,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Verriegelt rot": "Locked red",
       "Volle Umdrehungen von ganz auf bis ganz zu.": "Full turns from fully open to fully locked.",
       "Vom ": "From ",
+      "von": "from",
       "von Hand": "by hand",
       "Von Hand drehen": "Turn by hand",
       "vor {0} h {1} min": "{0} h {1} min ago",
@@ -2555,8 +2687,10 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Wird gestartet …": "Starting …",
       "Wirklich ALLE Finger löschen? Zum Bestätigen innerhalb von 10 s erneut drücken": "Really delete ALL fingers? Press again within 10 s to confirm",
       "Wirklich entfernen": "Really remove",
+      "Wirklich freigeben?": "Really release?",
       "Wirklich löschen": "Really delete",
       "Wirklich neu starten": "Really restart",
+      "Wirklich sperren?": "Really block?",
       "Wirklich öffnen?": "Really open?",
       "WLAN": "WiFi",
       "WLAN gewechselt": "WiFi changed",
@@ -2575,8 +2709,11 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Z. B. wenn die Batterien schon vor dem Update drin waren. Der ESP zählt von diesen Werten aus weiter.": "E.g. if the batteries were already in before the update. The ESP keeps counting from these values.",
       "Zeige": "Index",
       "Zeigefinger": "Index finger",
+      "Zeitfenster": "Time windows",
       "Zeitfenster abgelaufen – ESP neu starten, dann in HA hinzufügen": "Time window expired – restart the ESP, then add it in HA",
       "Zeitfenster für Home Assistant öffnen – ESP startet neu": "Opening the Home Assistant time window – ESP restarting",
+      "Zeitfenster hinzufügen": "Add time window",
+      "Zeitfenster löschen": "Delete time window",
       "Zeitplan": "Schedule",
       "Zeitplan ausgeschaltet": "Schedule switched off",
       "Zeitplan eingeschaltet": "Schedule switched on",
@@ -2601,7 +2738,12 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Zugang speichern": "Save access",
       "Zugang steht fest in der YAML – dort ändern": "Access is fixed in the YAML – change it there",
       "Zugang und WLAN": "Access and WiFi",
+      "Zugangszeiten": "Access times",
+      "Zugangszeiten gelöscht – darf immer": "Access times deleted – always allowed",
+      "Zugangszeiten gespeichert": "Access times saved",
+      "Zugangszeiten: {0}": "Access times: {0}",
       "Zugeordnet: {0}": "Assigned: {0}",
+      "Zuklappen": "Collapse",
       "zuletzt geöffnet {0}": "last opened {0}",
       "Zuordnen": "Assign",
       "Zuordnen …": "Assign …",
@@ -2617,7 +2759,11 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "{0} Einträge gibt es auf diesem Gerät nicht (z. B. Paket nicht aktiv) – werden übersprungen.": "{0} entries do not exist on this device (e.g. package not active) – skipped.",
       "{0} Finger": "{0} fingers",
       "{0} Finger · noch ca. {1} möglich": "{0} fingers · about {1} more possible",
+      "{0} freigeben": "Release {0}",
+      "{0} freigegeben": "{0} released",
       "{0} genau um {1} Uhr.": "{0} exactly at {1}.",
+      "{0} gesperrt": "{0} blocked",
+      "{0} sperren": "Block {0}",
       "{0} Tage": "{0} days",
       "{0} umbenennen": "Rename {0}",
       "{0} zufällig zwischen <b>{1}</b> und <b>{2}</b> Uhr, jeden Tag neu ausgewürfelt.": "{0} randomly between <b>{1}</b> and <b>{2}</b>, rolled anew every day.",
@@ -2625,6 +2771,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Ø gesamt": "Ø total",
       "Ø Verbindung": "Ø connection",
       "– (Ersatz-WLAN)": "– (fallback WiFi)",
+      "„bis“ muss nach „von“ liegen (nicht über Mitternacht).": "“to” must be after “from” (not across midnight).",
       "„{0}“ – antippen zum Korrigieren": "“{0}” – tap to correct",
       "„Öffnen“ und der Finger (Umschalten/Öffnen) ziehen die Falle – die Tür wird komplett geöffnet. „Auf“ schließt nur auf.": "“Open” and the finger (Toggle/Open) pull the latch – the door is opened completely. “Unlock” only unlocks.",
       "„Öffnen“ und „Umschalten“ per Finger ziehen die Falle. Der Motor dreht über „auf“ hinaus, bis die Tür frei ist – ohne eingebautes Schloss läuft er dabei lange.": "“Open” and “Toggle” by finger pull the latch. The motor turns beyond “unlocked” until the door is free – without the lock installed it runs for a long time.",
@@ -2653,7 +2800,8 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
     const VB = { Aufgeschlossen: 'Unlocked', Zugeschlossen: 'Locked', 'Geöffnet': 'Opened' };
     const AC = { Standard: 'Default', Umschalten: 'Toggle', 'Aufschließen': 'Unlock', 'Zuschließen': 'Lock', 'Öffnen': 'Open', 'Nur Klingel': 'Doorbell only', Gesperrt: 'Blocked' };
     const WD = { Mo: 'Mon', Di: 'Tue', Mi: 'Wed', Do: 'Thu', Fr: 'Fri', Sa: 'Sat', So: 'Sun' };
-    const WHY = { 'Fingerprint aus': 'fingerprint off', gesperrt: 'blocked', 'Sabotage-Alarm': 'tamper alarm', 'Übereinstimmung zu gering': 'match too low', 'Finger gesperrt': 'finger blocked' };
+    const WHY = { 'Fingerprint aus': 'fingerprint off', gesperrt: 'blocked', 'Sabotage-Alarm': 'tamper alarm', 'Übereinstimmung zu gering': 'match too low', 'Finger gesperrt': 'finger blocked',
+      'Person gesperrt': 'person blocked', 'außerhalb der Zugangszeit': 'outside access time', 'keine gültige Uhrzeit': 'no valid time' };
     const FN = '(Daumen|Zeigefinger|Mittelfinger|Ringfinger|[Kk]leiner Finger)';
     return [
       // Finger, Hände, Aktionen, Wochentage (überall)
@@ -2676,7 +2824,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       [/^📶 WLAN gewechselt: /, '📶 WiFi changed: '],
       [/^📶 WLAN-Wechsel fehlgeschlagen: (.*) nicht erreichbar – altes WLAN$/, '📶 WiFi change failed: $1 not reachable – old WiFi'],
       [/^📶 WLAN-Wechsel nach /, '📶 WiFi change to '],
-      [/ \((Fingerprint aus|gesperrt|Sabotage-Alarm|Übereinstimmung zu gering|Finger gesperrt)\)$/, (m, w) => ' (' + WHY[w] + ')'],
+      [/ \((Fingerprint aus|gesperrt|Sabotage-Alarm|Übereinstimmung zu gering|Finger gesperrt|Person gesperrt|außerhalb der Zugangszeit|keine gültige Uhrzeit)\)$/, (m, w) => ' (' + WHY[w] + ')'],
       [/^Fingerprint gesperrt \((\d+) Fehlversuche\)$/, 'Fingerprint blocked ($1 failed attempts)'],
       [/^unbekannter Finger$/, 'unknown finger'],
       [/ – ESP startet neu$/, ' – ESP restarting'],
@@ -2699,7 +2847,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       [/^Nichts ausgeführt: /, 'Nothing done: '],
       [/^(Aufgeschlossen|Zugeschlossen|Geöffnet) – /, (m, v) => VB[v] + ' – '],
       [/^Fehlgeschlagen \((Aufgeschlossen|Zugeschlossen|Geöffnet), Schloss nicht erreicht\) – /, (m, v) => 'Failed (' + VB[v].toLowerCase() + ', lock not reached) – '],
-      [/^Abgewiesen \((Fingerprint aus|gesperrt|Sabotage-Alarm|Übereinstimmung zu gering)\) – /, (m, w) => 'Rejected (' + WHY[w] + ') – '],
+      [/^Abgewiesen \((Fingerprint aus|gesperrt|Sabotage-Alarm|Übereinstimmung zu gering|Person gesperrt|außerhalb der Zugangszeit|keine gültige Uhrzeit)\) – /, (m, w) => 'Rejected (' + WHY[w] + ') – '],
       [/^Finger gesperrt – /, 'Finger blocked – '],
       [/^Klingel-Pause aktiv – /, 'Doorbell pause active – '],
       [/^🔔 Klingel – /, '🔔 Doorbell – '],
@@ -2730,6 +2878,10 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       [/^Zusammenführen nicht möglich – beide haben (.*)\. Erst einen davon löschen\.$/, 'Merging not possible – both have $1. Delete one of them first.'],
       [/^Zusammengeführt: (.*) \((\d+) Finger\)$/, 'Merged: $1 ($2 fingers)'],
       [/^Gelöscht: /, 'Deleted: '],
+      [/^Person gesperrt: /, 'Person blocked: '], [/^Person freigegeben: /, 'Person released: '],
+      [/^Zugangszeiten gespeichert: (.*) \((\d)\)$/, 'Access times saved: $1 ($2)'], [/^Zugangszeiten gelöscht: (.*) – darf immer$/, 'Access times deleted: $1 – always allowed'],
+      [/^Zugangszeiten (.*): (\d) Zeitfenster$/, 'Access times $1: $2 time windows'], [/^Zugangszeiten (.*): immer$/, 'Access times $1: always'],
+      [/^Zugang: Person „(.*)“ nicht gefunden$/, 'Access: person “$1” not found'], [/^Zugang: /, 'Access: '],
       // Zeitplan, Pairing-Info, Speicheraufteilung, Home Assistant
       [/^Keine Uhrzeit \(SNTP\/HA\) – Zeitplan pausiert/, 'No time (SNTP/HA) – schedule paused'],
       [/^Kein Zeitplan aktiv/, 'No schedule active'],

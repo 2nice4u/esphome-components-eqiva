@@ -129,7 +129,9 @@
     // Fingerprint
     FP = { names: ['Anna', 'Ben', 'Clara'], list: [
       { slot: 0, p: 0, hand: 'R', finger: 0, act: 1 }, { slot: 1, p: 0, hand: 'R', finger: 1, act: 2 }, { slot: 2, p: 1, hand: 'L', finger: 0, act: 1 },
-      { slot: 3, p: 1, hand: 'R', finger: 0, act: 0 }, { slot: 4, p: 2, hand: 'R', finger: 1, act: 2 }], unmapped: [7] };
+      { slot: 3, p: 1, hand: 'R', finger: 0, act: 0 }, { slot: 4, p: 2, hand: 'R', finger: 1, act: 2 }], unmapped: [7],
+      // Zugang über den Namen wie in der Firmware: gesperrt + Zeitfenster [Tage-Maske Bit 0 = Mo, von, bis]
+      acc: { Clara: { b: 0, w: [[0x05, 480, 720], [0x10, 840, 1020]] } } };
     def('text_sensor/Fingerprint: Letzte Aktion', ago(190) + ' Aufgeschlossen – Anna, rechter Daumen');
     def('binary_sensor/Fingerprint Sabotage', false);
     def('binary_sensor/Fingerprint gesperrt', false);
@@ -214,7 +216,8 @@
   let FP = null, enrollTimers = [];
   const fOpts = (id) => (E[id] && E[id].option) || [];
   function fpPublish() {
-    const s = 'FP2|' + FP.names.join(',') + '|' + FP.list.map((f) => f.slot + ':' + f.p.toString(16).toUpperCase() + f.hand + f.finger + f.act).join(',') + '|' + FP.unmapped.join(',');
+    const s = 'FP2|' + FP.names.join(',') + '|' + FP.list.map((f) => f.slot + ':' + f.p.toString(16).toUpperCase() + f.hand + f.finger + f.act).join(',') + '|' + FP.unmapped.join(',') + '|' +
+      FP.names.map((n, i) => { const a = n && FP.acc[n]; return a ? i.toString(16).toUpperCase() + ':' + a.b + ':' + a.w.map((w) => w[0].toString(16).toUpperCase().padStart(2, '0') + '.' + w[1] + '.' + w[2]).join('/') : ''; }).filter(Boolean).join(',');
     push('text_sensor/Fingerprint Zuordnung', s);
     pushIf('sensor/Fingerabdrücke gespeichert', FP.list.length + FP.unmapped.length);
   }
@@ -292,7 +295,7 @@
         const from = String(v('text/Person') || '').trim(), to = String(v('text/Neuer Name') || '').trim(), p = fpPerson(from, false);
         if (p < 0 || !to) { fpMsg('Person nicht gefunden: ' + from); break; }
         const q = fpPerson(to, false);
-        if (q >= 0 && q !== p) { FP.list.forEach((f) => { if (f.p === p) f.p = q; }); FP.names[p] = ''; } else FP.names[p] = to;
+        if (q >= 0 && q !== p) { FP.list.forEach((f) => { if (f.p === p) f.p = q; }); FP.names[p] = ''; delete FP.acc[from]; } else { FP.names[p] = to; if (FP.acc[from]) { FP.acc[to] = FP.acc[from]; delete FP.acc[from]; } }
         fpPublish(); fpMsg('Umbenannt: ' + from + ' → ' + to); break; }
       case 'button/Aktion übernehmen': {
         const s = fpSel(), p = fpPerson(s.name, false), f = p >= 0 && fpFind(p, s.hand, s.finger);
@@ -311,7 +314,18 @@
   function setText(id, val) {
     push(id, val);
     if (/^text\/Zeitplan \d+$/.test(id)) nextSched();
-    else if (id === 'text/Web-Zugang setzen') {
+    else if (id === 'text/Fingerprint Zugang setzen') {
+      const v = String(val).split('|'), name = v[0], kind = v[1], arg = v.slice(2).join('|');
+      if (!FP.names.includes(name)) { fpMsg('Zugang: Person „' + name + '“ nicht gefunden'); return; }
+      const a = FP.acc[name] || (FP.acc[name] = { b: 0, w: [] });
+      if (kind === 'b') { a.b = arg === '1' ? 1 : 0; fpMsg((a.b ? 'Person gesperrt: ' : 'Person freigegeben: ') + name); addEvent('⚙️ ' + (a.b ? 'Person gesperrt: ' : 'Person freigegeben: ') + name); }
+      else { a.w = arg.split(';').filter(Boolean).map((t) => { const x = t.split('.'); return [parseInt(x[0], 16), +x[1], +x[2]]; }).slice(0, 4);
+        fpMsg(a.w.length ? 'Zugangszeiten gespeichert: ' + name + ' (' + a.w.length + ')' : 'Zugangszeiten gelöscht: ' + name + ' – darf immer');
+        addEvent('⚙️ Zugangszeiten ' + name + ': ' + (a.w.length ? a.w.length + ' Zeitfenster' : 'immer')); }
+      if (!a.b && !a.w.length) delete FP.acc[name];
+      push(id, '');
+      fpPublish();
+    } else if (id === 'text/Web-Zugang setzen') {
       const u = String(val).split('\n'), pw = u.slice(1).join('\n');
       if (pw.length < 8) push('text_sensor/Zugang Rückmeldung', ms() + '|Passwort: 8–64 Zeichen');
       else { push('text_sensor/Web-Zugang', 'an (Benutzer ' + u[0] + ')'); push('text_sensor/Zugang Rückmeldung', ms() + '|ok'); }
