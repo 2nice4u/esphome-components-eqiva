@@ -39,6 +39,7 @@ werden von allen Schlössern gemeinsam genutzt und einfach ersetzt.
   Abgewiesen wird mit lila Blinken und Ereignis „⛔ Name (Person gesperrt / außerhalb der Zugangszeit / keine gültige Uhrzeit)“.
   Gespeichert im ESP und über den Namen gekoppelt (Umbenennen zieht mit), nicht im Notizspeicher des Sensors. Neue Entität „Fingerprint Zugang setzen“ (in HA standardmäßig aus),
   die Zuordnung „Fingerprint Zuordnung“ hat ein 5. Feld mit dem Zugang.
+- **Web-App: Sprache „Automatisch (…)“.** Neue Grundeinstellung, folgt der Browsersprache (in Klammern die erkannte Sprache). Wer einmal Deutsch oder English gewählt hat, kommt damit zur Browsersprache zurück.
 - **Web-App: Personenliste neu.** Zugeklappte Zeilen mit Name, Fingeranzahl, Zeitfenstern und Zustand (immer / Zeitfenster / gesperrt); aufgeklappt Finger, Zugangszeiten
   und Knöpfe „Zeitfenster“, „+ Finger“ (Anlernen mit vorausgewählter Person) und „Umbenennen“. Beim Anlernen sind schon gespeicherte Finger ausgegraut mit Haken;
   wird einer gewählt, erklärt ein Hinweis das Ersetzen und der Knopf heißt „Neu anlernen“.

@@ -48,7 +48,9 @@
   // Nur im Browser gespeichert (eqa-lang), sonst nach der Browsersprache. Die Firmware bleibt deutsch: Werte, die an
   // den ESP gehen (Optionen, Namen), bleiben deutsch, übersetzt wird nur die Anzeige. Schlüssel = deutscher Text,
   // fehlt eine Übersetzung, erscheint der deutsche Text. Platzhalter {0}, {1}, … für Werte.
-  const LANG = (() => { const l = load('eqa-lang', ''); return l === 'de' || l === 'en' ? l : (/^de/i.test(navigator.language || 'de') ? 'de' : 'en'); })();
+  const LANG_BROWSER = /^de/i.test(navigator.language || 'de') ? 'de' : 'en';
+  const LANG_SET = (() => { const l = load('eqa-lang', ''); return l === 'de' || l === 'en' ? l : 'auto'; })();   // auto = Browsersprache
+  const LANG = LANG_SET === 'auto' ? LANG_BROWSER : LANG_SET;
   const EN = LANG === 'en' ? enDict() : null;
   const GUIDE_URL = GUIDE_BASE + (LANG === 'en' ? 'GUIDE.md' : 'ANLEITUNG.md');   // Anleitung in der Sprache der App
   const LOC = LANG === 'en' ? 'en-GB' : 'de-DE';
@@ -1231,7 +1233,8 @@
       on: 'Immer normale Geschwindigkeit, auch wenn das Gerät weniger Bewegung wünscht.', slow: 'Etwa ein Drittel der normalen Geschwindigkeit.', off: 'Keine Lichtimpulse und kein Leuchten, der Bügel springt ohne Fahrt.' }[S.anim] || '');
     return card('<h3>' + T('Darstellung auf diesem Gerät') + '</h3>' +
       '<div class="fld"><span class="lbl">' + T('Sprache') + '</span><div class="seg">' +
-      [['de', 'Deutsch'], ['en', 'English']].map((o) => '<button type="button" class="' + (LANG === o[0] ? 'sel' : '') + '" data-a="lang" data-x="' + o[0] + '" aria-pressed="' + (LANG === o[0]) + '">' + FLAG[o[0]] + o[1] + '</button>').join('') +
+      [['auto', T('Automatisch ({0})', LANG_BROWSER === 'de' ? 'Deutsch' : 'English')], ['de', FLAG.de + 'Deutsch'], ['en', FLAG.en + 'English']].map((o) =>
+        '<button type="button" class="' + (LANG_SET === o[0] ? 'sel' : '') + '" data-a="lang" data-x="' + o[0] + '" aria-pressed="' + (LANG_SET === o[0]) + '">' + o[1] + '</button>').join('') +
       '</div></div>' +
       '<div class="fld"><span class="lbl">' + T('Animationen (Schloss)') + '</span><div class="seg seg4">' +
       ANIM.map((o) => '<button type="button" class="' + (S.anim === o[0] ? 'sel' : '') + '" data-a="anim" data-x="' + o[0] + '" aria-pressed="' + (S.anim === o[0]) + '">' + o[1] + '</button>').join('') +
@@ -1694,7 +1697,11 @@
         return run([['text/Batterie-Befehl', 'set', { value: 'del|' + (+x) + '|' + Math.floor(hx.start / 86400) + '|' + Math.floor(hx.end / 86400) }]], T('Batteriewechsel gelöscht'));
       }
       case 'anim': S.anim = x; save('eqa-anim', x); break;
-      case 'lang': if (x !== LANG) { save('eqa-lang', x); location.reload(); } return;
+      case 'lang':
+        if (x === LANG_SET) return;
+        if (x === 'auto') { try { localStorage.removeItem('eqa-lang'); } catch (e) { /* privat/gesperrt */ } } else save('eqa-lang', x);
+        location.reload();
+        return;
       case 'bk-export': bkExport(); return;
       case 'flash-hide': S.flashHide = 1; save('eqa-flashhide', '1'); break;
       case 'imp-pick': pickFile('.json,application/json', impFile); return;
@@ -2251,6 +2258,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Ausgewogen": "Balanced",
       "Ausgewogen: Abstand": "Balanced: interval",
       "Automatisch": "Automatic",
+      "Automatisch ({0})": "Automatic ({0})",
       "Batterie": "Battery",
       "Batterie-Daten übernehmen": "Restore battery data",
       "Batteriedeckel abziehen und <b>eine</b> Batterie herausnehmen.": "Remove the battery cover and take out <b>one</b> battery.",
