@@ -28,6 +28,8 @@ Versionen und Änderungen: [CHANGELOG.md](CHANGELOG.md)
 Die Bedienung läuft über eine eigene Web-App direkt auf dem ESP – am Handy und am PC, hell oder dunkel,
 auch ohne Home Assistant und ohne Internet. Die ESPHome-Tabelle bleibt als „Expertenansicht“ erreichbar.
 
+**▶ [Live-Demo ausprobieren](https://2nice4u.github.io/esphome-components-eqiva/)** – die echte Web-App mit einem simulierten Schloss, direkt im Browser (Schloss bedienen, Fingerprint anlernen, Zeitplan, Einstellungen). Es wird nichts an ein Gerät gesendet.
+
 | Schloss (hell) | Zeitplan | Ereignisse und Reaktionszeit |
 |---|---|---|
 | ![Schloss](docs/img/gh-schloss-hell.png) | ![Zeitplan](docs/img/gh-zeitplan-hell.png) | ![Ereignisse und Reaktionszeit](docs/img/gh-reaktionszeit-hell.png) |

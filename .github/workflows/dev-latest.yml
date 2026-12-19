@@ -13,6 +13,8 @@ on:
     paths-ignore:
       - 'docs/**'
       - 'README.md'
+      - 'README.de.md'
+      - 'demo/**'
   workflow_dispatch:
 
 # Standard: nur lesen. Mehr Rechte bekommt nur der Release-Job.

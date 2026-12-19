@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eqiva Smart Lock – Demo</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<!-- Aufbau wie die Seite des ESP (ESPHome web_server mit css_include/js_include): Die App sucht sich ihre Werte über
+     /events und sendet Befehle per POST. Hier antwortet stattdessen demo-mock.js im Browser (siehe dort). -->
+<script src="demo-meta.js"></script>
+<script src="demo-config.js"></script>
+<script src="demo-mock.js"></script>
+<script type="module" src="app.js"></script>
+<esp-app></esp-app>
+</body>
+</html>

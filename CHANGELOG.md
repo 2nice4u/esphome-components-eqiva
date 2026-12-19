@@ -36,6 +36,9 @@ werden von allen Schlössern gemeinsam genutzt und einfach ersetzt.
 - **Entwicklung:** Neues Pre-Release **„Testversion (latest dev)“** (Tag `dev-latest`, Workflow `dev-latest.yml`): Bei jedem Push auf `dev` wird das fertige Image gebaut und das Pre-Release
   automatisch ersetzt (`eqiva-smart-lock-c3-dev-latest.factory.bin`/`.ota.bin`, Beschreibung mit CHANGELOG und Commits seit dem letzten Release).
   Für Tests statt vieler einzelner `v…-testN`-Pre-Releases; ist nie das „neueste“ Release, die Update-Karte der Web-App bleibt unberührt. Keine Änderung an der Firmware.
+- **Neu: Live-Demo der Web-App** auf GitHub Pages (`https://2nice4u.github.io/esphome-components-eqiva/`, Ordner `demo/`, Workflow `pages.yml`).
+  Die Seite lädt die echte `eqiva-smart-lock-app.js` und ersetzt nur die Verbindung zum ESP durch einen Simulator im Browser (Schloss, Ereignisse, Fingerprint, Zeitplan, Einstellungen, Update). Es werden keine Anfragen an Geräte oder ins Netz gesendet.
+  Wird bei jedem Push auf `dev` und `main` neu gebaut. Keine Änderung an der Firmware.
 
 ## 3.10.1 – 2026-12-18
 

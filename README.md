@@ -30,6 +30,8 @@ Versions and changes: [CHANGELOG.md](CHANGELOG.md) (German)
 The lock is operated through a web app that runs directly on the ESP, on phone and PC, in light or dark mode,
 without Home Assistant and without internet. The standard ESPHome table remains available as the "expert view".
 
+**▶ [Try the live demo](https://2nice4u.github.io/esphome-components-eqiva/)** – the real web app with a simulated lock, right in your browser (operate the lock, enroll fingerprints, schedules, settings). Nothing is sent to any device. The demo text is German or English depending on the browser language.
+
 | Lock (light) | Schedules | Events and reaction time |
 |---|---|---|
 | ![Lock](docs/img/gh-schloss-hell.png) | ![Schedules](docs/img/gh-zeitplan-hell.png) | ![Events and reaction time](docs/img/gh-reaktionszeit-hell.png) |
