@@ -288,6 +288,8 @@
           addEvent('🔗 Gekoppelt (User 2)'); push('text/BLE Pair Card Key', '');
         }); break;
       case 'button/Pairing abbrechen': break;
+      case 'button/Zuordnung aus Sensor laden': fpMsg('Zuordnung aus dem Sensor geladen: ' + FP.list.length + ' Finger'); push('text_sensor/Fingerprint: Zuordnung im Sensor', ''); break;
+      case 'button/Sensor-Zuordnung verwerfen': fpMsg('Zuordnung im Sensor nicht übernommen'); push('text_sensor/Fingerprint: Zuordnung im Sensor', ''); break;
       case 'button/Finger anlernen': enroll(); break;
       case 'button/Anlernen abbrechen': enrollTimers.forEach(clearTimeout); enrollTimers = []; fpMsg('Anlernen abgebrochen'); break;
       case 'button/Finger löschen': {
@@ -444,6 +446,7 @@
     abort() { if (this._real) this._real.abort(); }
   }
   window.XMLHttpRequest = MockXHR;
+  window.EQA_PUSH = push;   // nur für Tests der Demo (Zustände von außen setzen)
 
   // ------------------------------------------------------------------ Start, Zeit, Messwerte
   build();

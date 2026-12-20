@@ -249,6 +249,10 @@ globals:
   - id: fp_np_last            # zuletzt gelesener/geschriebener Inhalt (verhindert unnötiges Schreiben)
     type: std::string
     initial_value: '""'
+  - id: fp_np_dismiss         # Prüfsumme einer im Sensor gefundenen Zuordnung, deren Übernahme abgelehnt wurde
+    type: uint32_t
+    restore_value: true
+    initial_value: '0'
   - id: fp_np_ready           # Notizspeicher nach dem Start gelesen
     type: bool
     initial_value: 'false'
@@ -824,6 +828,7 @@ script:
             id(fp_np_dirty) = false;
             id(fp_np_hash) = id(fp_hash)(id(fp_np_last));   // Sabotage-Erkennung: neuer Sollinhalt
             global_preferences->sync();
+            if (!id(fp_np_offer_txt).state.empty()) id(fp_np_offer_txt).publish_state("");   // Angebot überschrieben
             id(fp_changed_at) = millis();
             ESP_LOGI("fp", "Zuordnung im Sensor gesichert (%u Byte)", (unsigned) id(fp_np_last).size());
             // Belegungstabelle gleich mit aktualisieren (Sensor ist wach)
@@ -873,11 +878,18 @@ script:
           int count = 0;
           const bool valid = id(fp_parse_str)(data, nm, np, err, count);
           if (valid) id(fp_np_last) = data;
+          // ESP ohne Finger, Sensor mit Zuordnung: nicht selbst übernehmen, sondern anbieten (Web-App fragt nach,
+          // "Zuordnung aus Sensor laden" übernimmt, "Sensor-Zuordnung verwerfen" lehnt ab). Abgelehnt bleibt abgelehnt,
+          // bis sich der Inhalt im Sensor ändert.
           if (esp_empty && valid && count > 0) {
-            if (const int lost = id(fp_import_merge)(nm, np, id(fp_persons_v2))) ESP_LOGW("fp", "%d Finger nicht übernommen (keine freie Person)", lost);
-            id(fp_map_v2) = nm;
-            global_preferences->sync();
-            id(fp_msg).execute("Zuordnung aus dem Sensor übernommen: " + to_string(count) + " Finger");
+            if (h != id(fp_np_dismiss)) {
+              bool used[16] = {};
+              for (auto c : nm) if (c & 0x8000) used[((c >> 12) & 7) | ((c >> 1) & 8)] = true;
+              int np_n = 0;
+              for (int i = 0; i < 16; i++) if (used[i] && np[i][0] != 0) np_n++;
+              id(fp_np_offer_txt).publish_state(to_string(np_n) + "|" + to_string(count));
+              id(fp_msg).execute("Zuordnung im Sensor gefunden: " + to_string(np_n) + " Personen, " + to_string(count) + " Finger – übernehmen?");
+            }
           } else if (!valid && !data.empty()) {
             ESP_LOGW("fp", "Notizspeicher enthält keine gültige Zuordnung (%s)", err.c_str());
           } else {
@@ -1070,6 +1082,17 @@ text_sensor:
           }
           const bool done = (cmd == 2) ? (x == "LOCKED") : (x == "UNLOCKED" || x == "OPENED");
           if (done) id(fp_finish).execute(true);
+
+  # Zuordnung im Sensor, die (noch) nicht übernommen wurde: "<Personen>|<Finger>", sonst leer (siehe fp_np_dismiss)
+  - platform: template
+    name: "Fingerprint: Zuordnung im Sensor"
+    id: fp_np_offer_txt
+    icon: "mdi:database-arrow-down"
+    entity_category: diagnostic
+    disabled_by_default: true
+    update_interval: never
+    web_server:
+      sorting_group_id: sg_fp_enroll
 
   - platform: template
     name: "Fingerprint: Letzte Aktion"
@@ -1914,7 +1937,23 @@ button:
           std::string unused;
           if (id(fp_np_io)(id(uart_fp), 2, unused, id(fp_idx)) == 0) id(fp_idx_valid) = true;
           id(fp_overview).execute();
+          id(fp_np_offer_txt).publish_state("");
           id(fp_msg).execute("Zuordnung aus dem Sensor geladen: " + to_string(count) + " Finger");
+
+  # Angebotene Zuordnung aus dem Sensor nicht übernehmen (bleibt im Sensor, bis der erste Finger angelernt wird)
+  - platform: template
+    name: "Sensor-Zuordnung verwerfen"
+    icon: "mdi:database-remove"
+    entity_category: config
+    disabled_by_default: true
+    web_server:
+      sorting_group_id: sg_fp_enroll
+    on_press:
+      - lambda: |-
+          id(fp_np_dismiss) = id(fp_np_hash);
+          global_preferences->sync();
+          id(fp_np_offer_txt).publish_state("");
+          id(fp_msg).execute("Zuordnung im Sensor nicht übernommen");
 
   # Alle Finger löschen – Sicherung: innerhalb von 10 s zweimal drücken
   - platform: template

@@ -743,6 +743,11 @@
     const d = fpData();
     let h = '';
     if (d.fp && on('binary_sensor/Fingerprint gesperrt')) h += card('<div class="rowx"><span>' + T('<b>Fingerprint gesperrt</b> – zu viele Fehlversuche') + '</span>' + btn('press', T('Aufheben'), 'b sm', 'button/Fingerprint Sperre aufheben') + '</div>', 'warnc');
+    // Zuordnung im Sensor gefunden (ESP ohne Finger): übernehmen oder verwerfen
+    const offer = d.fp ? txt('text_sensor/Fingerprint: Zuordnung im Sensor', '').split('|') : [];
+    if (offer.length === 2) h += card('<p>' + T('Im Fingerprint-Sensor ist eine Zuordnung gespeichert: <b>{0} Personen, {1} Finger</b>. Übernehmen?', offer[0], offer[1]) + '</p>' +
+      '<p class="muted small">' + T('Gleichnamige Personen werden zusammengeführt. Verwerfen lässt sie im Sensor, bis der erste Finger angelernt wird.') + '</p><div class="rowx">' +
+      btn('press', T('Übernehmen'), 'b pri sm', 'button/Zuordnung aus Sensor laden') + btn('press', T('Verwerfen'), 'b sm', 'button/Sensor-Zuordnung verwerfen') + '</div>', 'warnc');
     const sub = !d.ok ? T('Wird geladen …') : T('{0} Personen', d.persons.length) + (d.fp ? ' · ' + T('{0} Finger · noch ca. {1} möglich', d.count, Math.max(0, Math.floor((512 - d.bytes) / 8))) : '');
     h += '<div class="headrow"><div><h2>' + T('Personen') + '</h2><span class="muted">' + esc(sub) + '</span></div>' +
       (d.accOk ? btn('sheet-newp', T('+ Person'), 'b pri') : d.fp ? btn('wiz', T('+ Anlernen'), 'b pri') : '') + '</div>';
@@ -2456,6 +2461,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Geöffnet · ": "Opened · ",
       "Geöffnet · von Hand": "Opened · by hand",
       "Geöffnet – Falle gezogen": "Opened – latch pulled",
+      "Gleichnamige Personen werden zusammengeführt. Verwerfen lässt sie im Sensor, bis der erste Finger angelernt wird.": "People with the same name are merged. Discard keeps it in the sensor until the first finger is enrolled.",
       "groß (1984 KB)": "large (1984 KB)",
       "Groß-/Kleinschreibung beachten. Bei eigenen Builds mit WLAN in der YAML gilt das neue WLAN bis zum nächsten Install mit geänderter Konfiguration – dauerhaft in der <code>secrets.yaml</code> ändern.": "Mind upper/lower case. With own builds that have WiFi in the YAML, the new WiFi applies until the next install with a changed configuration – change it permanently in <code>secrets.yaml</code>.",
       "Groß-/Kleinschreibung beachten. Nach „Speichern“ startet der ESP neu und verbindet sich mit diesem WLAN.": "Mind upper/lower case. After “Save” the ESP restarts and connects to this WiFi.",
@@ -2471,6 +2477,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Home Assistant verwenden: aus – Kopplung gelöscht": "Use Home Assistant: off – pairing deleted",
       "Höchstens 4 Zeitfenster.": "At most 4 time windows.",
       "Im ESPHome Builder „Install“ drücken. Die .ota.bin aus dem Release ist das fertige Image und würde deinen Build ersetzen – hier nicht hochladen.": "Press “Install” in the ESPHome Builder. The .ota.bin from the release is the ready-made image and would replace your build – do not upload it here.",
+      "Im Fingerprint-Sensor ist eine Zuordnung gespeichert: <b>{0} Personen, {1} Finger</b>. Übernehmen?": "The fingerprint sensor holds a stored assignment: <b>{0} people, {1} fingers</b>. Import it?",
       "Im Sensor gespeichert, aber keiner Person zugeordnet.": "Stored in the sensor but not assigned to a person.",
       "Im Sensor ist keine Zuordnung gespeichert": "No assignment is stored in the sensor",
       "Im Sensor ohne Zuordnung": "In the sensor without assignment",
@@ -2727,6 +2734,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Verriegelt": "Locked",
       "Verriegelt grün": "Locked green",
       "Verriegelt rot": "Locked red",
+      "Verwerfen": "Discard",
       "Volle Umdrehungen von ganz auf bis ganz zu.": "Full turns from fully open to fully locked.",
       "Vom ": "From ",
       "von": "from",
@@ -2842,6 +2850,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Öffnen": "Open",
       "Ø gesamt": "Ø total",
       "Ø Verbindung": "Ø connection",
+      "Übernehmen": "Import",
       "– (Ersatz-WLAN)": "– (fallback WiFi)",
       "„bis“ muss nach „von“ liegen (nicht über Mitternacht).": "“to” must be after “from” (not across midnight).",
       "„{0}“ – antippen zum Korrigieren": "“{0}” – tap to correct",
@@ -2950,7 +2959,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       [/^Zusammenführen nicht möglich – beide haben (.*)\. Erst einen davon löschen\.$/, 'Merging not possible – both have $1. Delete one of them first.'],
       [/^Zusammengeführt: (.*) \((\d+) Finger\)$/, 'Merged: $1 ($2 fingers)'],
       [/^Gelöscht: /, 'Deleted: '],
-      [/^Person gesperrt: /, 'Person blocked: '], [/^Person angelegt: /, 'Person created: '], [/^Person gelöscht: /, 'Person deleted: '], [/^Person freigegeben: /, 'Person released: '],
+      [/^Person gesperrt: /, 'Person blocked: '], [/^Zuordnung im Sensor gefunden: (\d+) Personen, (\d+) Finger – übernehmen\?$/, 'Assignment found in sensor: $1 people, $2 fingers – import?'], [/^Zuordnung im Sensor nicht übernommen$/, 'Sensor assignment not imported'], [/^Person angelegt: /, 'Person created: '], [/^Person gelöscht: /, 'Person deleted: '], [/^Person freigegeben: /, 'Person released: '],
       [/^Zugangszeiten gespeichert: (.*) \((\d)\)$/, 'Access times saved: $1 ($2)'], [/^Zugangszeiten gelöscht: (.*) – darf immer$/, 'Access times deleted: $1 – always allowed'],
       [/^Zugangszeiten (.*): (\d) Zeitfenster$/, 'Access times $1: $2 time windows'], [/^Zugangszeiten (.*): immer$/, 'Access times $1: always'],
       [/^Zugang: Person „(.*)“ nicht gefunden$/, 'Access: person “$1” not found'], [/^Zugang: /, 'Access: '],
