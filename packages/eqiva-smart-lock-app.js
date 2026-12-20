@@ -744,8 +744,9 @@
     let h = '';
     if (d.fp && on('binary_sensor/Fingerprint gesperrt')) h += card('<div class="rowx"><span>' + T('<b>Fingerprint gesperrt</b> – zu viele Fehlversuche') + '</span>' + btn('press', T('Aufheben'), 'b sm', 'button/Fingerprint Sperre aufheben') + '</div>', 'warnc');
     // Zuordnung im Sensor gefunden (ESP ohne Finger): übernehmen oder verwerfen
-    const offer = d.fp ? txt('text_sensor/Fingerprint: Zuordnung im Sensor', '').split('|') : [];
-    if (offer.length === 2) h += card('<p>' + T('Im Fingerprint-Sensor ist eine Zuordnung gespeichert: <b>{0} Personen, {1} Finger</b>. Übernehmen?', offer[0], offer[1]) + '</p>' +
+    const oraw = d.fp ? txt('text_sensor/Fingerprint: Zuordnung im Sensor', '') : '', odis = oraw[0] === '~';
+    const offer = oraw.replace(/^~/, '').split('|');
+    if (offer.length === 2 && !odis) h += card('<p>' + T('Im Fingerprint-Sensor ist eine Zuordnung gespeichert: <b>{0} Personen, {1} Finger</b>. Übernehmen?', offer[0], offer[1]) + '</p>' +
       '<p class="muted small">' + T('Gleichnamige Personen werden zusammengeführt. Verwerfen lässt sie im Sensor, bis der erste Finger angelernt wird.') + '</p><div class="rowx">' +
       btn('press', T('Übernehmen'), 'b pri sm', 'button/Zuordnung aus Sensor laden') + btn('press', T('Verwerfen'), 'b sm', 'button/Sensor-Zuordnung verwerfen') + '</div>', 'warnc');
     const sub = !d.ok ? T('Wird geladen …') : T('{0} Personen', d.persons.length) + (d.fp ? ' · ' + T('{0} Finger · noch ca. {1} möglich', d.count, Math.max(0, Math.floor((512 - d.bytes) / 8))) : '');
@@ -757,6 +758,8 @@
       let f = '<div class="rowx"><h3>' + T('Fingerprint') + '</h3>' + (d.accOk ? btn('wiz', icon('plus', 16) + T('Finger anlernen'), 'b sm') : '') + '</div>';
       if (d.unmapped.length) f += '<span class="lbl">' + T('Im Sensor ohne Zuordnung') + '</span><p class="muted small">' + T('Abdrücke, zu denen keine Person gespeichert ist.') + '</p><div class="chips">' +
         d.unmapped.map((s) => '<button type="button" class="chip" data-a="sheet-slot" data-x="' + s + '"><b>' + T('Platz {0}', s) + '</b></button>').join('') + '</div>';
+      if (offer.length === 2 && odis) f += '<div class="rowx" style="margin:10px 0 6px"><span class="muted small">' + T('Zuordnung im Sensor: {0} Personen, {1} Finger (nicht übernommen)', offer[0], offer[1]) + '</span>' +
+        btn('press', T('Übernehmen'), 'b sm', 'button/Zuordnung aus Sensor laden') + '</div>';
       f += '<span class="lbl">' + T('Letzte Aktion') + '</span><p class="la">' + esc(TF(txt('text_sensor/Fingerprint: Letzte Aktion', '–'))) + '</p>';
       if (has('switch/Fingerprint aktiv')) f += toggle('switch/Fingerprint aktiv', T('Fingerprint aktiv'));
       h += card(f, 'fpcard');
@@ -2824,6 +2827,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "zuletzt geöffnet {0}": "last opened {0}",
       "Zuordnen": "Assign",
       "Zuordnen …": "Assign …",
+      "Zuordnung im Sensor: {0} Personen, {1} Finger (nicht übernommen)": "Assignment in sensor: {0} people, {1} fingers (not imported)",
       "Zuordnung wird geladen …": "Loading assignment …",
       "Zur Einrichtung": "Go to setup",
       "Zurück": "Back",

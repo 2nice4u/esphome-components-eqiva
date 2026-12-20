@@ -289,7 +289,7 @@
         }); break;
       case 'button/Pairing abbrechen': break;
       case 'button/Zuordnung aus Sensor laden': fpMsg('Zuordnung aus dem Sensor geladen: ' + FP.list.length + ' Finger'); push('text_sensor/Fingerprint: Zuordnung im Sensor', ''); break;
-      case 'button/Sensor-Zuordnung verwerfen': fpMsg('Zuordnung im Sensor nicht übernommen'); push('text_sensor/Fingerprint: Zuordnung im Sensor', ''); break;
+      case 'button/Sensor-Zuordnung verwerfen': { fpMsg('Zuordnung im Sensor nicht übernommen'); const o = v('text_sensor/Fingerprint: Zuordnung im Sensor') || ''; if (o && o[0] !== '~') push('text_sensor/Fingerprint: Zuordnung im Sensor', '~' + o); break; }
       case 'button/Finger anlernen': enroll(); break;
       case 'button/Anlernen abbrechen': enrollTimers.forEach(clearTimeout); enrollTimers = []; fpMsg('Anlernen abgebrochen'); break;
       case 'button/Finger löschen': {

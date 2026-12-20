@@ -879,17 +879,17 @@ script:
           const bool valid = id(fp_parse_str)(data, nm, np, err, count);
           if (valid) id(fp_np_last) = data;
           // ESP ohne Finger, Sensor mit Zuordnung: nicht selbst übernehmen, sondern anbieten (Web-App fragt nach,
-          // "Zuordnung aus Sensor laden" übernimmt, "Sensor-Zuordnung verwerfen" lehnt ab). Abgelehnt bleibt abgelehnt,
-          // bis sich der Inhalt im Sensor ändert.
+          // "Zuordnung aus Sensor laden" übernimmt, "Sensor-Zuordnung verwerfen" lehnt ab). Abgelehnt wird weiter
+          // gemeldet (mit "~" davor, die App fragt dann nicht mehr, bietet aber "Übernehmen" an), bis sich der Inhalt
+          // im Sensor ändert oder der erste Finger angelernt wird.
           if (esp_empty && valid && count > 0) {
-            if (h != id(fp_np_dismiss)) {
-              bool used[16] = {};
-              for (auto c : nm) if (c & 0x8000) used[((c >> 12) & 7) | ((c >> 1) & 8)] = true;
-              int np_n = 0;
-              for (int i = 0; i < 16; i++) if (used[i] && np[i][0] != 0) np_n++;
-              id(fp_np_offer_txt).publish_state(to_string(np_n) + "|" + to_string(count));
-              id(fp_msg).execute("Zuordnung im Sensor gefunden: " + to_string(np_n) + " Personen, " + to_string(count) + " Finger – übernehmen?");
-            }
+            bool used[16] = {};
+            for (auto c : nm) if (c & 0x8000) used[((c >> 12) & 7) | ((c >> 1) & 8)] = true;
+            int np_n = 0;
+            for (int i = 0; i < 16; i++) if (used[i] && np[i][0] != 0) np_n++;
+            const bool dismissed = h == id(fp_np_dismiss);
+            id(fp_np_offer_txt).publish_state((dismissed ? "~" : "") + to_string(np_n) + "|" + to_string(count));
+            if (!dismissed) id(fp_msg).execute("Zuordnung im Sensor gefunden: " + to_string(np_n) + " Personen, " + to_string(count) + " Finger – übernehmen?");
           } else if (!valid && !data.empty()) {
             ESP_LOGW("fp", "Notizspeicher enthält keine gültige Zuordnung (%s)", err.c_str());
           } else {
@@ -1083,7 +1083,7 @@ text_sensor:
           const bool done = (cmd == 2) ? (x == "LOCKED") : (x == "UNLOCKED" || x == "OPENED");
           if (done) id(fp_finish).execute(true);
 
-  # Zuordnung im Sensor, die (noch) nicht übernommen wurde: "<Personen>|<Finger>", sonst leer (siehe fp_np_dismiss)
+  # Zuordnung im Sensor, die (noch) nicht übernommen wurde: "<Personen>|<Finger>", abgelehnt "~<Personen>|<Finger>", sonst leer
   - platform: template
     name: "Fingerprint: Zuordnung im Sensor"
     id: fp_np_offer_txt
@@ -1940,7 +1940,7 @@ button:
           id(fp_np_offer_txt).publish_state("");
           id(fp_msg).execute("Zuordnung aus dem Sensor geladen: " + to_string(count) + " Finger");
 
-  # Angebotene Zuordnung aus dem Sensor nicht übernehmen (bleibt im Sensor, bis der erste Finger angelernt wird)
+  # Angebotene Zuordnung aus dem Sensor nicht übernehmen (bleibt im Sensor und übernehmbar, bis der erste Finger angelernt wird)
   - platform: template
     name: "Sensor-Zuordnung verwerfen"
     icon: "mdi:database-remove"
@@ -1952,7 +1952,8 @@ button:
       - lambda: |-
           id(fp_np_dismiss) = id(fp_np_hash);
           global_preferences->sync();
-          id(fp_np_offer_txt).publish_state("");
+          const std::string o = id(fp_np_offer_txt).state;
+          if (!o.empty() && o[0] != '~') id(fp_np_offer_txt).publish_state("~" + o);   // weiter anbieten, nicht mehr fragen
           id(fp_msg).execute("Zuordnung im Sensor nicht übernommen");
 
   # Alle Finger löschen – Sicherung: innerhalb von 10 s zweimal drücken
