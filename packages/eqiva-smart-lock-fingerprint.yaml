@@ -317,11 +317,15 @@ globals:
     initial_value: |-
       [](const std::array<uint16_t, 200> &map, const std::array<std::array<char, 16>, 16> &persons) -> std::string {
         std::string out = "FP2|";
+        // Nur Personen mit mindestens einem Finger (der Notizspeicher sichert die Finger-Zuordnung; Personen ohne
+        // Finger, Zugang, später PIN/Tags bleiben nur im ESP). Nummern bleiben gleich, Lücken als leerer Name.
+        bool has[16] = {};
+        for (auto c : map) if (c & 0x8000) has[((c >> 12) & 7) | ((c >> 1) & 8)] = true;
         int last_p = -1;
-        for (int p = 0; p < 16; p++) if (persons[p][0] != 0) last_p = p;
+        for (int p = 0; p < 16; p++) if (persons[p][0] != 0 && has[p]) last_p = p;
         for (int p = 0; p <= last_p; p++) {
           if (p > 0) out += ",";
-          out += std::string(persons[p].data(), strnlen(persons[p].data(), 15));
+          if (has[p]) out += std::string(persons[p].data(), strnlen(persons[p].data(), 15));
         }
         out += "|";
         bool first = true;

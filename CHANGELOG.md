@@ -41,7 +41,8 @@ werden von allen Schlössern gemeinsam genutzt und einfach ersetzt.
 - **Neu: eigenständige Personenliste (Grundlage für PIN und Karten).** Personen gibt es jetzt auch ohne Finger; Liste, Zugang und Finger-Zuordnung liegen
   im Kernpaket (gleiche gespeicherte Werte, keine Übernahme nötig). Eine Person bleibt bestehen, wenn ihr letzter Finger gelöscht wird, und wird
   ausdrücklich gelöscht (nur ohne Finger). „Alle Finger löschen“ lässt die Personen stehen; beim Laden aus dem Sensor werden Personen gleichen Namens
-  zusammengeführt statt ersetzt. Neue Entitäten „Person verwalten“ (anlegen, löschen, sperren, Zeitfenster) und Text-Sensor „Personen“
+  zusammengeführt statt ersetzt. Im Notizspeicher des Sensors stehen nur Personen mit mindestens einem Finger (Personen ohne Finger, Zugang und
+  später PIN/Tags bleiben nur im ESP). Neue Entitäten „Person verwalten“ (anlegen, löschen, sperren, Zeitfenster) und Text-Sensor „Personen“
   (beide in HA standardmäßig aus). Web-App: Reiter „Personen“ mit „+ Person“, Fingerprint-Bereich darunter; auch ohne angeschlossenen Sensor nutzbar.
 - **Web-App: Sprache „Automatisch (…)“.** Neue Grundeinstellung, folgt der Browsersprache (in Klammern die erkannte Sprache). Wer einmal Deutsch oder English gewählt hat, kommt damit zur Browsersprache zurück.
 - **Web-App: Personenliste neu.** Zugeklappte Zeilen mit großem Namen und Fingeranzahl, darunter der Zustand (darf immer / Zeitfenster / gesperrt, dazu Farbe des Kürzels); aufgeklappt Finger, Zugangszeiten

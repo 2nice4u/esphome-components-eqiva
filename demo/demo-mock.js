@@ -221,7 +221,9 @@
     for (const n in FP.acc) if (!FP.names.includes(n)) delete FP.acc[n];
     push('text_sensor/Personen', 'P1|' + FP.names.join(',') + '|' +
       FP.names.map((n, i) => { const a = n && FP.acc[n]; return a ? i.toString(16).toUpperCase() + ':' + a.b + ':' + a.w.map((w) => w[0].toString(16).toUpperCase().padStart(2, '0') + '.' + w[1] + '.' + w[2]).join('/') : ''; }).filter(Boolean).join(','));
-    const s = 'FP2|' + FP.names.join(',') + '|' + FP.list.map((f) => f.slot + ':' + f.p.toString(16).toUpperCase() + f.hand + f.finger + f.act).join(',') + '|' + FP.unmapped.join(',');
+    let fpn = FP.names.map((n, i) => (FP.list.some((f) => f.p === i) ? n : ''));   // Sensor: nur Personen mit Finger
+    while (fpn.length && !fpn[fpn.length - 1]) fpn.pop();
+    const s = 'FP2|' + fpn.join(',') + '|' + FP.list.map((f) => f.slot + ':' + f.p.toString(16).toUpperCase() + f.hand + f.finger + f.act).join(',') + '|' + FP.unmapped.join(',');
     push('text_sensor/Fingerprint Zuordnung', s);
     pushIf('sensor/Fingerabdrücke gespeichert', FP.list.length + FP.unmapped.length);
   }
