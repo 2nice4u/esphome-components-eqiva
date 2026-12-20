@@ -342,6 +342,12 @@
       if (!a.b && !a.w.length) delete FP.acc[name];
       push(id, '');
       fpPublish();
+    } else if (id === 'text/Person komplett löschen') {
+      const i = FP.names.indexOf(String(val)); push(id, '');
+      if (i < 0) return;
+      const n = FP.list.filter((f) => f.p === i).length;
+      FP.list = FP.list.filter((f) => f.p !== i); FP.names[i] = '';
+      fpMsg('Person gelöscht: ' + val + ' (' + n + ' Finger)'); addEvent('⚙️ Person gelöscht: ' + val + ' (' + n + ' Finger)'); fpPublish();
     } else if (id === 'text/Web-Zugang setzen') {
       const u = String(val).split('\n'), pw = u.slice(1).join('\n');
       if (pw.length < 8) push('text_sensor/Zugang Rückmeldung', ms() + '|Passwort: 8–64 Zeichen');

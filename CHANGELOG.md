@@ -40,7 +40,7 @@ werden von allen Schlössern gemeinsam genutzt und einfach ersetzt.
   Gespeichert im ESP und über den Namen gekoppelt (Umbenennen zieht mit), nicht im Notizspeicher des Sensors.
 - **Neu: eigenständige Personenliste (Grundlage für PIN und Karten).** Personen gibt es jetzt auch ohne Finger; Liste, Zugang und Finger-Zuordnung liegen
   im Kernpaket (gleiche gespeicherte Werte, keine Übernahme nötig). Eine Person bleibt bestehen, wenn ihr letzter Finger gelöscht wird, und wird
-  ausdrücklich gelöscht (nur ohne Finger). „Alle Finger löschen“ lässt die Personen stehen; beim Laden aus dem Sensor werden Personen gleichen Namens
+  ausdrücklich gelöscht – mit Fingern über „Person komplett löschen“ (Abdrücke im Sensor, Person und Zugang im ESP auf einmal). „Alle Finger löschen“ lässt die Personen stehen; beim Laden aus dem Sensor werden Personen gleichen Namens
   zusammengeführt statt ersetzt. Im Notizspeicher des Sensors stehen nur Personen mit mindestens einem Finger (Personen ohne Finger, Zugang und
   später PIN/Tags bleiben nur im ESP). Neue Entitäten „Person verwalten“ (anlegen, löschen, sperren, Zeitfenster) und Text-Sensor „Personen“
   (beide in HA standardmäßig aus). Web-App: Reiter „Personen“ mit „+ Person“, Fingerprint-Bereich darunter; auch ohne angeschlossenen Sensor nutzbar.

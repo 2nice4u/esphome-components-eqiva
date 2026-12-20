@@ -732,7 +732,8 @@
         '<div class="pacts">' + (accOk ? btn('sheet-acc', icon('clock', 16) + T('Zeitfenster'), 'b sm', p.name) : '') +
         (fp ? btn('p-addfinger', icon('plus', 16) + T('Finger'), 'b sm', p.name) : '') +
         (has('button/Person umbenennen') ? btn('sheet-person', icon('edit', 16) + T('Umbenennen'), 'b sm', p.name) : '') +
-        (accOk && !p.fingers.length ? btn('p-del', icon('trash', 16) + (asking2 ? T('Wirklich löschen?') : T('Löschen')), 'b sm' + (asking2 ? ' danger' : ''), p.name) : '') + '</div></div>';
+        (p.fingers.length && asking2 ? '<p class="note">' + T('Löscht auch {0} Finger im Sensor.', p.fingers.length) + '</p>' : '') +
+        (accOk && (!p.fingers.length || (fp && has('text/Person komplett löschen'))) ? btn('p-del', icon('trash', 16) + (asking2 ? T('Wirklich löschen?') : T('Löschen')), 'b sm' + (asking2 ? ' danger' : ''), p.name) : '') + '</div></div>';
     }
     return h;
   }
@@ -1840,7 +1841,8 @@
           break;
         }
         S.confirm = ''; clearTimeout(S.pbT); S.fpOpen = '';
-        return run([['text/Person verwalten', 'set', { value: x + '|loeschen' }]], T('{0} gelöscht', x));
+        const p = fpData().persons.find((q) => q.name === x);
+        return run(p && p.fingers.length ? [['text/Person komplett löschen', 'set', { value: x }]] : [['text/Person verwalten', 'set', { value: x + '|loeschen' }]], T('{0} gelöscht', x));
       }
       case 'p-block': {
         const p = fpData().persons.find((q) => q.name === x);
@@ -2517,6 +2519,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Letzte Batteriewechsel": "Recent battery changes",
       "Links": "Left",
       "Löschen": "Delete",
+      "Löscht auch {0} Finger im Sensor.": "Also deletes {0} fingers in the sensor.",
       "MAC-Adresse": "MAC address",
       "Max gesamt": "Max total",
       "Max. Berührungsdauer": "Max. touch duration",

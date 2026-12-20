@@ -1469,7 +1469,6 @@ fingerprint_grow:
             if (id(fp_idx_valid)) id(fp_idx)[slot / 8] &= ~(1 << (slot % 8));
             // Bisherige Zuordnung dieses Platzes (bei Neu-Anlernen) entfernen
             if (id(fp_map_v2)[slot] & 0x8000) {
-              const int op = (((id(fp_map_v2)[slot] >> 12) & 7) | ((id(fp_map_v2)[slot] >> 1) & 8));
               id(fp_map_v2)[slot] = 0;
               // Person bleibt bestehen (eigenständige Personenliste, ab 3.11.0)
               global_preferences->sync();
@@ -1879,7 +1878,6 @@ button:
       - lambda: |-
           const int slot = (int) id(fp_slot_nr).state;
           if (slot < 200 && (id(fp_map_v2)[slot] & 0x8000)) {
-            const int p = (((id(fp_map_v2)[slot] >> 12) & 7) | ((id(fp_map_v2)[slot] >> 1) & 8));
             id(fp_map_v2)[slot] = 0;
             // Person bleibt bestehen (eigenständige Personenliste, ab 3.11.0)
             global_preferences->sync();
@@ -2061,7 +2059,6 @@ button:
                 finger_id: !lambda 'return id(fp_del_target);'
             - lambda: |-
                 const int slot = id(fp_del_target);
-                const int p = (((id(fp_map_v2)[slot] >> 12) & 7) | ((id(fp_map_v2)[slot] >> 1) & 8));
                 id(fp_map_v2)[slot] = 0;
                 // Person bleibt bestehen (eigenständige Personenliste, ab 3.11.0)
                 global_preferences->sync();
@@ -2071,6 +2068,39 @@ button:
                 id(fp_del_target) = -1;
 
 text:
+  # Person mit allen Fingern löschen (Web-App: „Löschen“ bei einer Person mit Fingern). Wert = Name; die Abdrücke
+  # werden im Sensor gelöscht, Person und Zugang im ESP. Ohne Finger reicht „Person verwalten“ (Name|loeschen).
+  - platform: template
+    name: "Person komplett löschen"
+    id: fp_person_wipe
+    icon: "mdi:account-remove"
+    mode: text
+    max_length: 15
+    entity_category: config
+    disabled_by_default: true
+    set_action:
+      - lambda: |-
+          int pi = -1;
+          for (int i = 0; i < 16; i++)
+            if (id(fp_persons_v2)[i][0] != 0 && std::string(id(fp_persons_v2)[i].data(), strnlen(id(fp_persons_v2)[i].data(), 15)) == x) pi = i;
+          if (pi < 0) { id(fp_msg).execute("Person nicht gefunden: " + x); return; }
+          int n = 0;
+          for (int slot = 0; slot < 200; slot++) {
+            const uint16_t c = id(fp_map_v2)[slot];
+            if (!(c & 0x8000) || (int) (((c >> 12) & 7) | ((c >> 1) & 8)) != pi) continue;
+            id(fp)->delete_fingerprint(slot);
+            if (id(fp_idx_valid)) id(fp_idx)[slot / 8] &= ~(1 << (slot % 8));
+            id(fp_map_v2)[slot] = 0;
+            n++;
+          }
+          id(fp_persons_v2)[pi].fill(0);   // Zugangs-Eintrag räumt persons_publish weg
+          global_preferences->sync();
+          id(fp_changed).execute();
+          id(fp_msg).execute("Person gelöscht: " + x + " (" + to_string(n) + " Finger)");
+          id(key_ble)->log_event("⚙️ Person gelöscht: " + x + " (" + to_string(n) + " Finger)");
+    web_server:
+      sorting_group_id: sg_fp_enroll
+
   - platform: template
     name: "Person"
     id: fp_person
