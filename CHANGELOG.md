@@ -46,6 +46,9 @@ werden von allen Schlössern gemeinsam genutzt und einfach ersetzt.
   bietet im Fingerprint-Bereich aber weiter „Übernehmen“ an, bis der erste Finger angelernt wird oder sich der Inhalt im Sensor ändert). Im Notizspeicher des Sensors stehen nur Personen mit mindestens einem Finger (Personen ohne Finger, Zugang und
   später PIN/Tags bleiben nur im ESP). Neue Entitäten „Person verwalten“ (anlegen, löschen, sperren, Zeitfenster) und Text-Sensor „Personen“
   (beide in HA standardmäßig aus). Web-App: Reiter „Personen“ mit „+ Person“, Fingerprint-Bereich darunter; auch ohne angeschlossenen Sensor nutzbar.
+- **Ereignisse: gescheiterte Fahrten sichtbar.** Endet eine Fahrt bei „unbekannt“, steht jetzt „⚠️ Auf Zeitplan 2: Status unbekannt – wird wiederholt“
+  in der Liste (bisher nur die Wiederholung). Wiederholungen nennen den Auslöser („↻ Auf Zeitplan 2 wiederholt (1/2)“). Folgt keine Wiederholung mehr
+  (Öffnen, Wiederholen aus, alle Versuche verbraucht), kommt sofort „✗ … (Status unbekannt [nach N Versuchen])“ statt nach 60 s „keine Bestätigung“.
 - **Web-App: Sprache „Automatisch (…)“.** Neue Grundeinstellung, folgt der Browsersprache (in Klammern die erkannte Sprache). Wer einmal Deutsch oder English gewählt hat, kommt damit zur Browsersprache zurück.
 - **Web-App: Personenliste neu.** Zugeklappte Zeilen mit großem Namen und Fingeranzahl, darunter der Zustand (darf immer / Zeitfenster / gesperrt, dazu Farbe des Kürzels); aufgeklappt Finger, Zugangszeiten
   und Knöpfe „Zeitfenster“, „+ Finger“ (Anlernen mit vorausgewählter Person) und „Umbenennen“. Beim Anlernen sind schon gespeicherte Finger ausgegraut mit Haken;

@@ -105,7 +105,7 @@
 
     // Ereignisse und Reaktionszeiten (Formate wie in der Firmware)
     evs = [ago(38) + ' 🔒 Zeitplan 1 (2,6 s)', ago(190) + ' 🔓 Anna R-Daumen (2,1 s)', ago(330) + ' 🔔 unbekannter Finger',
-      ago(425) + ' 🔓 Zeitplan 2 – war schon auf', ago(610) + ' 🔒 HA/Web (3,0 s)'];
+      ago(424) + ' 🔓 Zeitplan 2 (2,0 s)', ago(425) + ' ↻ Auf Zeitplan 2 wiederholt (1/2)', ago(426) + ' ⚠️ Auf Zeitplan 2: Status unbekannt – wird wiederholt', ago(610) + ' 🔒 HA/Web (3,0 s)'];
     rts = ['a|3.4|1.6|1.8|HA/Web|' + epoch(1500), 'z|3.0|0.0|3.0|HA/Web|' + epoch(610), 'a|2.1|0.0|1.2|Anna R-Daumen|' + epoch(190), 'z|2.6|0.0|2.6|Zeitplan 1|' + epoch(38)];
     pushEvents(false);
 

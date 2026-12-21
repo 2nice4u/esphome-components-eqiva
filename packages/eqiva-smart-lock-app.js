@@ -676,7 +676,7 @@
       (ev.length ? '<ul class="ev evrt">' + ev.map((e, i) => {
         // Liste = Diagramm: jede Bedienung mit Messung bekommt Kapseln mit Anteilen, Handbedienung ✋, sonst nur der Eintrag
         const hand = /von Hand/.test(e.label);
-        const pic = /^Zu/.test(e.label) ? 'lockF' : /^Auf/.test(e.label) ? 'unlock' : /^Geöffnet/.test(e.label) ? 'door' :
+        const pic = e.kind === 'alert' ? 'alert' : /^Zu/.test(e.label) ? 'lockF' : /^Auf/.test(e.label) ? 'unlock' : /^Geöffnet/.test(e.label) ? 'door' :
           e.kind === 'bell' ? 'bell' : e.kind === 'deny' ? 'x' : e.kind === 'ok' ? 'check' : e.kind === 'info' ? 'sliders' : 'alert';
         const head = '<span class="evpic k-' + e.kind + '">' + icon(pic, 16) + '</span><span class="et">' + esc(e.show.replace(/ · (von Hand|by hand)$/, '')) +
           '<small>' + esc((e.day ? e.day + ' ' : '') + e.time) + '</small></span>';
@@ -2902,6 +2902,9 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       [/^(zu|auf|öffnen) (.+) \(jetzt (auf|zu|geöffnet)\)$/, (m, a, w, s) => ACT[a] + ' ' + w + ' (now ' + ST[s] + ')'],
       [/^(zu|auf|öffnen) (.+) \((Schloss nicht erreichbar|keine Bestätigung)\)$/, (m, a, w, y) => ACT[a] + ' ' + w + ' (' + (y === 'keine Bestätigung' ? 'no confirmation' : 'lock not reachable') + ')'],
       [/ – war schon (zu|auf)$/, (m, s) => ' – was already ' + ST[s]],
+      [/^(zu|auf|öffnen) (.+) \(Status unbekannt(?: nach (\d+) Versuchen)?\)$/, (m, a, w, n) => ACT[a] + ' ' + w + ' (state unknown' + (n ? ' after ' + n + ' attempts' : '') + ')'],
+      [/^(Zu|Auf) (.+): Status unbekannt – wird wiederholt$/, (m, a, w) => (a === 'Zu' ? 'Lock ' : 'Unlock ') + w + ': state unknown – retrying'],
+      [/^↻ (Zu|Auf) (?:(.+) )?wiederholt \((\d+)\/(\d+)\)$/, (m, a, w, n, k) => '↻ ' + (a === 'Zu' ? 'Lock' : 'Unlock') + (w ? ' ' + w : '') + ' retried (' + n + '/' + k + ')'],
       [/^Gekoppelt \(User (\d+)\)$/, 'Paired (user $1)'],
       [/^⚠️ Motor lief (\d+) s – Schlossantrieb prüfen\/kalibrieren$/, '⚠️ Motor ran $1 s – check/calibrate the lock drive'],
       [/^Motor lief (\d+) s – Schlossantrieb prüfen\/kalibrieren$/, 'Motor ran $1 s – check/calibrate the lock drive'],

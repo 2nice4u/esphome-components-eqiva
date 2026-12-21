@@ -1130,6 +1130,15 @@ void EqivaKeyBle::on_lock_state_(uint8_t st) {
       retry_at_ = now + retry_pause_ms_;
       ESP_LOGI(TAG, "Fahrversuch endete bei 'unbekannt' – Wiederholung %u/%u in %u s", (unsigned) retry_n_, (unsigned) retry_max_,
                (unsigned) (retry_pause_ms_ / 1000));
+      // Ereignis für den gescheiterten Versuch (vorher stand nur die Wiederholung in der Liste); kurz halten,
+      // gespeichert werden höchstens 72 Byte
+      this->log_event(std::string("⚠️ ") + (retry_cmd_ == LOCK ? "Zu " : "Auf ") + ev_pending_src_ + ": Status unbekannt – wird wiederholt");
+    } else if (st == 0 && ev_pending_ >= 0) {
+      // Fahrt endete bei "unbekannt" und es folgt keine Wiederholung mehr (Öffnen, Wiederholen aus, alle Versuche verbraucht)
+      if (retry_cmd_ >= 0 && retry_n_ > 0 && ev_pending_ == retry_cmd_)
+        this->ev_fail_(("Status unbekannt nach " + std::to_string(retry_n_ + 1) + " Versuchen").c_str());
+      else
+        this->ev_fail_("Status unbekannt");
     }
     if (run > (moving_open_ ? 15000u : 10000u) && run < 120000u) {
       char b[96];
@@ -1259,7 +1268,7 @@ void EqivaKeyBle::ev_tick_() {
       retry_due_ = false;
       if (retry_cmd_ >= 0 && ev_pending_ == retry_cmd_ && this->state() == espbt::ClientState::ESTABLISHED) {
         ESP_LOGI(TAG, "Wiederhole %s (%u/%u)", retry_cmd_ == LOCK ? "Zu" : "Auf", (unsigned) retry_n_, (unsigned) retry_max_);
-        this->log_event(std::string("↻ ") + (retry_cmd_ == LOCK ? "Zu" : "Auf") + " wiederholt (" + std::to_string(retry_n_) + "/" + std::to_string(retry_max_) + ")");
+        this->log_event(std::string("↻ ") + (retry_cmd_ == LOCK ? "Zu " : "Auf ") + ev_pending_src_ + " wiederholt (" + std::to_string(retry_n_) + "/" + std::to_string(retry_max_) + ")");
         ev_pending_at_ = millis();       // Frist für die Bestätigung beginnt neu
         this->send_raw_((CommandType) retry_cmd_);
       } else {
