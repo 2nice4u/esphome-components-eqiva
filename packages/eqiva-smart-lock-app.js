@@ -654,6 +654,11 @@
         if (ago < 5) opened = '<p class="hopen">' + icon('door', 14) + T('zuletzt geöffnet {0}', ev.time) + '</p>';
       }
     }
+    // Nach dem Batteriewechsel (Motorläufe noch 0) fährt das Schloss nicht: Hinweis, es einmal von Hand zu bewegen
+    const lastAct = events().find((e) => /^(locked|unlocked|opened)$/.test(e.kind) || (e.kind === 'alert' && /keine Bestätigung|Status unbekannt/.test(e.label)));
+    const battHint = !unpaired && has('sensor/Motorläufe') && +val('sensor/Motorläufe', 1) === 0 && lastAct && lastAct.kind === 'alert' ?
+      '<div class="knauf">' + icon('alert', 22) + '<div><b>' + T('Schloss fährt nach dem Batteriewechsel nicht?') + '</b><span>' +
+      T('Das Schloss einmal von Hand auf- und zuschließen (Schlüssel oder Drehrad). Danach fährt es wieder per App.') + '</span></div></div>' : '';
     const hero = card(
       stand + lockArt(ls, pos) +
       '<div class="nlbl s-' + ls + '"><b>' + esc(lbl) + '</b>' + (short ? '<small>' + esc(short) + '</small>' : '') + '</div>' + opened +
@@ -662,7 +667,7 @@
         btn('lock', icon('lockF', 20) + T('Zu'), 'hp zu' + (st === 'LOCKED' && !stale ? ' on' : '')) +
         btn('unlock', icon('unlock', 20) + T('Auf'), 'hp auf' + (st === 'UNLOCKED' && !stale ? ' on' : '')) +
         (S.confirm === 'open' ? btn('open', icon('door', 20) + T('Wirklich öffnen?'), 'hp op conf') :
-          btn('open', icon('door', 20) + T('Öffnen'), 'hp op' + (st === 'OPENED' && !stale ? ' on' : ''))) + '</div>') +
+          btn('open', icon('door', 20) + T('Öffnen'), 'hp op' + (st === 'OPENED' && !stale ? ' on' : ''))) + '</div>') + battHint +
       (txt('select/Türgriff außen') === 'Türklinke' ? '<p class="note">' + T('Türgriff außen = Türklinke: „Öffnen“ schließt nur auf.') + '</p>' :
         txt('select/Türgriff außen') === 'Knauf' ? '<div class="knauf">' + icon('alert', 22) + '<div><b>' + T('Türgriff außen = Knauf') + '</b><span>' + T('„Öffnen“ und der Finger (Umschalten/Öffnen) ziehen die Falle – die Tür wird komplett geöffnet. „Auf“ schließt nur auf.') + '</span></div></div>' : ''), 'hcard');
     const tiles = [];
@@ -2386,6 +2391,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Das ist kein vollständiger QR-Text – er beginnt mit „M“, enthält ein „K“ an Stelle 14 und ist mindestens 46 Zeichen lang.": "That is not a complete QR text – it starts with “M”, has a “K” at position 14 and is at least 46 characters long.",
       "Das ist keine passende Firmware-Datei (.ota.bin, höchstens {0} KB).": "That is not a suitable firmware file (.ota.bin, at most {0} KB).",
       "Das neue WLAN war nicht erreichbar – der ESP ist zurück im bisherigen WLAN.": "The new WiFi could not be reached – the ESP is back on the previous WiFi.",
+      "Das Schloss einmal von Hand auf- und zuschließen (Schlüssel oder Drehrad). Danach fährt es wieder per App.": "Unlock and lock it once by hand (key or knob). After that it moves via the app again.",
       "Das Schloss fährt einmal auf „offen“ und startet neu.": "The lock moves to “open” once and restarts.",
       "Datei": "File",
       "Datei wählen": "Choose file",
@@ -2659,6 +2665,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Schloss": "Lock",
       "Schloss behalten (ohne Reset)": "Keep lock (no reset)",
       "Schloss erreichbar": "Lock reachable",
+      "Schloss fährt nach dem Batteriewechsel nicht?": "Lock not moving after a battery change?",
       "Schloss in den Pairing-Modus bringen": "Put the lock into pairing mode",
       "Schloss ist bereits gekoppelt": "Lock is already paired",
       "Schloss koppeln": "Pair lock",
