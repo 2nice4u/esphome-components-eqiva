@@ -316,6 +316,8 @@
   // Anzeige (übersetzt); die Listen oben gehen so an den ESP und bleiben deutsch
   const ACT_L = ACTIONS.map((x) => T(x)), FING_L = FINGERS.map((x) => T(x)), FSHORT_L = FSHORT.map((x) => T(x)), HANDS_L = HANDS.map((x) => T(x));
 
+  // Firmware meldet im Einrichtungsstatus, dass das Schloss nicht erreichbar ist (seit …)
+  const unreachable = () => /^⚠️ Schloss nicht erreichbar/.test(txt('text_sensor/Einrichtungsstatus'));
   function events() {
     const raw = txt('text_sensor/Ereignisse');
     if (!raw || raw === '–') return [];
@@ -614,16 +616,18 @@
       const m = Math.max(0, Math.floor((Date.now() - lsT) / 60000));
       const age = m < 1 ? T('gerade eben') : m < 60 ? T('vor {0} min', m) : m < 1440 ? T('vor {0} h {1} min', Math.floor(m / 60), m % 60) :
         T('seit {0}', new Date(lsT).toLocaleString(LOC, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }));
-      const old = ble !== 'ESTABLISHED' && m >= 5;
+      const old = (ble !== 'ESTABLISHED' && m >= 5) || unreachable();
       stand = '<div class="hstand"><span class="hchip ' + (old ? 'cold' : 'c' + ({ LOCKED: 'lk', UNLOCKED: 'ul', OPENED: 'op' }[st] || 'n')) + '">' +
         icon('clock', 14) + T('Stand: ') + esc(age) + '</span>' +
         (has('button/Status abfragen') ? btn('press', icon('spin', 14) + T('Aktualisieren'), 'href', 'button/Status abfragen') : '') + '</div>';
     }
     // Schloss: Farbe nach Zustand, Bügel offen bei auf/geöffnet, halb bei unbekannt; beim Motorlauf bleibt er stehen
     // Vor dem ersten echten Zustand (Neuladen): neutral grau und geschlossen, ohne Farbsprung
-    const ls = unpaired ? 'np' : ({ LOCKED: 'lk', UNLOCKED: 'ul', OPENED: 'op', MOVING: 'mv' }[st] || (st ? 'wr' : 'ld'));
+    // Schloss nicht erreichbar: Zustand ist nur der zuletzt bekannte – grau statt in Zustandsfarbe
+    const stale = !unpaired && unreachable() && /^(LOCKED|UNLOCKED|OPENED)$/.test(st);
+    const ls = unpaired ? 'np' : stale ? 'ld' : ({ LOCKED: 'lk', UNLOCKED: 'ul', OPENED: 'op', MOVING: 'mv' }[st] || (st ? 'wr' : 'ld'));
     const pos = unpaired ? 'half' : st === 'LOCKED' ? 'closed' : (st === 'UNLOCKED' || st === 'OPENED') ? 'open' : (st === 'MOVING' || !st) ? (S.lockPos || 'closed') : 'half';
-    const short = unpaired ? T('Bitte zuerst koppeln') : st === 'MOVING' ? T('Befehl wird ausgeführt') : st === 'UNKNOWN' ? T('Einmal Zu oder Auf drücken') : '';
+    const short = unpaired ? T('Bitte zuerst koppeln') : stale ? T('zuletzt bekannt') : st === 'MOVING' ? T('Befehl wird ausgeführt') : st === 'UNKNOWN' ? T('Einmal Zu oder Auf drücken') : '';
     const long = st === 'UNKNOWN' && !unpaired ? T('Position unbekannt – z. B. nach dem Pairing, einer halben Drehung oder wenn der Riegel klemmt.') :
       (sub && !short ? sub : '');
     const lbl = st === 'UNKNOWN' && !unpaired ? T('Unbekannt') : L.label.replace(/ …$/, '');
@@ -643,14 +647,17 @@
       '<div class="nlbl s-' + ls + '"><b>' + esc(lbl) + '</b>' + (short ? '<small>' + esc(short) + '</small>' : '') + '</div>' + opened +
       (long ? '<p class="hnote">' + esc(long) + '</p>' : '') +
       (unpaired ? '' : '<div class="hacts">' +
-        btn('lock', icon('lockF', 20) + T('Zu'), 'hp zu' + (st === 'LOCKED' ? ' on' : '')) +
-        btn('unlock', icon('unlock', 20) + T('Auf'), 'hp auf' + (st === 'UNLOCKED' ? ' on' : '')) +
+        btn('lock', icon('lockF', 20) + T('Zu'), 'hp zu' + (st === 'LOCKED' && !stale ? ' on' : '')) +
+        btn('unlock', icon('unlock', 20) + T('Auf'), 'hp auf' + (st === 'UNLOCKED' && !stale ? ' on' : '')) +
         (S.confirm === 'open' ? btn('open', icon('door', 20) + T('Wirklich öffnen?'), 'hp op conf') :
-          btn('open', icon('door', 20) + T('Öffnen'), 'hp op' + (st === 'OPENED' ? ' on' : ''))) + '</div>') +
+          btn('open', icon('door', 20) + T('Öffnen'), 'hp op' + (st === 'OPENED' && !stale ? ' on' : ''))) + '</div>') +
       (txt('select/Türgriff außen') === 'Türklinke' ? '<p class="note">' + T('Türgriff außen = Türklinke: „Öffnen“ schließt nur auf.') + '</p>' :
         txt('select/Türgriff außen') === 'Knauf' ? '<div class="knauf">' + icon('alert', 22) + '<div><b>' + T('Türgriff außen = Knauf') + '</b><span>' + T('„Öffnen“ und der Finger (Umschalten/Öffnen) ziehen die Falle – die Tür wird komplett geöffnet. „Auf“ schließt nur auf.') + '</span></div></div>' : ''), 'hcard');
     const tiles = [];
-    if (has('binary_sensor/Batterie schwach')) tiles.push([T('Batterie'), on('binary_sensor/Batterie schwach') ? T('Schwach') : 'OK', on('binary_sensor/Batterie schwach') ? 'warn' : '']);
+    if (has('binary_sensor/Batterie schwach')) {
+      const low = on('binary_sensor/Batterie schwach'), un = unreachable();
+      tiles.push([T('Batterie'), low ? T('Schwach') : 'OK', un ? 'old' : low ? 'warn' : '', '', un ? T('zuletzt bekannt') : '']);
+    }
     if (has('sensor/Schloss Signal')) { const v = Number(val('sensor/Schloss Signal', NaN)); tiles.push([T('Signal'), isFinite(v) ? Math.round(v) + ' dBm' : '–', '']); }
     // Zähler seit dem letzten Batteriewechsel
     const bat = battInfo(), seit = bat && bat.since ? T('seit {0}', new Date(bat.since * 1000).toLocaleDateString(LOC, { day: '2-digit', month: '2-digit' })) + ' · ' + days(bat.since, Date.now() / 1000) : '';
@@ -1575,7 +1582,7 @@
     // Kopfzeile: Schloss-Symbol und Zustand links, Darstellung und Uhrzeit des ESP rechts
     const lst = txt('text_sensor/Lock Status', ''), unp = /^[①②]/.test(txt('text_sensor/Einrichtungsstatus'));
     const LS = waiting ? { label: T('Verbinde …'), icon: 'spin' } : unp ? { label: T('Nicht gekoppelt'), icon: 'unlock' } : (LOCK[lst] || (lst ? LOCK.UNKNOWN : { label: T('Lade …'), icon: 'spin' }));
-    const sk = waiting ? 'nt' : unp ? 'wr' : ({ LOCKED: 'lk', UNLOCKED: 'ul', OPENED: 'op', MOVING: 'mv' }[lst] || (lst ? 'wr' : 'mv'));
+    const sk = waiting ? 'nt' : unp ? 'wr' : unreachable() && /^(LOCKED|UNLOCKED|OPENED)$/.test(lst) ? 'nt' : ({ LOCKED: 'lk', UNLOCKED: 'ul', OPENED: 'op', MOVING: 'mv' }[lst] || (lst ? 'wr' : 'mv'));
     // Versions-Chip: Firmware-Version, Link zur Release-Übersicht; leuchtet, wenn es eine neuere Release gibt
     const newer = !!(fw && S.latest && /^\d+\.\d+\.\d+$/.test(fw) && vcmp(S.latest, fw) > 0);
     const verChip = fw ? '<a class="hver' + (newer ? ' new' : '') + '" href="' + RELEASES_URL + '" target="_blank" rel="noopener" title="' +
@@ -2020,7 +2027,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
 #eqa .nlock .nlg{opacity:var(--nglow);animation:eqnglow 2.2s ease-in-out infinite;animation-delay:var(--ph,0ms);will-change:opacity}
 #eqa .nlock .nlq{position:absolute;left:0;top:0;width:300px;height:254px;transform-origin:0 0;transform:scale(var(--k,1));pointer-events:none}
 #eqa .nlock .nlq i{position:absolute;left:0;top:0;height:2.6px;border-radius:2px;background:var(--npulse);box-shadow:0 0 5px 1px var(--npulse);will-change:transform,opacity;animation:2.6s linear infinite both}
-#eqa .s-ul{color:var(--su)}#eqa .s-op{color:var(--op)}#eqa .s-mv{color:#D97706}#eqa .s-wr{color:#CA8A04}#eqa .s-np,#eqa .s-ld{color:#9CA3AF}
+#eqa .s-ul{color:var(--su)}#eqa .s-op{color:var(--op)}#eqa .s-mv{color:#D97706}#eqa .s-wr{color:#CA8A04}#eqa .s-np,#eqa .s-ld{color:#9CA3AF}#eqa .tile.old b{color:var(--muted)}#eqa .tile.old small{font-size:11px;color:var(--muted)}
 #eqa .nlock .ne{filter:var(--nfilt)}
 #eqa .nlock .ncore{fill:currentColor}
 #eqa .nlock .ntr{fill:none;stroke-linecap:round;stroke-linejoin:round}
@@ -2824,6 +2831,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Zugangszeiten: {0}": "Access times: {0}",
       "Zugeordnet: {0}": "Assigned: {0}",
       "Zuklappen": "Collapse",
+      "zuletzt bekannt": "last known",
       "zuletzt geöffnet {0}": "last opened {0}",
       "Zuordnen": "Assign",
       "Zuordnen …": "Assign …",
@@ -2982,7 +2990,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       [/ \(nachträglich erkannt\)$/, ' (detected later)'],
       [/^(\d+) KB – für große Aufteilung gebaut: einmal per USB flashen$/, '$1 KB – built for the large layout: flash once via USB'],
       [/ – für große Aufteilung gebaut: einmal per USB flashen$/, ' – built for the large layout: flash once via USB'],
-      [/^⚠️ Schloss nicht erreichbar seit (\d\d:\d\d) – Batterie und Reichweite prüfen$/, '⚠️ Lock not reachable since $1 – check battery and range'],
+      [/^⚠️ Schloss nicht erreichbar seit (gestern )?([\d.: ]+?)(?: \((\d+) Tage?\))? – Batterie und Reichweite prüfen$/, (m, y, w, d) => '⚠️ Lock not reachable since ' + (y ? 'yesterday ' : '') + w + (d ? ' (' + d + (d === '1' ? ' day)' : ' days)') : '') + ' – check battery and range'],
       [/^bereit zum Hinzufügen \(noch (\d+) min\)$/, 'ready to be added ($1 min left)'],
       [/^an \(Benutzer (.*)\)$/, 'on (user $1)'],
       [/^aus \(ohne Zugangsschutz gebaut\)$/, 'off (built without access protection)'],

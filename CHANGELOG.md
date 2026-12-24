@@ -49,6 +49,9 @@ werden von allen Schlössern gemeinsam genutzt und einfach ersetzt.
 - **Ereignisse: gescheiterte Fahrten sichtbar.** Endet eine Fahrt bei „unbekannt“, steht jetzt „⚠️ Auf Zeitplan 2: Status unbekannt – wird wiederholt“
   in der Liste (bisher nur die Wiederholung). Wiederholungen nennen den Auslöser („↻ Auf Zeitplan 2 wiederholt (1/2)“). Folgt keine Wiederholung mehr
   (Öffnen, Wiederholen aus, alle Versuche verbraucht), kommt sofort „✗ … (Status unbekannt [nach N Versuchen])“ statt nach 60 s „keine Bestätigung“.
+- **„Schloss nicht erreichbar seit …“ mit Datum.** Heute nur die Uhrzeit, sonst „gestern 20:03“ bzw. „21.12. 20:03“, ab einem Tag mit Dauer („(3 Tage)“).
+- **Web-App: zuletzt bekannter Zustand grau.** Ist das Schloss nicht erreichbar, werden Zustand (Schloss, Kopfzeile, Knöpfe) und Batterie grau mit
+  „zuletzt bekannt“ gezeigt statt in der Zustandsfarbe; der Stand-Hinweis ist gelb.
 - **Web-App: Sprache „Automatisch (…)“.** Neue Grundeinstellung, folgt der Browsersprache (in Klammern die erkannte Sprache). Wer einmal Deutsch oder English gewählt hat, kommt damit zur Browsersprache zurück.
 - **Web-App: Personenliste neu.** Zugeklappte Zeilen mit großem Namen und Fingeranzahl, darunter der Zustand (darf immer / Zeitfenster / gesperrt, dazu Farbe des Kürzels); aufgeklappt Finger, Zugangszeiten
   und Knöpfe „Zeitfenster“, „+ Finger“ (Anlernen mit vorausgewählter Person) und „Umbenennen“. Beim Anlernen sind schon gespeicherte Finger ausgegraut mit Haken;

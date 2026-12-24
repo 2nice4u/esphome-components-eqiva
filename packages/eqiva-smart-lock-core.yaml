@@ -1346,11 +1346,29 @@ text_sensor:
         const bool eco = id(power_mode).current_option() == "Sparsam";
         const time_t us = id(key_ble)->unreachable_since();
         if (us != 0 && id(ble_state).state != "ESTABLISHED") {
-          char b[110] = "";
-          struct tm lt;
-          if (us > 1 && localtime_r(&us, &lt) != nullptr)
-            strftime(b, sizeof(b), "⚠️ Schloss nicht erreichbar seit %H:%M – Batterie und Reichweite prüfen", &lt);
-          else
+          char b[150] = "";
+          struct tm lt, nt;
+          const time_t now = ::time(nullptr);
+          if (us > 1 && localtime_r(&us, &lt) != nullptr) {
+            // Heute nur die Uhrzeit, gestern "gestern HH:MM", sonst mit Datum; ab einem Tag zusätzlich die Dauer
+            char when[40];
+            const bool known = now > 1600000000 && localtime_r(&now, &nt) != nullptr;
+            struct tm y = nt;
+            y.tm_mday -= 1;
+            y.tm_hour = 12;
+            const time_t yt = known ? mktime(&y) : 0;
+            struct tm yl {};
+            if (yt) localtime_r(&yt, &yl);
+            if (!known || (lt.tm_year == nt.tm_year && lt.tm_yday == nt.tm_yday)) strftime(when, sizeof(when), "%H:%M", &lt);
+            else if (yt && lt.tm_year == yl.tm_year && lt.tm_yday == yl.tm_yday) strftime(when, sizeof(when), "gestern %H:%M", &lt);
+            else strftime(when, sizeof(when), "%d.%m. %H:%M", &lt);
+            std::string dur;
+            if (known && now - us >= 86400) {
+              const int d = (int) ((now - us) / 86400);
+              dur = " (" + to_string(d) + (d == 1 ? " Tag)" : " Tage)");
+            }
+            snprintf(b, sizeof(b), "⚠️ Schloss nicht erreichbar seit %s%s – Batterie und Reichweite prüfen", when, dur.c_str());
+          } else
             snprintf(b, sizeof(b), "⚠️ Schloss nicht erreichbar – Batterie und Reichweite prüfen");
           return std::string(b);
         }
