@@ -53,6 +53,7 @@ esphome:
         - component.update: web_access_txt    # Web-Zugang (Web-App zeigt sonst "Zugang einrichten")
         - component.update: dev_name_txt      # Gerätename (Hinweis nach der WLAN-Einrichtung)
         - script.execute: persons_publish     # Personenliste für die Web-App (auch ohne Fingerprint)
+        - script.execute: last_known_publish  # zuletzt bekannter Zustand (vor dem Neustart)
         - lambda: |-
             auto opt = id(power_mode).current_option();
             id(key_ble)->set_power_mode(opt == "Sparsam" ? 2 : (opt == "Ausgewogen" ? 1 : 0));
@@ -294,6 +295,14 @@ eqiva_key_ble:
     - lambda: 'global_preferences->sync();'   # sofort sichern
 
 script:
+  # "STATE|Unix-Zeit" des zuletzt bekannten Zustands für die Web-App (leer, wenn noch nie einer bekannt war)
+  - id: last_known_publish
+    then:
+      - lambda: |-
+          static const char *const n[] = {"", "LOCKED", "UNLOCKED", "OPENED"};
+          const int c = id(last_known_st);
+          id(last_known_txt).publish_state(c >= 1 && c <= 3 ? std::string(n[c]) + "|" + to_string(id(last_known_t)) : std::string());
+
   # Personenliste für die Web-App veröffentlichen: "P1|Name0,Name1,…|Zugang" (Namen nach Nummer, Lücken leer).
   # Zugang: "<Nummer hex>:<gesperrt 0/1>:<Tage hex>.<von>.<bis>/…", Personen durch Komma. Räumt Zugangs-Einträge zu
   # nicht mehr vorhandenen Namen weg.
@@ -442,6 +451,16 @@ script:
                 user_key: !lambda 'return id(user_key).state;'
 
 globals:
+  # Zuletzt bekannter Zustand des Schlosses (1 = zu, 2 = auf, 3 = geöffnet) mit Zeitpunkt (Unix-Zeit, 0 = unbekannt).
+  # Bleibt über Neustarts erhalten; geschrieben wird nur bei einer Änderung.
+  - id: last_known_st
+    type: int
+    restore_value: true
+    initial_value: '0'
+  - id: last_known_t
+    type: uint32_t
+    restore_value: true
+    initial_value: '0'
   # --- Personen und Zugangsmittel (ab 3.11.0 hier, vorher im Fingerprint-Paket; gleiche IDs = gespeicherte Werte bleiben) ---
   # Personenliste: 16 Einträge, Name max. 15 Zeichen; die Nummer (0-15) ist der Bezug für Finger (später Tags/PIN).
   # Finger-Zuordnung (wird vom Fingerprint-Paket genutzt): Platz 0-199 im R503,
@@ -1174,6 +1193,17 @@ binary_sensor:
     web_server:
       sorting_group_id: sg_lock
 text_sensor:
+  # Zuletzt bekannter Zustand (überdauert Neustarts) – die Web-App zeigt ihn grau, solange das Schloss nichts meldet.
+  - platform: template
+    name: "Zuletzt bekannter Zustand"
+    id: last_known_txt
+    icon: "mdi:lock-clock"
+    entity_category: diagnostic
+    disabled_by_default: true
+    update_interval: never
+    web_server:
+      sorting_group_id: sg_diag
+
   # Personenliste für die Web-App (siehe persons_publish). In HA standardmäßig deaktiviert.
   - platform: template
     name: "Personen"
@@ -1407,6 +1437,14 @@ text_sensor:
       # Bestehendes Pairing nachträglich erkennen: eine gültige Antwort beweist,
       # dass eingestellte User-ID und Schlüssel zum Schloss passen.
       on_value:
+        # Zuletzt bekannten Zustand dauerhaft merken (nur bei Änderung) – für die Anzeige nach einem Neustart
+        - lambda: |-
+            const int c = x == "LOCKED" ? 1 : x == "UNLOCKED" ? 2 : x == "OPENED" ? 3 : 0;
+            if (c == 0 || c == id(last_known_st)) return;
+            const time_t now = ::time(nullptr);
+            id(last_known_st) = c;
+            id(last_known_t) = now > 1600000000 ? (uint32_t) now : 0;
+            id(last_known_publish).execute();
         - if:
             condition:
               lambda: 'return id(paired_uid) < 0 && !x.empty();'

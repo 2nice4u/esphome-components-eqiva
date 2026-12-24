@@ -52,6 +52,10 @@ werden von allen Schlössern gemeinsam genutzt und einfach ersetzt.
 - **Behoben: Build mit ESP-IDF 6** (z. B. ESPHome 2026.12.2 im Home-Assistant-Builder: „mbedtls/aes.h: No such file or directory“).
   Ab ESP-IDF 6 wird die AES-Funktion des ESP genutzt, davor wie bisher Mbed TLS – übernommen aus digaus/esphome-components-eqiva
   (Commit 91c1e03 von phixom). Die Testversion baut zusätzlich zur Kontrolle mit der neuesten ESPHome-Version.
+- **Zuletzt bekannter Zustand bleibt über Neustarts.** Der ESP merkt sich den letzten Zustand mit Uhrzeit dauerhaft (nur bei Änderung geschrieben,
+  neuer Text-Sensor „Zuletzt bekannter Zustand“, in HA standardmäßig aus; der „Lock Status“ selbst bleibt leer, bis das Schloss sich meldet).
+  Web-App: nach einem Neustart grau „Aufgeschlossen · zuletzt bekannt (23.12. 20:01)“; ohne gespeicherten Zustand „Unbekannt – noch keine Meldung
+  vom Schloss seit dem Neustart“ statt dauerhaft „Lade …“.
 - **„Schloss nicht erreichbar seit …“ mit Datum.** Heute nur die Uhrzeit, sonst „gestern 20:03“ bzw. „21.12. 20:03“, ab einem Tag mit Dauer („(3 Tage)“).
 - **Web-App: zuletzt bekannter Zustand grau.** Ist das Schloss nicht erreichbar, werden Zustand (Schloss, Kopfzeile, Knöpfe) und Batterie grau mit
   „zuletzt bekannt“ gezeigt statt in der Zustandsfarbe; der Stand-Hinweis ist gelb.

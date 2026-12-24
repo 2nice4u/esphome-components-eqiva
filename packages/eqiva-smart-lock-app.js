@@ -317,6 +317,13 @@
   const ACT_L = ACTIONS.map((x) => T(x)), FING_L = FINGERS.map((x) => T(x)), FSHORT_L = FSHORT.map((x) => T(x)), HANDS_L = HANDS.map((x) => T(x));
 
   // Firmware meldet im Einrichtungsstatus, dass das Schloss nicht erreichbar ist (seit …)
+  // Zuletzt bekannter Zustand aus dem ESP ("STATE|Unix-Zeit", überdauert Neustarts)
+  function lastKnown() {
+    const m = txt('text_sensor/Zuletzt bekannter Zustand', '').match(/^(LOCKED|UNLOCKED|OPENED)\|(\d+)$/);
+    return m ? { st: m[1], t: +m[2] ? new Date(+m[2] * 1000) : null } : null;
+  }
+  const whenTxt = (d) => !d ? '' : d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }) :
+    d.toLocaleString(LOC, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   const unreachable = () => /^⚠️ Schloss nicht erreichbar/.test(txt('text_sensor/Einrichtungsstatus'));
   function events() {
     const raw = txt('text_sensor/Ereignisse');
@@ -598,9 +605,13 @@
         (r.conn < 0.05 ? '<span class="was">· ' + T('war verbunden') + '</span>' : '') + '</span>' : '');
   }
   function viewStart() {
-    const st = txt('text_sensor/Lock Status', '');
+    const st0 = txt('text_sensor/Lock Status', '');
     const unpaired = /^[①②]/.test(txt('text_sensor/Einrichtungsstatus'));
+    // Seit dem Neustart noch keine Meldung vom Schloss: zuletzt bekannten Zustand zeigen (grau), sonst „Unbekannt“
+    const lk = !st0 && S.live && !unpaired ? lastKnown() : null, none = !st0 && S.live && !unpaired && !lk;
+    const st = st0 || (lk ? lk.st : '');
     const L = unpaired ? { label: T('Nicht gekoppelt'), cls: 'st-unknown', icon: 'unlock' } :
+      none ? { label: T('Unbekannt'), cls: 'st-unknown', icon: 'lockF' } :
       (st ? (LOCK[st] || LOCK.UNKNOWN) : { label: T('Lade …'), cls: 'st-moving', icon: 'spin' });
     const ble = txt('text_sensor/Lock BLE State');
     const eco = /Sparsam/.test(txt('select/Energiemodus'));
@@ -616,7 +627,7 @@
       const m = Math.max(0, Math.floor((Date.now() - lsT) / 60000));
       const age = m < 1 ? T('gerade eben') : m < 60 ? T('vor {0} min', m) : m < 1440 ? T('vor {0} h {1} min', Math.floor(m / 60), m % 60) :
         T('seit {0}', new Date(lsT).toLocaleString(LOC, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }));
-      const old = (ble !== 'ESTABLISHED' && m >= 5) || unreachable();
+      const old = (ble !== 'ESTABLISHED' && m >= 5) || unreachable() || !!lk || none;
       stand = '<div class="hstand"><span class="hchip ' + (old ? 'cold' : 'c' + ({ LOCKED: 'lk', UNLOCKED: 'ul', OPENED: 'op' }[st] || 'n')) + '">' +
         icon('clock', 14) + T('Stand: ') + esc(age) + '</span>' +
         (has('button/Status abfragen') ? btn('press', icon('spin', 14) + T('Aktualisieren'), 'href', 'button/Status abfragen') : '') + '</div>';
@@ -624,17 +635,18 @@
     // Schloss: Farbe nach Zustand, Bügel offen bei auf/geöffnet, halb bei unbekannt; beim Motorlauf bleibt er stehen
     // Vor dem ersten echten Zustand (Neuladen): neutral grau und geschlossen, ohne Farbsprung
     // Schloss nicht erreichbar: Zustand ist nur der zuletzt bekannte – grau statt in Zustandsfarbe
-    const stale = !unpaired && unreachable() && /^(LOCKED|UNLOCKED|OPENED)$/.test(st);
+    const stale = !unpaired && (!!lk || none || (unreachable() && /^(LOCKED|UNLOCKED|OPENED)$/.test(st)));
     const ls = unpaired ? 'np' : stale ? 'ld' : ({ LOCKED: 'lk', UNLOCKED: 'ul', OPENED: 'op', MOVING: 'mv' }[st] || (st ? 'wr' : 'ld'));
-    const pos = unpaired ? 'half' : st === 'LOCKED' ? 'closed' : (st === 'UNLOCKED' || st === 'OPENED') ? 'open' : (st === 'MOVING' || !st) ? (S.lockPos || 'closed') : 'half';
-    const short = unpaired ? T('Bitte zuerst koppeln') : stale ? T('zuletzt bekannt') : st === 'MOVING' ? T('Befehl wird ausgeführt') : st === 'UNKNOWN' ? T('Einmal Zu oder Auf drücken') : '';
+    const pos = unpaired || none ? 'half' : st === 'LOCKED' ? 'closed' : (st === 'UNLOCKED' || st === 'OPENED') ? 'open' : (st === 'MOVING' || !st) ? (S.lockPos || 'closed') : 'half';
+    const short = unpaired ? T('Bitte zuerst koppeln') : none ? T('Noch keine Meldung vom Schloss seit dem Neustart') :
+      lk ? (lk.t ? T('zuletzt bekannt ({0})', whenTxt(lk.t)) : T('zuletzt bekannt')) : stale ? T('zuletzt bekannt') : st === 'MOVING' ? T('Befehl wird ausgeführt') : st === 'UNKNOWN' ? T('Einmal Zu oder Auf drücken') : '';
     const long = st === 'UNKNOWN' && !unpaired ? T('Position unbekannt – z. B. nach dem Pairing, einer halben Drehung oder wenn der Riegel klemmt.') :
       (sub && !short ? sub : '');
     const lbl = st === 'UNKNOWN' && !unpaired ? T('Unbekannt') : L.label.replace(/ …$/, '');
     // Nach dem Öffnen meldet das Schloss nach ein paar Sekunden wieder „auf“: kleiner Hinweis, bis zur nächsten
     // Schlossaktion oder höchstens 5 min (Zeit aus dem obersten Zu/Auf/Öffnen-Ereignis)
     let opened = '';
-    if (st === 'UNLOCKED' && !unpaired) {
+    if (st0 === 'UNLOCKED' && !unpaired) {
       const ev = events().find((e) => /^(locked|unlocked|opened)$/.test(e.kind));
       if (ev && ev.kind === 'opened' && ev.time && !ev.day) {
         const now = new Date(), hm = ev.time.split(':');
@@ -655,7 +667,7 @@
         txt('select/Türgriff außen') === 'Knauf' ? '<div class="knauf">' + icon('alert', 22) + '<div><b>' + T('Türgriff außen = Knauf') + '</b><span>' + T('„Öffnen“ und der Finger (Umschalten/Öffnen) ziehen die Falle – die Tür wird komplett geöffnet. „Auf“ schließt nur auf.') + '</span></div></div>' : ''), 'hcard');
     const tiles = [];
     if (has('binary_sensor/Batterie schwach')) {
-      const low = on('binary_sensor/Batterie schwach'), un = unreachable();
+      const low = on('binary_sensor/Batterie schwach'), un = unreachable() || (S.live && !txt('text_sensor/Lock Status', '') && !/^[①②]/.test(txt('text_sensor/Einrichtungsstatus')));
       tiles.push([T('Batterie'), low ? T('Schwach') : 'OK', un ? 'old' : low ? 'warn' : '', '', un ? T('zuletzt bekannt') : '']);
     }
     if (has('sensor/Schloss Signal')) { const v = Number(val('sensor/Schloss Signal', NaN)); tiles.push([T('Signal'), isFinite(v) ? Math.round(v) + ' dBm' : '–', '']); }
@@ -1581,8 +1593,10 @@
     const views = { start: viewStart, finger: viewFinger, plan: viewPlan, more: viewMore };
     // Kopfzeile: Schloss-Symbol und Zustand links, Darstellung und Uhrzeit des ESP rechts
     const lst = txt('text_sensor/Lock Status', ''), unp = /^[①②]/.test(txt('text_sensor/Einrichtungsstatus'));
-    const LS = waiting ? { label: T('Verbinde …'), icon: 'spin' } : unp ? { label: T('Nicht gekoppelt'), icon: 'unlock' } : (LOCK[lst] || (lst ? LOCK.UNKNOWN : { label: T('Lade …'), icon: 'spin' }));
-    const sk = waiting ? 'nt' : unp ? 'wr' : unreachable() && /^(LOCKED|UNLOCKED|OPENED)$/.test(lst) ? 'nt' : ({ LOCKED: 'lk', UNLOCKED: 'ul', OPENED: 'op', MOVING: 'mv' }[lst] || (lst ? 'wr' : 'mv'));
+    const hlk = !lst && S.live && !unp ? lastKnown() : null;
+    const LS = waiting ? { label: T('Verbinde …'), icon: 'spin' } : unp ? { label: T('Nicht gekoppelt'), icon: 'unlock' } :
+      hlk ? LOCK[hlk.st] : !lst && S.live ? { label: T('Unbekannt'), icon: 'lockF' } : (LOCK[lst] || (lst ? LOCK.UNKNOWN : { label: T('Lade …'), icon: 'spin' }));
+    const sk = waiting ? 'nt' : unp ? 'wr' : !lst && S.live ? 'nt' : unreachable() && /^(LOCKED|UNLOCKED|OPENED)$/.test(lst) ? 'nt' : ({ LOCKED: 'lk', UNLOCKED: 'ul', OPENED: 'op', MOVING: 'mv' }[lst] || (lst ? 'wr' : 'mv'));
     // Versions-Chip: Firmware-Version, Link zur Release-Übersicht; leuchtet, wenn es eine neuere Release gibt
     const newer = !!(fw && S.latest && /^\d+\.\d+\.\d+$/.test(fw) && vcmp(S.latest, fw) > 0);
     const verChip = fw ? '<a class="hver' + (newer ? ' new' : '') + '" href="' + RELEASES_URL + '" target="_blank" rel="noopener" title="' +
@@ -2578,6 +2592,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Noch keine Ereignisse und Messungen seit dem Start.": "No events or measurements since start yet.",
       "Noch keine Finger angelernt.": "No fingers enrolled yet.",
       "Noch keine Finger angelernt. Mit „+ Anlernen“ geht es los.": "No fingers enrolled yet. Start with “+ Enroll”.",
+      "Noch keine Meldung vom Schloss seit dem Neustart": "No report from the lock since the restart",
       "Noch keine Netze gefunden – „Netze suchen“ tippen oder den Namen unten eingeben.": "No networks found yet – tap “Scan networks” or enter the name below.",
       "Noch keine Personen. Mit „+ Person“ geht es los – danach Finger zuordnen.": "No people yet. Start with “+ Person” – then assign fingers.",
       "noch unbekannt": "not known yet",
@@ -2832,6 +2847,7 @@ color:var(--muted);font:600 12px system-ui,sans-serif;font-variant-numeric:tabul
       "Zugeordnet: {0}": "Assigned: {0}",
       "Zuklappen": "Collapse",
       "zuletzt bekannt": "last known",
+      "zuletzt bekannt ({0})": "last known ({0})",
       "zuletzt geöffnet {0}": "last opened {0}",
       "Zuordnen": "Assign",
       "Zuordnen …": "Assign …",

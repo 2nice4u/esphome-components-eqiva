@@ -75,6 +75,7 @@
 
     // Schloss und Verbindung
     def('lock/Schloss', 'LOCKED');
+    def('text_sensor/Zuletzt bekannter Zustand', 'LOCKED|' + epoch(38));
     def('text_sensor/Lock Status', 'LOCKED');
     def('text_sensor/Lock BLE State', 'ESTABLISHED');
     def('text_sensor/Bluetooth', 'Verbunden');
@@ -197,6 +198,7 @@
       push('lock/Schloss', 'MOVING'); push('text_sensor/Lock Status', 'MOVING');
       later(motor * 1000, () => {
         push('lock/Schloss', goal); push('text_sensor/Lock Status', goal);
+        push('text_sensor/Zuletzt bekannter Zustand', goal + '|' + Math.floor(Date.now() / 1000));
         const total = Math.round((conn + motor) * 10) / 10;
         rts.push({ lock: 'z', unlock: 'a', open: 'o' }[cmd] + '|' + total.toFixed(1) + '|' + conn.toFixed(1) + '|' + motor.toFixed(1) + '|' + src + '|' + Math.floor(Date.now() / 1000));
         rts = rts.slice(-10);
