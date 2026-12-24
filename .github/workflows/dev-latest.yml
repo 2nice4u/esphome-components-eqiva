@@ -30,6 +30,27 @@ env:
   ESPHOME_VERSION: "2026.11.2"   # dieselbe Version wie firmware.yml
 
 jobs:
+  # Kontrolle: baut zusätzlich mit der neuesten ESPHome-Version (wie im Home-Assistant-Builder nach einem Update).
+  # Veröffentlicht wird weiter das Image mit ESPHOME_VERSION; schlägt nur diese Kontrolle fehl, bleibt das
+  # Release unberührt, der Lauf zeigt den Fehler aber an.
+  pruefen-neu:
+    name: Kontrolle mit neuester ESPHome-Version
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Neueste ESPHome-Version installieren
+        run: |
+          pip install --upgrade esphome
+          esphome version
+      - name: Image bauen (nur Kontrolle)
+        run: esphome compile firmware/eqiva-smart-lock-c3.yaml
+
   bauen:
     name: Image bauen
     runs-on: ubuntu-latest
