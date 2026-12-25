@@ -1,0 +1,40 @@
+/* Live-Demo: Rahmen um die echte Web-App und der klar abgesetzte Simulationsbereich */
+:root{color-scheme:light dark;--bg:#eef1f5;--fg:#111827;--mut:#6b7280;--card:#fff;--line:#d6dbe3;--app:#9aa4b2;--sim:#d97706;--simbg:#fff8eb;--stripe:#fdf0d5;--chip:#e5e7eb}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0f17;--fg:#e5e7eb;--mut:#9ca3af;--card:#1f2937;--line:#374151;--app:#475569;--sim:#f59e0b;--simbg:#1a1408;--stripe:#17120a;--chip:#374151}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;background:var(--card);border-bottom:1px solid var(--line)}
+#bar b{font-weight:600}#bar .sim{color:var(--sim);font-weight:600}
+#bar a{margin-left:auto;color:var(--sim);font-weight:600;text-decoration:none;white-space:nowrap}
+#wrap{display:flex;gap:18px;justify-content:center;align-items:flex-start;padding:14px}
+.cap{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin:0 0 8px 4px}
+#appbox{flex:0 1 440px;border:2px solid var(--app);border-radius:22px;padding:8px;background:var(--card)}
+#appbox .cap{color:var(--mut)}
+#app{display:block;width:100%;height:calc(100vh - 130px);min-height:560px;border:0;border-radius:16px;background:#111}
+#sim{flex:0 0 330px;border:2px dashed var(--sim);border-radius:22px;padding:10px;background:repeating-linear-gradient(135deg,var(--simbg) 0 12px,var(--stripe) 12px 24px);position:sticky;top:14px}
+#sim .cap{color:var(--sim)}
+.sk{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:10px}
+.sk h3{margin:0;font-size:15px;font-weight:600;display:flex;align-items:center;gap:6px}
+.mut{color:var(--mut);font-size:12px}
+select,button{font:inherit;color:inherit}
+select{width:100%;margin-top:10px;background:var(--bg);border:1px solid var(--line);border-radius:10px;min-height:40px;padding:0 8px}
+.row{display:flex;gap:14px;align-items:center;margin-top:12px}
+.sensor{flex:none;width:86px;height:86px;border-radius:50%;background:#0b0f17;border:6px solid #3a4150;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:border-color .2s,box-shadow .2s;padding:0}
+.sensor svg{width:44px;height:44px;stroke:#6b7280}
+.sensor:focus-visible{outline:3px solid var(--sim);outline-offset:3px}
+.sensor.pulse{animation:pl 1.2s ease-in-out infinite}
+@keyframes pl{50%{box-shadow:0 0 26px var(--rc)}}
+.msg{font-size:13px;min-height:3.6em}
+.leg{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;font-size:11px;color:var(--mut)}
+.leg span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;background:var(--c);vertical-align:-1px}
+input[type=range]{width:100%;margin:8px 0 2px}
+.clk{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:600;margin-top:6px}
+.badge{font-size:11px;font-weight:700;padding:1px 8px;border-radius:99px;background:#fde68a;color:#78350f}
+.lnk{background:none;border:1px solid var(--line);border-radius:10px;min-height:34px;padding:0 10px;cursor:pointer}
+@media (max-width:820px){
+  #wrap{flex-direction:column;align-items:stretch;padding:10px}
+  #appbox{flex:none}
+  #app{height:calc(100vh - 150px)}
+  #sim{position:static;flex:none}
+}
+@media (min-width:821px){#bar a{display:none}}

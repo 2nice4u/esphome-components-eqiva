@@ -52,6 +52,10 @@ werden von allen Schlössern gemeinsam genutzt und einfach ersetzt.
 - **Behoben: Build mit ESP-IDF 6** (z. B. ESPHome 2026.12.2 im Home-Assistant-Builder: „mbedtls/aes.h: No such file or directory“).
   Ab ESP-IDF 6 wird die AES-Funktion des ESP genutzt, davor wie bisher Mbed TLS – übernommen aus digaus/esphome-components-eqiva
   (Commit 91c1e03 von phixom). Die Testversion baut zusätzlich zur Kontrolle mit der neuesten ESPHome-Version.
+- **Live-Demo: Simulation neben der App.** Die echte Web-App steht in einem eigenen Rahmen („Web-App (wie auf dem ESP)“), daneben ein gelb gestrichelt
+  markierter Bereich „Simulation · nur Demo“ mit virtuellem R503-Sensor (Finger wählen und antippen – gleiche Prüfungen wie die Firmware: Aktion,
+  Sperre, Zeitfenster, unbekannter Finger mit Fehlversuch-Sperre; Anlernen Bild für Bild zum Mitmachen) und Uhrzeit-Regler für den simulierten ESP.
+  Deutsch und Englisch wie die App. Nur Demo-Dateien (`demo/`), App und Firmware unverändert.
 - **Web-App: Hinweis nach dem Batteriewechsel.** Scheitert nach „Batterien gewechselt“ (Motorläufe noch 0) eine Fahrt, erscheint unter den Knöpfen
   „Das Schloss einmal von Hand auf- und zuschließen … Danach fährt es wieder per App.“ – verschwindet nach der ersten erfolgreichen Fahrt.
 - **Zuletzt bekannter Zustand bleibt über Neustarts.** Der ESP merkt sich den letzten Zustand mit Uhrzeit dauerhaft (nur bei Änderung geschrieben,

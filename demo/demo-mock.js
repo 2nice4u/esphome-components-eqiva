@@ -19,13 +19,18 @@
   window.EQA_BLOCKED = 0;
 
   const pad = (n) => String(n).padStart(2, '0');
-  const hhmm = (d) => { d = d || new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+  // Uhr des simulierten ESP: echte Zeit plus Verschiebung aus der Simulation (Uhrzeit-Regler, bleibt in der Sitzung)
+  let SIM_OFF = 0;
+  try { SIM_OFF = +sessionStorage.getItem('eqa-sim-off') || 0; } catch (e) { /* privat */ }
+  const nowD = () => new Date(Date.now() + SIM_OFF);
+  const nowS = () => Math.floor((Date.now() + SIM_OFF) / 1000);
+  const hhmm = (d) => { d = d || nowD(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
   const dec = (n) => n.toFixed(1).replace('.', ',');
   const rnd = (a, b) => a + Math.random() * (b - a);
   const later = (ms, fn) => { const t = setTimeout(() => { timers.delete(t); fn(); }, ms); timers.add(t); return t; };
   const v = (id) => E[id] ? E[id].value : undefined;
   // Ortszeit ohne Zone wie die Firmware ("2026-12-19T20:22:05"), nicht UTC
-  const isoLocal = (d) => { d = d || new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + hhmm(d) + ':' + pad(d.getSeconds()); };
+  const isoLocal = (d) => { d = d || nowD(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + hhmm(d) + ':' + pad(d.getSeconds()); };
 
   // ------------------------------------------------------------------ Entitäten
   function setVal(e, x) {
@@ -69,7 +74,7 @@
       else if (dom === 'binary_sensor') def(id, false);
       else def(id, '');
     }
-    const now = new Date(), ago = (min) => hhmm(new Date(now - min * 60000));
+    const now = nowD(), ago = (min) => hhmm(new Date(now - min * 60000));
     const iso = (min) => isoLocal(new Date(now - min * 60000));
     const epoch = (min) => Math.floor((now - min * 60000) / 1000);
 
@@ -160,7 +165,7 @@
     });
   }
   function nextSched(send) {
-    const now = new Date(), cur = now.getHours() * 60 + now.getMinutes();
+    const now = nowD(), cur = now.getHours() * 60 + now.getMinutes();
     let best = null;
     for (let n = 1; n <= 8; n++) {
       const id = 'text/Zeitplan ' + n; if (!E[id]) continue;
@@ -198,9 +203,9 @@
       push('lock/Schloss', 'MOVING'); push('text_sensor/Lock Status', 'MOVING');
       later(motor * 1000, () => {
         push('lock/Schloss', goal); push('text_sensor/Lock Status', goal);
-        push('text_sensor/Zuletzt bekannter Zustand', goal + '|' + Math.floor(Date.now() / 1000));
+        push('text_sensor/Zuletzt bekannter Zustand', goal + '|' + nowS());
         const total = Math.round((conn + motor) * 10) / 10;
-        rts.push({ lock: 'z', unlock: 'a', open: 'o' }[cmd] + '|' + total.toFixed(1) + '|' + conn.toFixed(1) + '|' + motor.toFixed(1) + '|' + src + '|' + Math.floor(Date.now() / 1000));
+        rts.push({ lock: 'z', unlock: 'a', open: 'o' }[cmd] + '|' + total.toFixed(1) + '|' + conn.toFixed(1) + '|' + motor.toFixed(1) + '|' + src + '|' + nowS());
         rts = rts.slice(-10);
         evs.unshift(hhmm() + ' ' + emoji + ' ' + src + ' (' + dec(total) + ' s)'); evs = evs.slice(0, 10); pushEvents();
         push('sensor/Motorläufe', v('sensor/Motorläufe') + 1);
@@ -242,27 +247,108 @@
     if (p < 0 && create) { p = FP.names.findIndex((n) => !n); if (p < 0) p = FP.names.length; FP.names[p] = name; }
     return p;
   }
+  // Anlernen: läuft die Demo im Rahmen der Simulation (demo/index.html), wartet jeder Schritt auf ein Tippen auf den
+  // R503-Sensor der Simulation; einzeln geöffnet (app.html) läuft es wie bisher von selbst durch.
+  const INTERACTIVE = window.parent !== window;
+  let ENR = null;   // { s, again, n, i, stage: 'check' | 'img' }
+  function enrollFinish() {
+    const s = ENR.s;
+    const p = fpPerson(s.name, true);
+    let f = fpFind(p, s.hand, s.finger);
+    if (f) f.act = s.act;
+    else { let slot = 0; while (FP.list.some((x) => x.slot === slot) || FP.unmapped.includes(slot)) slot++; f = { slot, p, hand: s.hand, finger: s.finger, act: s.act }; FP.list.push(f); FP.list.sort((a, b) => a.slot - b.slot); }
+    ENR = null;
+    fpPublish();
+    fpMsg('Angelernt: ' + fpLabel(s) + ' (Platz ' + f.slot + ')');
+  }
+  function enrollStep() {   // ein Auflegen während des Anlernens
+    if (!ENR) return;
+    if (ENR.stage === 'check') {
+      ENR.stage = 'img'; ENR.i = 0;
+      fpMsg((ENR.again ? 'Neu anlernen: ' : 'Anlernen: ') + fpLabel(ENR.s) + ' – Finger auflegen (Ring lila)');
+      return;
+    }
+    ENR.i++;
+    fpMsg('Anlernen: Bild ' + ENR.i + ' von ' + ENR.n + (ENR.i < ENR.n ? ' ok – abheben und erneut auflegen' : ' – Muster wird erstellt'));
+    if (ENR.i >= ENR.n) later(1200, () => { if (ENR) enrollFinish(); });
+  }
   function enroll() {
     const s = fpSel();
     if (!s.name) { fpMsg('Bitte zuerst eine Person eintragen'); return; }
     enrollTimers.forEach(clearTimeout); enrollTimers = [];
     const p0 = fpPerson(s.name, false), again = p0 >= 0 && !!fpFind(p0, s.hand, s.finger), n = Math.max(1, Math.round(v('number/Anlern-Scans') || 3));
-    let t = 0;
-    const step = (dt, fn) => { t += dt; enrollTimers.push(setTimeout(fn, t)); };
+    ENR = { s, again, n, i: 0, stage: 'check' };
     fpMsg('Prüfung: Finger einmal auflegen – ist er schon angelernt? (' + fpLabel(s) + ')');
-    step(1600, () => fpMsg((again ? 'Neu anlernen: ' : 'Anlernen: ') + fpLabel(s) + ' – Finger auflegen (Ring lila)'));
-    for (let i = 1; i <= n; i++) {
-      step(1500, () => fpMsg('Anlernen: Bild ' + i + ' von ' + n + (i < n ? ' ok – abheben und erneut auflegen' : ' – Muster wird erstellt')));
-    }
-    step(1500, () => {
-      const p = fpPerson(s.name, true);
-      let f = fpFind(p, s.hand, s.finger);
-      if (f) f.act = s.act;
-      else { let slot = 0; while (FP.list.some((x) => x.slot === slot) || FP.unmapped.includes(slot)) slot++; f = { slot, p, hand: s.hand, finger: s.finger, act: s.act }; FP.list.push(f); FP.list.sort((a, b) => a.slot - b.slot); }
-      fpPublish();
-      fpMsg('Angelernt: ' + fpLabel(s) + ' (Platz ' + f.slot + ')');
-    });
+    if (INTERACTIVE) return;
+    let t = 0;
+    const step = (dt) => { t += dt; enrollTimers.push(setTimeout(enrollStep, t)); };
+    step(1600);
+    for (let k = 1; k <= n; k++) step(1500);
   }
+
+  // ------------------------------------------------------------------ Finger auflegen (R503 der Simulation)
+  // Gleiche Reihenfolge wie die Firmware: Fingerprint aus/gesperrt, unbekannt (Fehlversuche, Klingel), Standard-Aktion,
+  // Zugang der Person (gesperrt, Zeitfenster: außerhalb nur Zuschließen und Klingel), gesperrter Finger, Aktion.
+  const FSHORT = ['Daumen', 'Zeige', 'Mittel', 'Ring', 'Klein'];
+  const FLONG = ['Daumen', 'Zeigefinger', 'Mittelfinger', 'Ringfinger', 'kleiner Finger'];
+  let fails = 0;
+  function inWindow(a) {
+    const d = nowD(), wd = (d.getDay() + 6) % 7, mi = d.getHours() * 60 + d.getMinutes();
+    return a.w.some((w) => (w[0] >> wd) & 1 && mi >= w[1] && mi < w[2]);
+  }
+  function touch(slot) {
+    if (ENR) { enrollStep(); return 'enroll'; }
+    if (v('switch/Fingerprint aktiv') === false) { fpMsg('Abgewiesen (Fingerprint aus)'); return 'off'; }
+    if (v('binary_sensor/Fingerprint gesperrt')) { fpMsg('Abgewiesen (gesperrt) – zu viele Fehlversuche'); return 'locked'; }
+    const f = slot === 'unknown' ? null : FP.list.find((x) => x.slot === +slot);
+    if (!f) {
+      fails++;
+      const max = Math.round(v('number/Max. Fehlversuche') || 5);
+      if (fails >= max) {
+        push('binary_sensor/Fingerprint gesperrt', true);
+        addEvent('⛔ Fingerprint gesperrt (' + fails + ' Fehlversuche)'); fpMsg('Fingerprint gesperrt – ' + fails + ' Fehlversuche');
+        return 'locked';
+      }
+      addEvent('❓ unbekannter Finger'); fpMsg('Unbekannter Finger');
+      if (v('switch/Klingel bei unbekanntem Finger')) later(1500, () => addEvent('🔔 unbekannter Finger'));
+      return 'unknown';
+    }
+    fails = 0;
+    const name = FP.names[f.p], who = name + ', ' + (f.hand === 'R' ? 'rechter' : 'linker') + ' ' + FLONG[f.finger];
+    const short = name + ' ' + f.hand + '-' + FSHORT[f.finger];
+    let act = f.act;
+    if (act === 0) { const d = v('select/Standard-Aktion (Finger ohne Zuordnung)'); act = d === 'Umschalten' ? 1 : d === 'Aufschließen' ? 2 : 4; }
+    const a = FP.acc[name];
+    let why = '';
+    if (a && a.b) why = 'Person gesperrt';
+    else if (a && a.w.length && !inWindow(a)) {
+      const lockOk = act === 3 || act === 5 || (act === 1 && v('text_sensor/Lock Status') !== 'LOCKED');
+      if (act === 1 && lockOk) act = 3;
+      if (!lockOk) why = 'außerhalb der Zugangszeit';
+    }
+    if (why) { fpMsg('Abgewiesen (' + why + ') – ' + who); addEvent('⛔ ' + short + ' (' + why + ')'); return why === 'Person gesperrt' ? 'blocked' : 'denied'; }
+    if (act === 6) { fpMsg('Finger gesperrt – ' + who); addEvent('⛔ ' + short + ' (Finger gesperrt)'); return 'blocked'; }
+    if (act === 5) { fpMsg('Klingel – ' + who); addEvent('🔔 ' + short); return 'ok'; }
+    const st = v('text_sensor/Lock Status');
+    const cmd = act === 1 ? (st === 'LOCKED' ? 'unlock' : 'lock') : act === 2 ? 'unlock' : act === 3 ? 'lock' : 'open';
+    fpMsg({ unlock: 'Aufgeschlossen', lock: 'Zugeschlossen', open: 'Geöffnet' }[cmd] + ' – ' + who);
+    lockCmd(cmd, short);
+    return 'ok';
+  }
+  window.EQA_SIM = {
+    fingers: () => FP.list.map((f) => ({ slot: f.slot, person: FP.names[f.p], hand: f.hand, finger: f.finger, act: f.act,
+      blocked: !!(FP.acc[FP.names[f.p]] && FP.acc[FP.names[f.p]].b), wins: (FP.acc[FP.names[f.p]] || { w: [] }).w.length })),
+    touch,
+    enrolling: () => (ENR ? { stage: ENR.stage, i: ENR.i, n: ENR.n, person: ENR.s.name, hand: ENR.s.hand, finger: ENR.s.finger } : null),
+    lastMsg: () => String(v('text_sensor/Fingerprint: Letzte Aktion') || ''),
+    offset: () => SIM_OFF,
+    now: () => nowD(),
+    setOffset: (ms) => {
+      SIM_OFF = Math.round(ms) || 0;
+      try { sessionStorage.setItem('eqa-sim-off', String(SIM_OFF)); } catch (e) { /* privat */ }
+      push('text_sensor/ESP Uhrzeit', hhmm()); nextSched();
+    },
+  };
 
   // ------------------------------------------------------------------ Befehle der App
   function restart(delay) {
@@ -278,7 +364,7 @@
         break;
       case 'button/ESP Restart': restart(3500); break;
       case 'button/Batterien gewechselt': addEvent('⚙️ Batterien gewechselt'); push('sensor/Motorläufe', 0); push('sensor/Verbindungsaufbauten', 0); break;
-      case 'button/Sabotage quittieren': push('binary_sensor/Fingerprint Sabotage', false); push('binary_sensor/Fingerprint gesperrt', false); break;
+      case 'button/Sabotage quittieren': fails = 0; push('binary_sensor/Fingerprint Sabotage', false); push('binary_sensor/Fingerprint gesperrt', false); break;
       case 'button/WLAN-Netze suchen': later(2000, () => push('text_sensor/WLAN Netze', 'Demo-WLAN: -57dB\nNachbar: -80dB\nGastnetz: -66dB\nFRITZ!Box 7590: -72dB\n')); break;
       case 'button/Kopplung entfernen':
         push('text_sensor/Einrichtungsstatus', '① Schloss koppeln – Karten-Schlüssel eingeben'); push('text_sensor/Pairing-Info', ''); push('lock/Schloss', 'UNKNOWN'); push('text_sensor/Lock Status', 'UNKNOWN');
@@ -293,7 +379,8 @@
       case 'button/Zuordnung aus Sensor laden': fpMsg('Zuordnung aus dem Sensor geladen: ' + FP.list.length + ' Finger'); push('text_sensor/Fingerprint: Zuordnung im Sensor', ''); break;
       case 'button/Sensor-Zuordnung verwerfen': { fpMsg('Zuordnung im Sensor nicht übernommen'); const o = v('text_sensor/Fingerprint: Zuordnung im Sensor') || ''; if (o && o[0] !== '~') push('text_sensor/Fingerprint: Zuordnung im Sensor', '~' + o); break; }
       case 'button/Finger anlernen': enroll(); break;
-      case 'button/Anlernen abbrechen': enrollTimers.forEach(clearTimeout); enrollTimers = []; fpMsg('Anlernen abgebrochen'); break;
+      case 'button/Anlernen abbrechen': enrollTimers.forEach(clearTimeout); enrollTimers = []; ENR = null; fpMsg('Anlernen abgebrochen'); break;
+      case 'button/Fingerprint Sperre aufheben': fails = 0; push('binary_sensor/Fingerprint gesperrt', false); fpMsg('Sperre aufgehoben'); break;
       case 'button/Finger löschen': {
         const s = fpSel(), p = fpPerson(s.name, false), f = p >= 0 && fpFind(p, s.hand, s.finger);
         if (!f) { fpMsg('Kein angelernter Finger: ' + fpLabel(s)); break; }
