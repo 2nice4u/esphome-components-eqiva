@@ -24,7 +24,7 @@ Die Nummern bis 1.3.0 wurden nicht ganz nach diesen Regeln vergeben; der Handlun
 dort nur die unter „Handlungsbedarf“ genannten Stellen übernehmen. Pakete, `app.js` und `eqiva_components/`
 werden von allen Schlössern gemeinsam genutzt und einfach ersetzt.
 
-## 3.11.0 – 2026-12-18
+## 3.11.0 – 2026-12-27
 
 **Firmware-Änderung** (neue Einstellung, Standard „Aus“) – bitte am Schloss testen.
 
